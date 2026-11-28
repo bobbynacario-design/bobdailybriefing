@@ -141,7 +141,8 @@ export function dedupe(items){
   }
   return out.map(k=>{const g=groups.get(k).sort((a,b)=>(b.detailAt?1:0)-(a.detailAt?1:0) || (b.verified?1:0)-(a.verified?1:0));
     const areas=[...new Set(g.flatMap(i=>[i.area,...(i.areas || [])]).filter(Boolean))];
-    const lead=g.length>1?{...g[0],also:g.slice(1,4).map(x=>({source:x.source,url:x.url,seller:x.seller}))}:g[0];
+    // The other posts keep their id, so a shortlisted post that is not the lead is still found (watchShortlist).
+    const lead=g.length>1?{...g[0],also:g.slice(1,4).map(x=>({id:x.id,source:x.source,url:x.url,seller:x.seller}))}:g[0];
     return areas.length>1?{...lead,areas}:lead;});
 }
 const median=v=>{const s=[...v].sort((a,b)=>a-b),m=s.length>>1;return s.length%2?s[m]:Math.round((s[m-1]+s[m])/2);};
@@ -170,6 +171,86 @@ export function trackHistory(items,prior,checkedAt){
   const keep=Object.keys(entries).sort((a,b)=>entries[b].l.localeCompare(entries[a].l)).slice(0,3000);
   const since=prior?.since || checkedAt;
   return {items:out,history:{since,updatedAt:checkedAt,items:Object.fromEntries(keep.map(k=>[k,entries[k]]))}};
+}
+
+// ── Shortlist watch ──
+// Bob's shortlisted units (rentals-prefs-<uid> saved), followed by id whether
+// or not they are in today's read, into rentals-watch-<uid>. He shortlisted a
+// ₱16,000 unit on 2 Nov 2026; it left the listings on 10 Nov and the app showed
+// only its id, as "missing, availability unknown", in the Shortlist view. A
+// unit outside the read has its own page checked: 404, 410 or a redirect means
+// the listing was taken down. A unit first saved before this watch has no link
+// kept, so only its price memory can say when it was last seen.
+export const WATCH_MAX=40;
+const SAVED_ID=/^(?:dot|hop):[\w-]{1,80}$/;
+export function savedIds(prefs){return Object.keys(prefs && prefs.saved && typeof prefs.saved==='object'?prefs.saved:{}).filter(id=>SAVED_ID.test(id)).slice(0,WATCH_MAX);}
+// What a listing's own page says. DotProperty pages carry the listing's uuid;
+// a Hoppler page names its status ("Status Available").
+export function listingState(html,id,source){
+  if(source==='Hoppler'){
+    const m=/\bStatus\s+(Available|Leased|Rented|Reserved|Sold|Unavailable|Not Available)\b/i.exec(parseHopplerDetail(html).description);
+    return m && !/^available$/i.test(m[1])?{state:'gone',why:'marked '+m[1]}:m?{state:'up'}:{state:'unchecked',why:'no status on the page'};
+  }
+  return String(html).includes(String(id).replace(/^dot:/,''))?{state:'up'}:{state:'unchecked',why:'the page did not show the listing'};
+}
+export async function checkListing(url,id,source,fetchImpl=fetch){
+  try{
+    const r=await fetchImpl(url,{redirect:'manual',signal:AbortSignal.timeout(20000),headers:{accept:'text/html','user-agent':UA}});
+    if(r.status===404 || r.status===410)return {state:'gone',why:'listing page removed (HTTP '+r.status+')'};
+    if(r.status>=300 && r.status<400)return {state:'gone',why:'listing page now redirects elsewhere'};
+    if(!r.ok)return {state:'unchecked',why:'HTTP '+r.status};
+    const html=await r.text();
+    return listingState(html.slice(0,4000000),id,source);
+  }catch(e){return {state:'unchecked',why:'page could not be read'};}
+}
+const SNAP=['source','url','title','building','area','beds','sqm'];
+// saved: the shortlisted ids; items: today's feed (leads, with their other
+// posts in also); history: rentals-history; prior: the last watch's items;
+// checks: {id: checkListing result} for the units outside the read.
+// Returns {id: {state, ...}}: listed (in today's read), up (outside the read,
+// page still up), gone (page removed), missing (no link kept, so not checked),
+// unchecked (the page could not be read today; a unit already gone stays gone).
+// Days here are Philippine days. trackHistory keys its days in UTC, and the
+// daily run starts at 07:00 PHT, 23:00 UTC the day before, so a history day is
+// read as the next day (a manual run after 08:00 PHT would be a day early).
+const phtDay=iso=>new Date(Date.parse(iso)+8*3600000).toISOString().slice(0,10);
+const runDay=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d))?phtDay(d+'T23:00:00Z'):null;
+export function watchShortlist({saved,items,history,prior,checks,checkedAt}){
+  const today=phtDay(checkedAt),found=new Map(),out={};
+  for(const i of items || []){
+    if(!found.has(i.id))found.set(i.id,{item:i,url:i.url});
+    for(const a of i.also || [])if(a && a.id && !found.has(a.id))found.set(a.id,{item:i,url:a.url,source:a.source});
+  }
+  for(const id of saved || []){
+    const h=history && history.items && history.items[id],p=prior && prior[id] || {},hit=found.get(id);
+    const fromHistory=h && Array.isArray(h.p) && h.p.length;
+    const prices=(fromHistory?h.p.map(r=>({d:runDay(String(r.d).slice(0,10)),r:Number(r.r)})):Array.isArray(p.prices)?p.prices.map(r=>({d:String(r.d).slice(0,10),r:Number(r.r)})):[]).slice(-12).filter(r=>r.d && r.r>0);
+    const firstSeen=h && h.f || p.firstSeen || null;
+    if(hit){
+      const i=hit.item,snap=Object.fromEntries(SNAP.map(k=>[k,i[k]==null?null:i[k]]));
+      out[id]={...snap,source:hit.source || i.source,url:hit.url,state:'listed',price:i.price,firstSeen:firstSeen || checkedAt,lastSeen:today,prices};
+      continue;
+    }
+    const snap=Object.fromEntries(SNAP.map(k=>[k,p[k]==null?null:p[k]]));
+    // Last seen: the later of the price memory's day (leads only) and the last watch's (any post).
+    const seen=[h && runDay(h.l),p.lastSeen].filter(Boolean).sort().pop() || null;
+    const last=prices[prices.length-1],base={...snap,price:p.price || (last?last.r:null),firstSeen,lastSeen:seen,prices};
+    const c=checks && checks[id];
+    if(!p.url)out[id]={...base,state:'missing'};
+    else if(c && c.state==='gone')out[id]={...base,state:'gone',goneSince:p.state==='gone' && p.goneSince?p.goneSince:today,why:c.why || ''};
+    else if(c && c.state==='up')out[id]={...base,state:'up'};
+    else out[id]=p.state==='gone'?{...base,state:'gone',goneSince:p.goneSince || today,why:p.why || ''}:{...base,state:'unchecked',why:c && c.why || 'not checked'};
+  }
+  return out;
+}
+// The units outside today's read that have a link to check.
+export function toCheck(saved,items,prior){
+  const inRead=new Set();for(const i of items || []){inRead.add(i.id);for(const a of i.also || [])if(a && a.id)inRead.add(a.id);}
+  return (saved || []).filter(id=>!inRead.has(id) && prior && prior[id] && prior[id].url);
+}
+export function watchSummary(items){
+  const v=Object.values(items || {}),n=s=>v.filter(x=>x.state===s).length;
+  return v.length+' shortlisted watched'+(n('gone')?', '+n('gone')+' taken down':'')+(n('missing')?', '+n('missing')+' not seen lately':'')+(n('up')?', '+n('up')+' outside the read':'');
 }
 
 const DETAIL_FIELDS=['furnish','stay','deposit','advance','termsAsWritten','pdc','minLeaseMonths','duesIncluded','textPrice'];

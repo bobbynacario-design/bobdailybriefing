@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AREAS,facts,dotTitle,parseDot,parseDotDetail,parseHoppler,parseHopplerDetail,dedupe,benchmarks,trackHistory,withFacts,crawl,dotUrl,hopplerUrl} from './rentals.js';
+import {AREAS,facts,dotTitle,parseDot,parseDotDetail,parseHoppler,parseHopplerDetail,dedupe,benchmarks,trackHistory,withFacts,crawl,dotUrl,hopplerUrl,
+  savedIds,listingState,checkListing,watchShortlist,toCheck,watchSummary} from './rentals.js';
 
 const icon=n=>'<img src="//build.dotproperty.com.ph/assets/'+n+'-abc12345.svg">';
 const dotCard=({uuid='u1',title='1 Bedroom Condo for rent in The Sapphire Bloc, San Antonio, Metro Manila near MRT-3 Ortigas',price='25,000',per='/ month',beds='1',sqm='32',snippet='Fully furnished, 2 months deposit 1 month advance',verified=true}={})=>
@@ -90,7 +91,7 @@ test('one unit posted by several agents counts once', ()=>{
     {id:'d',source:'DotProperty',building:null,beds:1,sqm:32,price:25000,url:'u-d'}
   ]);
   assert.deepEqual(rows.map(r=>r.id),['b','c','d']);
-  assert.deepEqual(rows[0].also,[{source:'DotProperty',url:'u-a',seller:undefined}]);
+  assert.deepEqual(rows[0].also,[{id:'a',source:'DotProperty',url:'u-a',seller:undefined}],'the other post keeps its id');
   const same={source:'DotProperty',building:null,locality:'Socorro, Quezon City',beds:1,sqm:28,price:15000,seller:'Ann'};
   assert.deepEqual(dedupe([{...same,id:'x',url:'u-x'},{...same,id:'y',url:'u-y'},{...same,id:'z',url:'u-z',seller:'Ben'}]).map(r=>r.id),['x','z'],'one seller posting the same unit twice');
 });
@@ -166,4 +167,78 @@ test('Entertainment City and NAIA share Tambo units without duplicates or lost a
   assert.equal(merged.length,1);assert.ok(merged[0].areas.includes('naia'));assert.ok(merged[0].areas.includes('entertainment'));
   const rows=Array.from({length:5},(_,n)=>({...primary,id:'dot:'+n,price:20000+n*1000})),b=benchmarks(rows);
   assert.equal(b.naia.studio.n,5);assert.equal(b.entertainment.studio.medianRent,22000);
+});
+
+// ── shortlist watch ──
+// 29 Nov 2026: Shore Residences (shortlisted 30 Oct) still listed at ₱13,000;
+// the other shortlisted unit (₱16,000, saved 2 Nov) last seen 10 Nov.
+const shore={id:'dot:019aea25-7cd3-702d-9198-dee591f89b28',source:'DotProperty',area:'entertainment',url:'https://www.dotproperty.com.ph/ads/shore_17e01a80',title:'1 Bedroom Condo for rent in Shore Residences, Barangay 76, Metro Manila near LRT-1 Libertad',
+  price:13000,beds:1,sqm:null,building:'Shore Residences',firstSeen:'2026-10-30T22:53:50.405Z'};
+const gone16='dot:0191e014-1e98-7ee2-a61a-9f2b7595b176';
+const realHistory={since:'2026-10-29T12:24:11.392Z',items:{[shore.id]:{f:'2026-10-30T22:53:50.405Z',l:'2026-11-28',p:[{d:'2026-10-30',r:13000}]},[gone16]:{f:'2026-10-29T12:24:11.392Z',l:'2026-11-10',p:[{d:'2026-10-29',r:16000}]}}};
+
+test('savedIds keeps valid shortlist ids, at most forty', ()=>{
+  assert.deepEqual(savedIds({saved:{[shore.id]:{status:'Shortlisted'},'bad id':{},'hop:abc':{status:'Viewed'}}}),[shore.id,'hop:abc']);
+  assert.equal(savedIds({saved:Object.fromEntries(Array.from({length:50},(_,i)=>['dot:u'+i,{}]))}).length,40);
+  assert.deepEqual(savedIds(null),[]);
+});
+
+test('the first watch: one unit listed, one with no link kept, from the real 29 Nov records', ()=>{
+  const items=watchShortlist({saved:[shore.id,gone16],items:[shore],history:realHistory,prior:{},checks:{},checkedAt:'2026-11-29T23:00:00.000Z'});
+  assert.deepEqual(items[shore.id],{source:'DotProperty',url:shore.url,title:shore.title,building:'Shore Residences',area:'entertainment',beds:1,sqm:null,state:'listed',price:13000,
+    firstSeen:'2026-10-30T22:53:50.405Z',lastSeen:'2026-11-30',prices:[{d:'2026-10-31',r:13000}]},'Philippine days: the 07:00 run is 23:00 UTC the day before');
+  assert.deepEqual(items[gone16],{source:null,url:null,title:null,building:null,area:null,beds:null,sqm:null,price:16000,firstSeen:'2026-10-29T12:24:11.392Z',lastSeen:'2026-11-11',prices:[{d:'2026-10-30',r:16000}],state:'missing'},
+    'no link to check: last seen from the price memory (its 10 Nov UTC day is the 11 Nov morning run)');
+  assert.equal(watchSummary(items),'2 shortlisted watched, 1 not seen lately');
+  assert.deepEqual(toCheck([shore.id,gone16],[shore],{}),[],'nothing has a link to check yet');
+});
+
+test('a unit that leaves the read has its page checked: removed is gone, up stays up, unreadable keeps gone', ()=>{
+  const prior=watchShortlist({saved:[shore.id],items:[shore],history:realHistory,prior:{},checks:{},checkedAt:'2026-11-29T23:00:00.000Z'});
+  assert.deepEqual(toCheck([shore.id],[],prior),[shore.id]);
+  const at='2026-12-03T23:00:00.000Z';
+  const gone=watchShortlist({saved:[shore.id],items:[],history:realHistory,prior,checks:{[shore.id]:{state:'gone',why:'listing page removed (HTTP 404)'}},checkedAt:at})[shore.id];
+  assert.equal(gone.state,'gone');assert.equal(gone.goneSince,'2026-12-04');assert.equal(gone.lastSeen,'2026-11-30');assert.equal(gone.building,'Shore Residences');assert.equal(gone.price,13000);
+  assert.deepEqual(gone.prices,[{d:'2026-10-31',r:13000}],'history days are shifted once, not again from the prior watch');
+  const later=watchShortlist({saved:[shore.id],items:[],history:{items:{}},prior:{[shore.id]:gone},checks:{[shore.id]:{state:'unchecked',why:'page could not be read'}},checkedAt:'2026-12-04T23:00:00.000Z'})[shore.id];
+  assert.equal(later.state,'gone','a failed check does not bring it back');assert.equal(later.goneSince,'2026-12-04');
+  assert.deepEqual(later.prices,[{d:'2026-10-31',r:13000}],'past sixty days of history, the watch keeps its own prices');
+  const up=watchShortlist({saved:[shore.id],items:[],history:realHistory,prior,checks:{[shore.id]:{state:'up'}},checkedAt:at})[shore.id];
+  assert.equal(up.state,'up');assert.equal(up.url,shore.url);
+  const unread=watchShortlist({saved:[shore.id],items:[],history:realHistory,prior,checks:{[shore.id]:{state:'unchecked',why:'HTTP 503'}},checkedAt:at})[shore.id];
+  assert.equal(unread.state,'unchecked');assert.equal(unread.why,'HTTP 503');
+});
+
+test('a shortlisted post that is not the lead is still listed, with its own link and source', ()=>{
+  const lead={...shore,id:'hop:lead',source:'Hoppler',url:'https://www.hoppler.com.ph/x',also:[{id:shore.id,source:'DotProperty',url:shore.url,seller:'Angela'}]};
+  const w=watchShortlist({saved:[shore.id],items:[lead],history:realHistory,prior:{},checks:{},checkedAt:'2026-11-29T23:00:00.000Z'})[shore.id];
+  assert.equal(w.state,'listed');assert.equal(w.url,shore.url);assert.equal(w.source,'DotProperty');
+  assert.deepEqual(toCheck([shore.id],[lead],{[shore.id]:{url:shore.url}}),[]);
+});
+
+test('a price change on a shortlisted unit is kept from the price memory', ()=>{
+  const h={items:{[shore.id]:{f:'2026-10-30T22:53:50.405Z',l:'2026-11-29',p:[{d:'2026-10-30',r:14000},{d:'2026-11-20',r:13000}]}}};
+  assert.deepEqual(watchShortlist({saved:[shore.id],items:[shore],history:h,prior:{},checks:{},checkedAt:'2026-11-29T23:00:00.000Z'})[shore.id].prices,[{d:'2026-10-31',r:14000},{d:'2026-11-21',r:13000}]);
+});
+
+test('a listing page: DotProperty shows its uuid, Hoppler names its status', ()=>{
+  assert.deepEqual(listingState('<article>019aea25-7cd3-702d-9198-dee591f89b28</article>',shore.id,'DotProperty'),{state:'up'});
+  assert.equal(listingState('<html>Similar listings</html>',shore.id,'DotProperty').state,'unchecked','a page without the listing is not proof it was let');
+  assert.deepEqual(listingState('<main><h2>Details</h2><p>Studio 1 1 24 sqm Status Leased Last Updated</p></main>','hop:1','Hoppler'),{state:'gone',why:'marked Leased'});
+  assert.deepEqual(listingState('<main><h2>Details</h2><p>Status Available</p></main>','hop:1','Hoppler'),{state:'up'});
+});
+
+test('checkListing: 404, 410 and redirects are gone; other errors are unchecked', async ()=>{
+  const reply=(status,body='')=>async(url,opts)=>{assert.equal(opts.redirect,'manual');assert.match(opts.headers['user-agent'],/DaybookRentalScout/);return {status,ok:status>=200 && status<300,text:async()=>body};};
+  assert.equal((await checkListing(shore.url,shore.id,'DotProperty',reply(404))).state,'gone');
+  assert.equal((await checkListing(shore.url,shore.id,'DotProperty',reply(410))).state,'gone');
+  assert.equal((await checkListing(shore.url,shore.id,'DotProperty',reply(301))).state,'gone');
+  assert.deepEqual(await checkListing(shore.url,shore.id,'DotProperty',reply(503)),{state:'unchecked',why:'HTTP 503'});
+  assert.equal((await checkListing(shore.url,shore.id,'DotProperty',reply(200,'x 019aea25-7cd3-702d-9198-dee591f89b28 y'))).state,'up');
+  assert.equal((await checkListing(shore.url,shore.id,'DotProperty',async()=>{throw Error('timeout');})).state,'unchecked');
+});
+
+test('a watch document has nothing Firestore refuses', ()=>{
+  const items=watchShortlist({saved:[shore.id,gone16],items:[shore],history:realHistory,prior:{},checks:{},checkedAt:'2026-11-29T23:00:00.000Z'});
+  assert.equal(firestoreProblem(JSON.parse(JSON.stringify({uid:'u',kind:'rentals-watch',items}))),null);
 });
