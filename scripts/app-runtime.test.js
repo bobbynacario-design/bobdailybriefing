@@ -1315,6 +1315,14 @@ test('the copied AI prompt carries the last briefings, and the verification line
   assert.match(element('grounding-line').textContent,/Nothing re-run from your last 3 briefings \(2 updates\)\./);
   context.renderGroundingLine({grounding:{mode:'ungrounded',reason:'x'},context:{recent:{briefings:3,headlines:30,updates:1,reruns:2}}},line);
   assert.match(element('grounding-line').textContent,/2 stories look like a recent one; 1 marked Update\./);
+  assert.doesNotMatch(element('grounding-line').textContent,/aha/,'no aha note without one');
+  // 29 Nov 2026 would have been the third fuel aha in a row (dropAhaRepeat).
+  context.renderGroundingLine({grounding:{mode:'ungrounded',reason:'x'},context:{aha:'dropped: on fuel, like the aha of 2026-11-28',recent:{briefings:5}}},line);
+  assert.match(element('grounding-line').textContent,/ Today’s aha left out: on fuel again, like 28 Nov’s\.$/);
+  context.renderGroundingLine({grounding:{mode:'ungrounded',reason:'x'},context:{aha:'dropped: restates the aha of 2026-11-20',recent:{briefings:5}}},line);
+  assert.match(element('grounding-line').textContent,/ Today’s aha left out: it restated 20 Nov’s\.$/);
+  context.renderGroundingLine({grounding:{mode:'ungrounded',reason:'x'},context:{aha:'kept',recent:{briefings:5}}},line);
+  assert.doesNotMatch(element('grounding-line').textContent,/aha/,'a kept aha says nothing');
 });
 // Keyboard reading: J/K move a visible ring through the briefing, O opens the
 // current story's source, M marks it read, and nothing fires while typing.

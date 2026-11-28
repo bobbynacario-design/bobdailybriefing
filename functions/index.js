@@ -68,7 +68,7 @@ const {missingReportAction} = require("./webhook-event");
 const {buildCommandCenter} = require("./command-center-core");
 const {buildEvidence, verifyGrounding, searchUrls, urlKey} = require("./briefing-evidence");
 const {buildStandingContext, priorWatch, buildReaderFeedback, recentBriefingDocs} = require("./briefing-context");
-const {buildBriefingPrompt, cleanAha, cleanWildcard, buildRecentBriefings, buildLastWeek, cleanWeek, countReruns, dropLinkReruns, storyDossierKey, cleanAccounts, DEFAULT_ACCOUNTS, profileBrief} = require("./briefing-prompt-core");
+const {buildBriefingPrompt, cleanAha, cleanWildcard, buildRecentBriefings, buildLastWeek, cleanWeek, countReruns, dropLinkReruns, dropAhaRepeat, storyDossierKey, cleanAccounts, DEFAULT_ACCOUNTS, profileBrief} = require("./briefing-prompt-core");
 const {morningBriefingPlan, morningBriefingDoc, morningBriefingKey} = require("./morning-briefing");
 const {cleanStory, buildDossierPrompt, cleanDossier, keepDossiers, SYSTEM: DOSSIER_SYSTEM} = require("./story-dossier");
 const {cleanTopic, cleanMaterial, buildMeetingPrompt, cleanBrief, keepBriefs, materialFromIndex, SYSTEM: MEETING_SYSTEM} = require("./meeting-brief");
@@ -311,9 +311,10 @@ async function loadStandingContext(db, uid) {
       pointedDocument(db, "miro-latest", "miro-").catch(() => null),
       db.collection(JOURNAL_COLL).where("uid", "==", uid)
         .orderBy("saved", "desc").limit(100).get().catch(() => null),
-      // Eight: five days of headlines for the prompt, seven of links for
-      // dropLinkReruns, and on a Monday all of last week even after a rebuild.
-      recentBriefingDocs(db.collection(BRIEFINGS_COLL), uid, 8).catch(() => null),
+      // Fifteen: five days of headlines for the prompt, seven of links for
+      // dropLinkReruns, on a Monday all of last week, and fourteen days of ahas
+      // for dropAhaRepeat, each even after a same-day rebuild.
+      recentBriefingDocs(db.collection(BRIEFINGS_COLL), uid, 15).catch(() => null),
       db.collection(BRIEFINGS_COLL).doc("accounts-" + uid).get().catch(() => null),
       // Numbers published last week, for Monday's look back (buildLastWeek).
       db.collection(BRIEFINGS_COLL).doc("grounding-latest").get().catch(() => null),
@@ -618,6 +619,15 @@ async function finishBriefing({db, model, dateLabel, json, briefing, evidence, g
   // The aha is checked last, after grounding and link checks may have dropped
   // stories, so its link chips only name stories the briefing still has.
   briefing.aha = cleanAha(briefing.aha, briefing.sections);
+  // An aha on a subject the aha had in the last three days, or restating a
+  // title from the last fourteen, is dropped: the aha was about fuel 27-29 Nov
+  // 2026, and on fuel, diesel or crude in 14 of 33 ahas from 30 Sep.
+  const ahaRepeat = dropAhaRepeat(briefing.aha, context && context.recent);
+  briefing.aha = ahaRepeat.aha;
+  briefing.context.aha = ahaRepeat.dropped ?
+    "dropped: " + (ahaRepeat.dropped.reason === "subject" ? "on " + ahaRepeat.dropped.label + ", like the aha of " : "restates the aha of ") + ahaRepeat.dropped.dateKey :
+    briefing.aha ? "kept" : "none";
+  if (ahaRepeat.dropped) logger.info("aha dropped: repeats a recent aha", ahaRepeat.dropped);
   // Monday's look back: only items naming a story or figure from last week's
   // block survive; on other days there is no block and week is null.
   briefing.week = cleanWeek(briefing.week, context && context.week);
