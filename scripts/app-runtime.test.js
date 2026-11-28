@@ -743,8 +743,40 @@ test('the Radar heading names the run it shows, since Radar runs Mon, Wed and Fr
   assert.equal(context.radarRunLabel(''),' · runs Mon, Wed and Fri');
 });
 
-const NUMBERS=['groundingShortName','groundingDay','groundingPeriod','groundingStatus','groundingNumbersHtml'];
+const NUMBERS=['groundingShortName','groundingDay','groundingPeriod','groundingStatus','groundingLongDay','groundingCitation','groundingNumbersHtml'];
 const escHtml=v=>String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+// Copy for report, on figures from the real 29 Nov 2026 release (000030).
+test('a figure copies as one report line: period, publisher, date, link, in hyphens only',()=>{
+  const {context}=environment(NUMBERS,{esc:escHtml});
+  const cite=context.groundingCitation;
+  const checks={sourceLinked:true,factVerified:true,crossChecked:false};
+  const cpi={seriesId:'abs_cpi_all_groups_annual_change',kind:'index',title:'CPI, all groups, annual change (Australia)',display:'4.9%',observationKey:'2026-10',publishedAt:'2026-11-25',publisher:'Australian Bureau of Statistics',url:'https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/oct-2026',checks};
+  assert.equal(cite(cpi),'CPI, all groups, annual change (Australia): 4.9% for October 2026 (Australian Bureau of Statistics, published 25 November 2026). Source: https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/oct-2026');
+  assert.equal(cite({title:'Wage Price Index, all industries, annual change (Australia)',display:'3.5%',observationKey:'2026-Q3',publishedAt:'2026-11-18',publisher:'Australian Bureau of Statistics',classification:'Total hourly rates of pay excluding bonuses; private and public sectors; all industries; seasonally adjusted',url:'https://www.abs.gov.au/x'}),
+    'Wage Price Index, all industries, annual change (Australia): 3.5% for the September quarter 2026 (Australian Bureau of Statistics, published 18 November 2026). Classification: Total hourly rates of pay excluding bonuses; private and public sectors; all industries; seasonally adjusted. Source: https://www.abs.gov.au/x',
+    'a basis the title does not give (seasonally adjusted) is kept');
+  assert.equal(cite({title:'RBA cash rate target',display:'4.85% p.a.',observationKey:'2026-11-04',effectiveFrom:'2026-11-04',effectiveTo:null,publishedAt:'2026-11-03',publisher:'Reserve Bank of Australia',url:'https://www.rba.gov.au/media-releases/2026/mr-26-30.html'}),
+    'RBA cash rate target: 4.85% p.a., effective 4 November 2026 (Reserve Bank of Australia, published 3 November 2026). Source: https://www.rba.gov.au/media-releases/2026/mr-26-30.html');
+  assert.equal(cite({title:'Diesel terminal gate price, Sydney (AIP average of four wholesalers, incl GST)',display:'244.5 c/L',observationKey:'2026-11-20',publishedAt:'2026-11-20',publisher:'Australian Institute of Petroleum',classification:'Diesel, terminal gate, Sydney; the day’s average of four wholesalers; incl GST',url:'https://aip.com.au/pricing/terminal-gate-prices/'}),
+    'Diesel terminal gate price, Sydney (AIP average of four wholesalers, incl GST): 244.5 c/L on 20 November 2026 (Australian Institute of Petroleum, published 20 November 2026). Source: https://aip.com.au/pricing/terminal-gate-prices/',
+    'a classification that repeats the title is left out');
+  assert.equal(cite({title:'NSW storage of towed light vehicles: maximum charge per 24 hours (ex GST)',display:'$18.00–$34.00/day',observationKey:'2026-07-01',effectiveFrom:'2026-07-01',effectiveTo:'2027-06-30',publishedAt:'2026-07-01',publisher:'NSW Fair Trading',
+    classification:'Light motor vehicle (not a motorcycle), storage within an authorised holding yard, for each 24 hours or part of 24 hours',url:'https://www.nsw.gov.au/tow'}),
+    'NSW storage of towed light vehicles: maximum charge per 24 hours (ex GST) - $18.00-$34.00/day, effective 1 July 2026 to 30 June 2027 (NSW Fair Trading, published 1 July 2026). Classification: Light motor vehicle (not a motorcycle), storage within an authorised holding yard, for each 24 hours or part of 24 hours. Source: https://www.nsw.gov.au/tow',
+    'hyphens only, and no second colon');
+  assert.equal(cite({title:'VIC accident towing base fee (first 8 km, under 4 t GVM, controlled areas), incl GST',display:'$289.60 each',observationKey:'2026-07-01',effectiveFrom:'2026-07-01',effectiveTo:'2027-06-30',publishedAt:'2026-05-22',publisher:'Victoria Government Gazette (Secretary, Department of Transport and Planning)',url:'https://www.gazette.vic.gov.au/g.pdf'}).split(' Source:')[0],
+    'VIC accident towing base fee (first 8 km, under 4 t GVM, controlled areas), incl GST: $289.60 each, effective 1 July 2026 to 30 June 2027 (Victoria Government Gazette, Secretary, Department of Transport and Planning, published 22 May 2026).',
+    'no brackets inside the brackets');
+  assert.equal(cite({title:'Building and Construction award, CW/ECW 2 (civil, weekly hire), ordinary hourly rate',display:'$29.01/hour',observationKey:'2025-07-01',effectiveFrom:'2025-07-01',effectiveTo:'2026-06-30',publishedAt:'2025-07-17',publisher:'Fair Work Ombudsman',
+    classification:'Level 2 (CW/ECW 2); Weekly hire - full-time and part-time - Civil construction',url:'https://web.archive.org/web/20251123050747id_/https://calculate.fairwork.gov.au/Download/AwardSummary?awardCode=ma000020&effectiveDate=&fileType=pdf&krn='}),
+    'Building and Construction award, CW/ECW 2 (civil, weekly hire), ordinary hourly rate: $29.01/hour, effective 1 July 2025 to 30 June 2026 (Fair Work Ombudsman, published 17 July 2025). Classification: Level 2 (CW/ECW 2); Weekly hire - full-time and part-time - Civil construction. Source: https://calculate.fairwork.gov.au/Download/AwardSummary?awardCode=ma000020&effectiveDate=&fileType=pdf&krn= (archived copy: https://web.archive.org/web/20251123050747/https://calculate.fairwork.gov.au/Download/AwardSummary?awardCode=ma000020&effectiveDate=&fileType=pdf&krn=)',
+    'an archived source: the original address, then the archived copy as a reader would open it');
+  assert.equal(cite({title:'T',display:'1%',observationKey:'2026-10',publisher:'P',url:'javascript:alert(1)'}),'T: 1% for October 2026 (P).','no published date, no unsafe link');
+  // Each row, and each earlier period, has its own button carrying its line.
+  const out=context.groundingNumbersHtml({schema:'daybook-grounding-mirror/1',sequence:30,facts:[cpi,{...cpi,observationKey:'2026-09',display:'4.3%',publishedAt:'2026-10-28',url:'https://www.abs.gov.au/sep'}],watch:[]});
+  assert.match(out,/<button type="button" class="tool-chip gn-cite" data-cite="CPI, all groups, annual change \(Australia\): 4\.9% for October 2026 \(Australian Bureau of Statistics, published 25 November 2026\)\. Source: https:\/\/www\.abs\.gov\.au\/[^"]*" onclick="copyGroundingCitation\(this\)"[^>]*>Copy for report<\/button>/);
+  assert.match(out,/Earlier: <b>4\.3%<\/b>[^\n]*data-cite="CPI, all groups, annual change \(Australia\): 4\.3% for September 2026 \(Australian Bureau of Statistics, published 28 October 2026\)\. Source: https:\/\/www\.abs\.gov\.au\/sep"[^>]*>Copy<\/button>/);
+});
 test('numbers escape source content and separate fact trust from watch states',()=>{
   const {context}=environment(NUMBERS,{esc:escHtml});
   assert.match(context.groundingNumbersHtml(null),/No release published/);

@@ -3204,6 +3204,7 @@ body.light .hero-eyebrow,body.light .boost-kicker,body.light .boost-why,body.lig
 .gn-caret{justify-self:end;font-family:var(--mono);font-size:13px;color:var(--txt3)}.gn-caret::before{content:'+'}.gn-row[open] .gn-caret::before{content:'−'}
 .gn-body{font-size:12.5px;line-height:1.65;color:var(--txt2);margin:0 0 .75rem;padding-left:.7rem;border-left:2px solid var(--line);overflow-wrap:anywhere}
 .gn-body .gn-title{color:var(--txt)}.gn-body .gn-warn{color:var(--amber)}
+.gn-body .gn-cite{font-size:11px;text-transform:none;letter-spacing:.02em;margin:.3rem 0 .1rem;padding:.2rem .6rem}
 @media(max-width:620px){.gn-row>summary{grid-template-columns:minmax(0,1fr) auto}.gn-name-wrap{grid-column:1/-1}.gn-value{text-align:left}.gn-chip{justify-self:end}}
 #grounding-line{font:13px/1.5 var(--sans);margin-top:.7rem}#command-load-status{font-size:13px;color:var(--txt2);margin-bottom:.7rem}
 .source-highlight{outline:3px solid var(--gold)!important;outline-offset:5px;scroll-margin-top:180px}
@@ -4846,7 +4847,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
         <li><b>Saved dossiers, ahas and meeting briefs</b> read as documents: the summary, then labelled parts (how it came about, the numbers, the BI angle, questions, sources as links). Long ones open folded; <b>Show all</b> opens the rest.</li>
         <li><b>Open source</b> takes you to where it came from: a story's card in its briefing (older briefings too), highlighted, with a saved dossier opened under it; a meeting brief back in its panel. <b>← Back to Evidence</b> returns you and puts today's briefing back. If that briefing was deleted, it says so, and the copy saved here is what remains.</li>
         <li><b>Source ↗</b> opens the original article. <b>Open as decision</b> starts a journal draft from the item; nothing is saved until you tap <b>Save decision</b>.</li>
-        <li><b>Your numbers</b> (folded) — the published figures Daybook sends to BI-Assessor and RiskM8, each with its source, dates and what was checked: <b>Source-linked</b> (the page was read), <b>Fact-verified</b> (the value is bound to an exact quote from the source) and <b>Cross-checked</b> (a second form of it, such as the data table, agrees). It also shows each series’ watch state, such as awaiting publication, stale or blocked; a watch state is never evidence. A new figure or a changed state is on the Morning 5 for seven days as <b>Numbers</b>. A figure Daybook could not read, or refused (<b>blocked</b> or <b>conflict</b>), is a fault on our side, not news: while it lasts it is one <b>Reliability</b> line, which never goes in the push, and its return to published adds nothing. Nothing here is approved: the other app decides. The first is the ABS monthly CPI (all groups, change over 12 months), for RiskM8: it is checked every morning, a new month appears the morning after the ABS publishes it, and the ABS’s own next release date is shown, turning <b>overdue</b> if it passes. The <b>RBA cash rate target</b> is here for you only (neither app uses it yet): each Monetary Policy Board decision, a hold included, appears the morning after it is announced, bound to the Board’s statement and checked against the RBA’s own table, with the next scheduled decision day shown, turning <b>overdue</b> if the RBA’s page has not moved by the next morning. The <b>Wage Price Index</b> is here for you too: each quarter’s wage growth over the year for all industries, Construction, and Electricity, gas, water and waste services, read from the ABS release and checked against its data service. The <b>SA Power Networks Field Worker labour rates</b> (ordinary time and overtime, excl GST) are the AER-approved maximum charge-out rates the network publishes each year for its quoted services, captured by hand from its own manual; BI-Assessor holds them for its TP labour checks. The same field worker rates for the NSW networks <b>Ausgrid</b>, <b>Endeavour Energy</b> (outdoor) and <b>Essential Energy</b> sit beside them, for 2025–26 and 2026–27, with after-hours rates where the network publishes one (Ausgrid instead charges 175% outside 7.30 am to 4.00 pm). They are a reasonableness reference for a labour line on a TP damage claim, not a rate the network must charge. Daybook checks the manual’s page every morning and turns them <b>stale</b> when a new edition or revision appears. The <b>diesel terminal gate prices</b> for the seven capitals are here for you only, under <b>Fuel</b>: the Australian Institute of Petroleum’s daily average of four wholesalers’ prices, in cents per litre, taken once a week on the last trading day (usually Friday) and published the following Monday. They include GST and fuel excise, so an operator’s saved fuel cost is lower once GST and fuel tax credits come off. On the Morning 5 the week’s seven prices are one item.</li>
+        <li><b>Your numbers</b> (folded) — the published figures Daybook sends to BI-Assessor and RiskM8, each with its source, dates and what was checked: <b>Source-linked</b> (the page was read), <b>Fact-verified</b> (the value is bound to an exact quote from the source) and <b>Cross-checked</b> (a second form of it, such as the data table, agrees). It also shows each series’ watch state, such as awaiting publication, stale or blocked; a watch state is never evidence. A new figure or a changed state is on the Morning 5 for seven days as <b>Numbers</b>. A figure Daybook could not read, or refused (<b>blocked</b> or <b>conflict</b>), is a fault on our side, not news: while it lasts it is one <b>Reliability</b> line, which never goes in the push, and its return to published adds nothing. Nothing here is approved: the other app decides. The first is the ABS monthly CPI (all groups, change over 12 months), for RiskM8: it is checked every morning, a new month appears the morning after the ABS publishes it, and the ABS’s own next release date is shown, turning <b>overdue</b> if it passes. The <b>RBA cash rate target</b> is here for you only (neither app uses it yet): each Monetary Policy Board decision, a hold included, appears the morning after it is announced, bound to the Board’s statement and checked against the RBA’s own table, with the next scheduled decision day shown, turning <b>overdue</b> if the RBA’s page has not moved by the next morning. The <b>Wage Price Index</b> is here for you too: each quarter’s wage growth over the year for all industries, Construction, and Electricity, gas, water and waste services, read from the ABS release and checked against its data service. The <b>SA Power Networks Field Worker labour rates</b> (ordinary time and overtime, excl GST) are the AER-approved maximum charge-out rates the network publishes each year for its quoted services, captured by hand from its own manual; BI-Assessor holds them for its TP labour checks. The same field worker rates for the NSW networks <b>Ausgrid</b>, <b>Endeavour Energy</b> (outdoor) and <b>Essential Energy</b> sit beside them, for 2025–26 and 2026–27, with after-hours rates where the network publishes one (Ausgrid instead charges 175% outside 7.30 am to 4.00 pm). They are a reasonableness reference for a labour line on a TP damage claim, not a rate the network must charge. Daybook checks the manual’s page every morning and turns them <b>stale</b> when a new edition or revision appears. The <b>diesel terminal gate prices</b> for the seven capitals are here for you only, under <b>Fuel</b>: the Australian Institute of Petroleum’s daily average of four wholesalers’ prices, in cents per litre, taken once a week on the last trading day (usually Friday) and published the following Monday. They include GST and fuel excise, so an operator’s saved fuel cost is lower once GST and fuel tax credits come off. On the Morning 5 the week’s seven prices are one item. Open a row and tap <b>Copy for report</b> (or <b>Copy</b> beside an earlier period) to copy that figure as one line for an assessment report: the figure and its period, the publisher and the date it was published, anything the classification adds, and the source link (an archived source is given by its original address, with the archived copy beside it). The line uses Australian dates and hyphens only, so it pastes into a report as it stands; check it against the source as you would any figure.</li>
       </ul>
     </div>
 
@@ -6555,6 +6556,43 @@ function groundingPeriod(fact) {
   var m = /^(\d{4})-(\d{2})$/.exec(key);
   return m ? groundingDay(m[1] + '-' + m[2] + '-01').replace(/^1 /, '') : key;
 }
+// ── Copy for report ──
+// One figure as a line to paste into an assessment report: the figure, its
+// period, who published it and when, what it covers, and the link. Written in
+// the reports' own style: Australian dates, hyphens only (no en or em dashes).
+// An archived source is cited by its original address, with the archived copy
+// that was checked beside it.
+function groundingLongDay(iso) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  var months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return m ? Number(m[3]) + ' ' + months[Number(m[2]) - 1] + ' ' + m[1] : '';
+}
+function groundingCitation(fact) {
+  var plain = function(s) { return String(s == null ? '' : s).replace(/[–—−]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim(); };
+  var from = fact.effectiveFrom, to = fact.effectiveTo, key = String(fact.observationKey || ''), period = '';
+  var q = /^(\d{4})-Q([1-4])$/.exec(key), mo = /^(\d{4})-(\d{2})$/.exec(key);
+  if (from && to) period = ', effective ' + groundingLongDay(from) + ' to ' + groundingLongDay(to);
+  else if (from) period = ', effective ' + groundingLongDay(from);
+  else if (q) period = ' for the ' + ['March', 'June', 'September', 'December'][Number(q[2]) - 1] + ' quarter ' + q[1];
+  else if (mo) period = ' for ' + groundingLongDay(key + '-01').replace(/^1 /, '');
+  else if (/^\d{4}-\d{2}-\d{2}$/.test(key)) period = ' on ' + groundingLongDay(key);
+  var title = plain(fact.title), cls = plain(fact.classification);
+  // A classification that only repeats the title adds nothing to the line.
+  var small = ['the', 'of', 'a', 's', 'and', 'for', 'per', 'in', 'to', 'on', 'or', 'an'];
+  var words = function(s) { return (s.toLowerCase().match(/[a-z0-9]+/g) || []).filter(function(w) { return small.indexOf(w) < 0; }); };
+  var inTitle = words(title), clsWords = words(cls);
+  var repeats = !clsWords.length || clsWords.filter(function(w) { return inTitle.indexOf(w) >= 0; }).length >= 0.8 * clsWords.length;
+  var url = String(fact.url || ''), archived = /^https?:\/\/web\.archive\.org\/web\/\d+[a-z_]*\/(https?:\/\/.+)$/i.exec(url);
+  var link = !/^https?:\/\//i.test(url) ? '' : archived ? 'Source: ' + archived[1] + ' (archived copy: ' + url.replace(/(\/web\/\d+)[a-z_]+\//i, '$1/') + ')' : 'Source: ' + url;
+  var published = groundingLongDay(fact.publishedAt);
+  // No brackets inside the brackets, and no second colon after a title that has one.
+  var publisher = plain(fact.publisher).replace(/\s*\(([^()]*)\)/g, ', $1');
+  return [title + (title.indexOf(': ') >= 0 ? ' - ' : ': ') + plain(fact.display) + period + ' (' + publisher + (published ? ', published ' + published : '') + ').',
+    repeats ? '' : 'Classification: ' + cls.replace(/\.$/, '') + '.', link].filter(Boolean).join(' ');
+}
+function copyGroundingCitation(button) {
+  copyCardText(button.getAttribute('data-cite') || '', button, 'Copied for your report');
+}
 function groundingStatus(watch) {
   if (!watch || watch.state === 'published') return null;
   var label = watch.state === 'awaiting_publication' ? 'Awaiting' : watch.state.charAt(0).toUpperCase() + watch.state.slice(1).replace(/_/g, ' ');
@@ -6606,8 +6644,10 @@ function groundingNumbersHtml(data) {
       '<div>' + source(fact.url, fact.publisher) + ' · published ' + esc(groundingDay(fact.publishedAt)) + ' · ' + (fact.effectiveFrom ? 'effective ' : 'period ') + esc(groundingPeriod(fact)) + '</div>' +
       '<div>' + esc(trust) + '</div>' +
       watchLines(w, status) +
+      '<div><button type="button" class="tool-chip gn-cite" data-cite="' + esc(groundingCitation(fact)) + '" onclick="copyGroundingCitation(this)" title="Copy this figure with its period, publisher and source, to paste into a report">Copy for report</button></div>' +
       earlier.map(function(e) {
-        return '<div>Earlier: <b>' + esc(e.display) + '</b> · ' + esc(groundingPeriod(e)) + ' · published ' + esc(groundingDay(e.publishedAt)) + ' · ' + source(e.url, 'source') + '</div>';
+        return '<div>Earlier: <b>' + esc(e.display) + '</b> · ' + esc(groundingPeriod(e)) + ' · published ' + esc(groundingDay(e.publishedAt)) + ' · ' + source(e.url, 'source') +
+          ' <button type="button" class="tool-chip gn-cite" data-cite="' + esc(groundingCitation(e)) + '" onclick="copyGroundingCitation(this)" title="Copy this earlier figure for a report">Copy</button></div>';
       }).join('');
     add(groupFor(fact), row(status, summary, body));
   });
@@ -6759,7 +6799,7 @@ var USAGE_LABELS = {
   page_today:'Today', page_command:'Morning 5', page_evidence:'Evidence', page_decisions:'Decisions', page_research:'Research', page_timeline:'Timeline',
   page_history:'History', page_help:'Help', page_radar:'Radar', page_journal:'Journal', page_miro:'Markets', page_sports:'Sports', page_flights:'Trips', page_shopping:'Clothing', page_rentals:'Rentals', page_calendar:'Calendar', page_pse:'PSE', page_trends:'Trends',
   grooming_done:'Grooming: done', grooming_plan:'Grooming: plan a session', grooming_add:'Grooming: add an item',
-  card_deeper:'Go deeper', card_note:'Note this (story)', card_cite:'Copy citation', card_read:'Mark read', card_evidence:'Save story to Evidence',
+  card_deeper:'Go deeper', card_note:'Note this (story)', card_cite:'Copy citation', fn_copygroundingcitation:'Numbers: copy for report', card_read:'Mark read', card_evidence:'Save story to Evidence',
   card_more:'More like this', card_less:'Less like this', card_remind:'Remind me',
   aha_save:'Aha: save insight', aha_decision:'Aha: open as decision', aha_note:'Aha: write my take', aha_check:'Aha: check later', aha_link:'Aha: jump to a story',
   dossier_save:'Dossier: save to Evidence', dossier_share:'Dossier: share', fn_sharebriefing:'Share briefing', dossier_decision:'Dossier: open as decision', dossier_note:'Dossier: draft a note', dossier_rebuild:'Dossier: rebuild', dossier_close:'Dossier: close',
