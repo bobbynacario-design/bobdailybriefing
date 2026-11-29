@@ -68,7 +68,7 @@ const {missingReportAction} = require("./webhook-event");
 const {buildCommandCenter} = require("./command-center-core");
 const {buildEvidence, verifyGrounding, searchUrls, urlKey} = require("./briefing-evidence");
 const {buildStandingContext, priorWatch, buildReaderFeedback, recentBriefingDocs} = require("./briefing-context");
-const {buildBriefingPrompt, cleanAha, cleanWildcard, buildRecentBriefings, buildLastWeek, cleanWeek, countReruns, dropLinkReruns, dropAhaRepeat, storyDossierKey, cleanAccounts, DEFAULT_ACCOUNTS, profileBrief} = require("./briefing-prompt-core");
+const {buildBriefingPrompt, cleanAha, cleanWildcard, cleanAiPick, aiPickDay, buildRecentBriefings, buildLastWeek, cleanWeek, countReruns, dropLinkReruns, dropAhaRepeat, storyDossierKey, cleanAccounts, DEFAULT_ACCOUNTS, profileBrief} = require("./briefing-prompt-core");
 const {morningBriefingPlan, morningBriefingDoc, morningBriefingKey} = require("./morning-briefing");
 const {cleanStory, buildDossierPrompt, cleanDossier, keepDossiers, SYSTEM: DOSSIER_SYSTEM} = require("./story-dossier");
 const {cleanTopic, cleanMaterial, buildMeetingPrompt, cleanBrief, keepBriefs, materialFromIndex, SYSTEM: MEETING_SYSTEM} = require("./meeting-brief");
@@ -641,6 +641,18 @@ async function finishBriefing({db, model, dateLabel, json, briefing, evidence, g
   briefing.wildcard = wildcard && wildcardUrl ? Object.assign(wildcard, {url: wildcardUrl, grounded: true}) : null;
   briefing.context.wildcard = !wildcard ? "none" : wildcardUrl ? "kept" : "dropped: link not a searched page";
   if (wildcard && !wildcardUrl) logger.warn("wildcard dropped: its link was not a searched page", {url: wildcard.url});
+  // Wednesday's AI pick is held to the wildcard's standard: its page must be
+  // one the search returned. Asked for on Wednesdays only, so any other day's
+  // is dropped unasked.
+  if (aiPickDay(dateLabel)) {
+    const pick = cleanAiPick(briefing.ai_pick);
+    const pickUrl = pick && pick.url ? searched.find((url) => urlKey(url) === urlKey(pick.url)) || "" : "";
+    briefing.ai_pick = pick && pickUrl ? Object.assign(pick, {url: pickUrl, grounded: true}) : null;
+    briefing.context.aiPick = !pick ? "none" : pickUrl ? "kept" : "dropped: link not a searched page";
+    if (pick && !pickUrl) logger.warn("AI pick dropped: its link was not a searched page", {url: pick.url});
+  } else {
+    briefing.ai_pick = null;
+  }
   // Whether the no-rerun rule held: declared updates, and stories that look
   // like a recent headline without saying so. Counted after the checks above.
   const recent = context && context.recent;
