@@ -1431,6 +1431,40 @@ test('the working indicator counts up from when the work started and flags a lon
 
 // The wildcard: one story from outside the beats, with its lens, its checked
 // link, a bridge back to Bob's work, and the story actions (but no votes).
+// Wednesday's AI pick: its step, what it is, how to use it, what it could pay,
+// the care with claim files, and a counted link.
+test('the AI pick card shows its step, use, payoff and care, with a counted link, all escaped', () => {
+  const {context}=environment(['esc','uiIcon','aiPickStepLabel','aiPickHtml'],{BriefingPromptCore:{AI_PICK_STEPS:[{id:'workbook',label:'The claim workbook'}]}});
+  const pick={step:'workbook',headline:'Spreadsheet agent <beta>',what:'Builds and checks formulas from a plain request.',use:'Give it the sales tab and ask for a monthly trend.',
+    payoff:'Could cut the reconciliation time.',care:'Use a copy with names removed; recheck every formula.',source:'Maker',url:'https://maker.example/news',grounded:true};
+  const html=context.aiPickHtml(pick);
+  assert.ok(html.includes('AI FOR YOUR WORK') && html.includes('The claim workbook') && html.includes('Wednesday pick · a tool to try, not news to act on'));
+  assert.ok(html.includes('Spreadsheet agent &lt;beta&gt;'),'escaped');
+  assert.ok(html.includes('→ In your work:</strong> Give it the sales tab'));
+  assert.ok(html.includes('Could pay off:</strong> Could cut the reconciliation time.'));
+  assert.ok(html.includes('Careful:</strong> Use a copy with names removed'));
+  assert.ok(html.includes('href="https://maker.example/news"') && html.includes('data-track="aipick_link"') && html.includes('Linked · found by search'));
+  assert.ok(html.includes('class="card ai-pick-card"'),'counted by the reading tracker');
+  assert.ok(context.aiPickHtml({...pick,url:'',grounded:false}).includes('No checked link'));
+  assert.ok(!context.aiPickHtml({...pick,payoff:''}).includes('Could pay off'));
+  assert.equal(context.aiPickHtml(null),'');
+  assert.equal(context.aiPickStepLabel('gone'),'Your work');
+});
+test('Share briefing carries the AI pick, and the line under the title says when there was none', () => {
+  const {context,element}=environment(['capFirst','shareUrl','dossierShareLines','storyShareLines','briefingShare','scoreRelevance','renderGroundingLine'],{HIGH_KEYS:[],MED_KEYS:[],
+    SEC_META:{watch:{label:'ONE THING TO WATCH'}},AHA_KIND_LABELS:{},wildcardLensLabel:()=>'Wildcard',aiPickStepLabel:id=>id==='income'?'New income':'Your work'});
+  const share=context.briefingShare({date:'Wednesday, December 2, 2026',sections:{},ai_pick:{step:'income',headline:'Document review agents for small firms',what:'Reported.',use:'Offer a fixed-fee review.',payoff:'Might let you offer reviews.',care:'Check client rules.',source:'Maker',url:'https://maker.example/a'}},()=>null);
+  const lines=share.text.split('\n');
+  ['── AI FOR YOUR WORK · New income ──','Document review agents for small firms','In your work: Offer a fixed-fee review.','Could pay off: Might let you offer reviews.','Careful: Check client rules.','Source: Maker — https://maker.example/a']
+    .forEach(line=>assert.ok(lines.includes(line),line));
+  const line={parentNode:{}};
+  context.renderGroundingLine({grounding:{mode:'ungrounded',reason:'x'},context:{aiPick:'none'}},line);
+  assert.match(element('grounding-line').textContent,/ No AI pick this Wednesday: nothing new fitted your work\.$/);
+  context.renderGroundingLine({grounding:{mode:'ungrounded',reason:'x'},context:{aiPick:'dropped: link not a searched page'}},line);
+  assert.match(element('grounding-line').textContent,/ This Wednesday’s AI pick left out: its link was not a page the search returned\.$/);
+  context.renderGroundingLine({grounding:{mode:'ungrounded',reason:'x'},context:{aiPick:'kept'}},line);
+  assert.doesNotMatch(element('grounding-line').textContent,/AI pick/);
+});
 test('the wildcard card shows its lens, link, bridge and story actions, all escaped', () => {
   const {context}=environment(['esc','uiIcon','srcHTML','wildcardLensLabel','wildcardHtml'],{BriefingPromptCore:{WILDCARD_LENSES:[{id:'far-field',label:'Far field'}]}});
   const html=context.wildcardHtml({lens:'far-field',headline:'Bacteria <eat> plastic',body:'Reported.',source:'Nature',url:'https://nature.com/x',bridge:'Worth asking whether',grounded:true});
