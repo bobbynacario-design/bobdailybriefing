@@ -33,6 +33,7 @@ import { getFirestore, FieldPath } from 'firebase-admin/firestore';
 import { CONFIG } from './config.js';
 import { scoreUniverse } from './scoring.js';
 import { buildJournal } from './journal.js';
+import { safeThemeMoves } from './themes.js';
 import { tagCatalysts, focusPicks, challengerPicks, usageForLedger, DEFAULT_MODEL as CATALYST_DEFAULT_MODEL } from './catalysts.js';
 import { runForecastPanel } from './forecast.js';
 import { stageForecastJournal, JOURNAL_DOC } from './forecast-journal.js';
@@ -474,9 +475,13 @@ async function main() {
     // What the challenger rule would pick (catalysts.js challengerPicks):
     // recorded and scored beside the Taker picks, never shown as picks.
     challengerPicks: symbolsOf(challengerPicks(result.signals)),
+    // Where money moved: each theme's names against SPY over a week and four
+    // weeks (radar/themes.js). Display only; null when the bars can't give it.
+    themes: safeThemeMoves(barsByAsset, CONFIG),
     signals: result.signals
   };
 
+  console.log('Theme moves: ' + (doc.themes ? doc.themes.rows.map(function (r) { return r.theme + ' ' + (r.month > 0 ? '+' : '') + r.month; }).join(', ') + ' (4 weeks vs SPY)' : 'none'));
   console.log('\n===== briefings-bob/radar-' + dateKey + ' =====');
   console.log('  asOf=' + doc.asOf + ' signals=' + ((doc.signals || []).length) +
     ' generatedAt=' + doc.generatedAt);
