@@ -429,6 +429,25 @@ if (hotelStays) {
   });
 }
 
+// Radar "Where money moved" (radar/themes.js): worked out again from the run's
+// own signals. For a theme whose names are all judged against SPY, each name's
+// 20-day lead in the score is the same measure as the strip's four weeks, so
+// their plain average must match the stored figure.
+if (radar && radar.themes && Array.isArray(radar.themes.rows)) {
+  const sig = radar.signals || [];
+  const mates = (theme) => sig.filter((x) => x.theme === theme && x.symbol !== x.benchmark);
+  const spyJudged = radar.themes.rows.filter((r) => { const s = mates(r.theme); return s.length && s.every((x) => x.benchmark === 'SPY' && Number.isFinite(x.relStrength20d)); });
+  let worst = 0, worstTheme = '';
+  spyJudged.forEach((r) => {
+    const s = mates(r.theme), avg = s.reduce((t, x) => t + x.relStrength20d, 0) / s.length, gap = Math.abs(avg - r.month);
+    if (gap > worst) { worst = gap; worstTheme = r.theme; }
+  });
+  check('Radar: where money moved matches the score’s own 20-day leads', spyJudged.length && worst <= 0.15,
+    spyJudged.length + ' SPY-judged themes, largest gap ' + worst.toFixed(2) + ' pts' + (worstTheme ? ' (' + worstTheme + ')' : '') + ', as of ' + radar.themes.asOf);
+  const onRun = new Set(sig.map((x) => x.symbol));
+  check('Radar: where money moved names only names on the run', radar.themes.rows.every((r) => (r.names || []).every((n) => onRun.has(n))), radar.themes.rows.length + ' themes');
+} else warn('Radar: where money moved', 'not on this run yet (first run with it: Wed 2 Dec 2026)');
+
 // Ask answers from the last day: their figures against the records they cite.
 const answers = Object.values((askDoc && askDoc.items) || {}).filter((a) => a && Date.parse(a.generatedAt) > now - 86400000);
 const todayLine = new Intl.DateTimeFormat('en-AU', {timeZone: 'Asia/Manila', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}).format(new Date()) + ' (' + today + ')';

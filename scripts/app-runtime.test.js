@@ -4,12 +4,15 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8').replace(/\r\n/g,'\n');
 const radarCore=readFileSync(new URL('../lib/radar-assistant-core.js',import.meta.url),'utf8');
+// The Radar theme strip's constants, read from the page itself.
+const radarThemeConsts=()=>['RADAR_THEME_STEADY','RADAR_COUNT_WORDS'].map(n=>html.match(new RegExp('var '+n+' = [^;]*;'))[0]).join('\n');
 test('Radar keeps Taker Nuggets and adds a tiered change report and collapsed, dated watch plans',()=>{
   const esc=v=>String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-  const {context,element}=environment(['radarWatchPlanHtml','radarForecastText','renderRadarChanges','renderRadarTakerNuggets','radarTakerPicks','radarTakerRank','commandAuditTime'],
-    {esc,URL,radarSourceLink:(url,title)=>'<a href="'+esc(url)+'">'+esc(title)+'</a>',radarTakerCard:s=>'<article>'+esc(s.symbol)+'</article>',
+  const {context,element}=environment(['radarWatchPlanHtml','radarForecastText','renderRadarChanges','renderRadarTakerNuggets','radarTakerPicks','radarTakerRank','commandAuditTime','radarOneBetNote','radarThemeChange','radarThemePts','radarThemeSpan'],
+    {esc,URL,radarData:null,radarSourceLink:(url,title)=>'<a href="'+esc(url)+'">'+esc(title)+'</a>',radarTakerCard:s=>'<article>'+esc(s.symbol)+'</article>',
       radarRegimeState:{txt:'Supportive'},radarFilter:'All',radarStatusFilter:'All',radarTakerSymbols:{}});
   vm.runInContext(radarCore,context);
+  vm.runInContext(radarThemeConsts(),context);
   const s={symbol:'AMD',theme:'AI Semis',benchmark:'QQQ',score:85,status:'forming',regimeScore:80,close:100,stop:95,target:110,relStrength20d:4,sma20:98,sma50:96,
     read:{why:'Demand',wouldBreak:'Guidance cut'}};
   const signals=[s,{...s,symbol:'SMH',score:80},{...s,symbol:'SOXX',score:82},{...s,symbol:'PWR',score:60},{...s,symbol:'LOW',score:50}];
@@ -21,6 +24,7 @@ test('Radar keeps Taker Nuggets and adds a tiered change report and collapsed, d
   assert.match(taker,/Taker Nuggets/);assert.match(taker,/Supportive stance/);
   assert.match(taker,/<article>AMD<\/article><article>SOXX<\/article><article>SMH<\/article>/);assert.doesNotMatch(taker,/PWR|LOW/);
   assert.deepEqual(Object.keys(context.radarTakerSymbols),['AMD','SOXX','SMH']);
+  assert.match(taker,/Same theme:<\/b> All three are AI Semis: one bet, not three\. If AI Semis turns, they move together\.<\/div>/);
   context.renderRadarTakerNuggets([{...s,status:'invalidated'}]);assert.match(element('radar-taker').innerHTML,/No clean taker setup/);
   // Watch plan: collapsed, Manila time, no fixed event line, no repeat of the read on cards that show it.
   const plan=context.radarWatchPlanHtml(s);
@@ -2623,4 +2627,39 @@ test('packing preparation loads on sign-in and cached Today visits independently
  const today=html.indexOf('function renderTodayFive(force)');assert.ok(html.slice(today,html.indexOf('if (!force',today)).includes('renderTodayPacking()'));
  assert.match(html,/<section class="today-body owner-only is-notable" id="today-packing" hidden/);assert.ok(html.includes("['today-packing', 'Trip preparation']"));assert.ok(html.includes('window.resetTripPacking()'));
  assert.ok(html.indexOf('./lib/shopping-core.js')<html.indexOf('./lib/trip-packing-ui.js'));assert.ok(html.includes('id="trip-packing" class="owner-only"'));
+});
+
+test('Radar: where money moved, ranked by theme, and Taker picks that are one bet',()=>{
+  const esc=v=>String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const {context}=environment(['radarThemesHtml','radarThemeChange','radarThemePts','radarThemeSpan','radarOneBetNote'],{esc}); vm.runInContext(radarThemeConsts(),context);
+  const themes={yardstick:'SPY',asOf:'2026-11-30',weekAgo:'2026-11-20',sessions:{week:5,month:20},rows:[
+    {theme:'Consumer',names:['XLY'],week:0.9,month:7.3,monthWeekAgo:8.6},
+    {theme:'Financials',names:['XLF'],week:-1.9,month:3.7,monthWeekAgo:6.8},
+    {theme:'Healthcare',names:['XLV'],week:-2.6,month:2.3,monthWeekAgo:8},
+    {theme:'Defense',names:['ITA','LMT','RTX'],week:0.7,month:2.2,monthWeekAgo:6.2},
+    {theme:'AI semis',names:['NVDA','AMD'],week:4.5,month:-10.5,monthWeekAgo:-13},
+    {theme:'Crypto',names:['BTC'],week:-9.8,month:-21.8,monthWeekAgo:-17.5},
+    {theme:'Crypto eq',names:['COIN','MSTR'],week:-3.9,month:-30.1,monthWeekAgo:-33.2}]};
+  const out=context.radarThemesHtml(themes);
+  assert.match(out,/Where money moved · 4 weeks against the S&amp;P 500/);
+  assert.match(out,/Ahead: <b>Consumer<\/b> <span class="pos">\+7\.3<\/span>, <b>Financials<\/b> <span class="pos">\+3\.7<\/span>, <b>Healthcare<\/b> <span class="pos">\+2\.3<\/span><\/div>/);
+  assert.match(out,/Behind: <b>AI semis<\/b> <span class="neg">-10\.5<\/span>, <b>Crypto<\/b> <span class="neg">-21\.8<\/span>, <b>Crypto eq<\/b> <span class="neg">-30\.1<\/span><\/div>/);
+  assert.match(out,/Biggest change on a week ago: <b>Healthcare<\/b> slipping \(<span class="neg">-5\.7<\/span>\), <b>Crypto<\/b> slipping \(<span class="neg">-4\.3<\/span>\)<\/div>/,'largest moves first, steady ones never listed');
+  assert.match(out,/<details id="radar-themes-detail"><summary>All 7 themes<\/summary>/);
+  assert.match(out,/<td>Defense<span class="radar-themes-names">ITA, LMT, RTX<\/span><\/td><td><span class="pos">\+2\.2<\/span><\/td><td><span class="pos">\+0\.7<\/span><\/td><td>slipping <span class="neg">-4\.0<\/span><\/td>/);
+  assert.match(out,/<td>Consumer[\s\S]*?<td>steady<\/td>/,'under 1.5 points is steady');
+  assert.match(out,/AI semis[\s\S]*?gaining <span class="pos">\+2\.5<\/span>/);
+  assert.match(out,/as of 2026-11-30\. It shows where money went, not where it goes next, and never changes the score\./);
+  assert.equal(context.radarThemesHtml(null),'','no strip before the first run that has it');
+  assert.equal(context.radarThemesHtml({rows:[themes.rows[0]]}),'');
+  assert.equal(context.radarThemeChange({month:1,monthWeekAgo:null}),null);
+  // One bet: two of three, with the theme's figure; all of two; none.
+  const p=(symbol,theme)=>({symbol,theme});
+  const two=context.radarOneBetNote([p('XLY','Consumer'),p('RTX','Defense'),p('ITA','Defense')],themes);
+  assert.equal(two,'<div class="radar-one-bet"><b>Same theme:</b> RTX and ITA are both Defense, so this is two bets, not three. If Defense turns, they move together. Defense is <span class="pos">+2.2</span> against SPY over 4 weeks, slipping on a week ago.</div>');
+  assert.match(context.radarOneBetNote([p('XOM','Energy/geo'),p('XLE','Energy/geo')],null),/Both are Energy\/geo: one bet, not two\. If Energy\/geo turns, they move together\.<\/div>$/);
+  assert.equal(context.radarOneBetNote([p('XLY','Consumer'),p('RTX','Defense'),p('XLV','Healthcare')],themes),'');
+  assert.equal(context.radarOneBetNote([p('XLY','Consumer')],themes),'');
+  assert.equal(context.radarOneBetNote(null,null),'');
+  assert.match(context.radarOneBetNote([p('A','<x>'),p('B','<x>')],null),/Both are &lt;x>/,'theme names are escaped');
 });

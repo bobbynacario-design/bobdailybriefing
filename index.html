@@ -2043,6 +2043,21 @@ a.src:hover{color:var(--txt1);border-color:var(--txt3)}
 .radar-forecast summary{cursor:pointer;color:var(--txt);font-weight:700}
 .radar-forecast p{margin:.35rem 0}
 .radar-forecast-note{font-family:var(--mono);font-size:10px;color:var(--txt3);margin:.4rem 0 .7rem}
+.radar-themes{font-size:12.5px;line-height:1.55;color:var(--txt2);background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:.8rem 1rem;margin:0 0 1rem}
+.radar-themes-title{font-family:var(--mono);font-size:11px;color:var(--txt2);letter-spacing:.08em;text-transform:uppercase;margin-bottom:.35rem}
+.radar-themes-line{margin:.15rem 0}
+.radar-themes-line b,.radar-one-bet b{font-weight:600;color:var(--txt)}
+.radar-themes .pos{color:var(--green)}.radar-themes .neg,.radar-one-bet .neg{color:var(--red)}.radar-one-bet .pos{color:var(--green)}
+.radar-themes details{margin-top:.5rem}
+.radar-themes summary{cursor:pointer;font-family:var(--mono);font-size:11px;color:var(--txt2)}
+.radar-themes table{width:100%;border-collapse:collapse;margin-top:.5rem;font-size:12px}
+.radar-themes th{font-family:var(--mono);font-size:10px;font-weight:400;color:var(--txt3);text-align:right;padding:.25rem .3rem;letter-spacing:.04em}
+.radar-themes th:first-child,.radar-themes td:first-child{text-align:left}
+.radar-themes td{text-align:right;padding:.3rem;border-top:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}
+.radar-themes td:last-child{white-space:nowrap}
+.radar-themes-names{display:block;font-size:10.5px;color:var(--txt3)}
+.radar-themes-note{font-size:11px;color:var(--txt3);margin-top:.5rem}
+.radar-one-bet{margin-top:.7rem;padding:.55rem .75rem;border-radius:9px;border:1px solid var(--line);background:var(--bg3);font-size:12.5px;line-height:1.55;color:var(--txt2)}
 .radar-forecast-baseline{padding:.45rem .55rem;margin:.45rem 0;border-left:2px solid var(--gold);background:var(--bg2);font-size:11px;line-height:1.6}
 .radar-read-row{margin-bottom:.3rem}
 .radar-read-lab{display:block;font-family:var(--mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--txt3)}
@@ -4225,6 +4240,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
   </div>
   <div id="radar-trust"></div>
   <div id="radar-regime"></div>
+  <div id="radar-themes"></div>
   <div id="radar-filter" class="radar-filter"></div>
   <div id="radar-status-filter"></div>
   <div id="radar-changes"></div>
@@ -4886,6 +4902,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
     <div class="help-card">
       <div class="help-h"><svg class="ico" aria-hidden="true"><use href="#i-radar"/></svg> Radar — what's worth a look today</div>
       <p><b>Can you trust these calls?</b> at the top is Radar's track record in plain words. <b>Taker picks</b>: every published pick since 5 Oct 2026, scored ten sessions after the first close after it was published, against its benchmark (no trading costs); a verdict from 20 scored picks, and "ahead" or "behind" only when at least 55% (or at most 45%) beat their benchmark and the average is more than half a point either way. <b>Picks vs list</b>: the same picks against every name on the list that was not Invalidated, on the same runs and scored the same way, so you can see whether picking the top names adds anything over reading the whole list (a verdict from 20 picks and 50 list names). <b>Challenger</b>: from 30 Nov 2026 each run also records what a second rule would pick (the same ranking, but no name more than 5% above its 20-day average and at most one per theme), scored the same way and compared with the real picks on the same runs; it is never shown as picks, and gives a verdict from 20 scored picks of each, so it can settle whether skipping stretched names helps. <b>Forecasts</b>: the panel's probabilities against always saying 50/50. <b>Score</b> and <b>Status</b>: the back-tested journal, which the watchlist flatters. The last line says what that means for how far to lean on it.</p>
+      <p><b>Where money moved</b> (under the regime line, from the 2 Dec 2026 run) ranks each theme by how its Radar names did against SPY over the last 4 weeks, as a plain average in points. It names the three themes ahead and the three behind, and the biggest changes on a week ago (<b>gaining</b> or <b>slipping</b> by 1.5 points or more, otherwise <b>steady</b>). Open <b>All themes</b> for every theme, its names, and its 1-week figure. It is there because about half of a name&rsquo;s result is simply which sector moved, and the score cannot see that. It shows where money went, not where it goes next, and it never changes the score, the status or the picks.</p>
       <p>Each card is one asset, ranked by a <b>0–100 score</b> (higher = stronger setup right now on trend, volume, relative strength and <b>accumulation</b>: whether more shares trade on up days than on down days over the last 20 sessions). Read a card top to bottom:</p>
       <ul>
         <li><b>Score + status badge</b> — the quick read:
@@ -4907,6 +4924,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
         <li><b>Regime rationale</b> — in risk-off tape, the box leans harder on visible relative strength and confirmed structure; forming names become stalks rather than chases.</li>
         <li><b>Tripwire</b> — the invalidation line. If that breaks, the aggressive read is wrong and the setup goes back to pass/reassess.</li>
       </ul>
+      <p><b>Same theme</b> — when two or three Taker picks share a theme, a line under the box says so: they are one bet, not separate ideas, and move together if that theme turns. On 9 of the 30 runs to 30 Nov 2026 all three picks were one theme. When the run has theme figures, the line adds how that theme has done against SPY.</p>
       <p><b>What changed since the previous update?</b> compares today&rsquo;s radar with the previous trading day&rsquo;s. Status changes and names crossing their earlier stop or target come first. Smaller moves sit in a collapsed list: price moves of 3% or more, score moves of 8 points or more, benchmark-lead moves of 3 points or more, and news dated after the previous close. A new article does not prove what moved the price.</p>
       <p><b>Conditional watch plan</b> (collapsed on each card) — what the next daily snapshot must show to confirm the setup, which checks are still missing, and the close that breaks it. A plan lapses 36 hours after the morning run, so at weekends the plans are hidden until the next run.</p>
       <p><b>Wildcard Upside</b> is the edge-before-it's-obvious box. It never repeats a name already in Taker Nuggets, and it picks only from <b>early</b> names: still <b>forming</b>, but with volume on up days already at least 1.6× volume on down days over the last 20 sessions. Those names carry an <span class="help-pill" style="color:var(--green)">early</span> chip on their card. When nothing clears every bar, the box shows the <b>closest miss</b> on a dashed card: the forming name outside Taker that misses the fewest bars, then has the most up-day volume. It says which bar it missed and by how much, and it is a name to watch, not a pick.</p>
@@ -6815,7 +6833,7 @@ var USAGE_LABELS = {
   mirror_try:'Weekly read: try this', mirror_decision:'Weekly read: open as decision', mirror_answer:'Weekly read: write my answer',
   fn_setcommandreviewstate:'Morning 5: mark handled', fn_savecommandevidence:'Morning 5: save', fn_commandtogglepin:'Morning 5: pin',
   fn_commanddismiss:'Morning 5: dismiss', fn_commandopenurl:'Morning 5: open article', command_why:'Morning 5: why this rank',
-  fn_completecommandreviewday:'Morning 5: close review', 'open_command-week':'Morning 5: weekly discipline', 'open_grounding-panel':'Evidence: your numbers',
+  fn_completecommandreviewday:'Morning 5: close review', 'open_command-week':'Morning 5: weekly discipline', 'open_grounding-panel':'Evidence: your numbers', 'open_radar-themes-detail':'Radar: all themes opened',
   push_open:'Opened from a push',
   briefing_auto_seen:'Opened the 05:40 briefing',
   seen_story:'Briefing: stories seen', seen_high:'Briefing: HIGH stories seen', seen_last:'Briefing: reached the last story',
@@ -9183,6 +9201,7 @@ function renderRadarTakerNuggets(list) {
     '<div class="radar-taker-sub">' + esc(regimeCopy) + '</div></div>' +
     '<div class="radar-taker-sub">' + esc(activeFilter || 'Top actionable pressure points') + '</div></div>' +
     '<div class="radar-nuggets">' + base.map(radarTakerCard).join('') + '</div>' +
+    radarOneBetNote(base, radarData && radarData.themes) +
   '</div>';
 }
 function radarMedian(nums) {
@@ -9333,10 +9352,83 @@ function renderTrustCard(id, card) {
   var el = document.getElementById(id);
   if (el) el.innerHTML = trustCardHtml(card);
 }
+// Where money moved (radar/themes.js, on each run from 2 Dec 2026): each
+// theme's Radar names against SPY over four weeks and one week, and the
+// four-week figure a week earlier. About half of a name's result is which
+// sector moved (30 Nov 2026 check), which the score cannot see. Past moves
+// only; it never changes the score, the status or the picks.
+var RADAR_THEME_STEADY = 1.5;
+function radarThemePts(v) { return v == null || !isFinite(v) ? '\u2014' : (v > 0 ? '+' : '') + Number(v).toFixed(1); }
+function radarThemeSpan(v) {
+  var cls = v > 0 ? 'pos' : (v < 0 ? 'neg' : '');
+  return '<span' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(radarThemePts(v)) + '</span>';
+}
+// Gaining or slipping: the four-week figure against where it stood a week
+// earlier, by RADAR_THEME_STEADY points or more; otherwise steady.
+function radarThemeChange(r) {
+  if (!r || r.month == null || r.monthWeekAgo == null) return null;
+  var d = Math.round((r.month - r.monthWeekAgo) * 10) / 10;
+  if (Math.abs(d) < RADAR_THEME_STEADY) return {word:'steady', delta:d};
+  return {word:d > 0 ? 'gaining' : 'slipping', delta:d};
+}
+function radarThemesHtml(t) {
+  var rows = t && Array.isArray(t.rows) ? t.rows.filter(function (r) { return r && r.theme && r.month != null; }) : [];
+  if (rows.length < 2) return '';
+  var n = Math.min(3, Math.floor(rows.length / 2));
+  var item = function (r) { return '<b>' + esc(r.theme) + '</b> ' + radarThemeSpan(r.month); };
+  var shifts = rows.map(function (r) { return {r:r, c:radarThemeChange(r)}; })
+    .filter(function (x) { return x.c && x.c.word !== 'steady'; })
+    .sort(function (a, b) { return Math.abs(b.c.delta) - Math.abs(a.c.delta); }).slice(0, 2);
+  var table = rows.map(function (r) {
+    var c = radarThemeChange(r);
+    return '<tr><td>' + esc(r.theme) + (r.names && r.names.length ? '<span class="radar-themes-names">' + esc(r.names.join(', ')) + '</span>' : '') + '</td>' +
+      '<td>' + radarThemeSpan(r.month) + '</td><td>' + radarThemeSpan(r.week) + '</td>' +
+      '<td>' + (!c ? '\u2014' : c.word === 'steady' ? 'steady' : esc(c.word) + ' ' + radarThemeSpan(c.delta)) + '</td></tr>';
+  }).join('');
+  return '<div class="radar-themes">' +
+    '<div class="radar-themes-title">Where money moved \u00b7 4 weeks against the S&amp;P 500</div>' +
+    '<div class="radar-themes-line">Ahead: ' + rows.slice(0, n).map(item).join(', ') + '</div>' +
+    '<div class="radar-themes-line">Behind: ' + rows.slice(-n).map(item).join(', ') + '</div>' +
+    (shifts.length ? '<div class="radar-themes-line">Biggest change on a week ago: ' + shifts.map(function (x) {
+      return '<b>' + esc(x.r.theme) + '</b> ' + esc(x.c.word) + ' (' + radarThemeSpan(x.c.delta) + ')';
+    }).join(', ') + '</div>' : '') +
+    '<details id="radar-themes-detail"><summary>All ' + rows.length + ' themes</summary>' +
+    '<table><thead><tr><th>Theme</th><th>4 weeks</th><th>1 week</th><th>vs a week ago</th></tr></thead><tbody>' + table + '</tbody></table>' +
+    '<div class="radar-themes-note">Points each theme\u2019s Radar names gained or lost against SPY, as a plain average' +
+    (t.asOf ? ', as of ' + esc(t.asOf) : '') + '. It shows where money went, not where it goes next, and never changes the score.</div>' +
+    '</details></div>';
+}
+// Taker picks that share a theme are one bet, not separate ideas: on 9 of
+// the 30 runs to 30 Nov 2026 all three were one theme, and a name's result
+// tracked its theme-mates' closely (correlation 0.74).
+var RADAR_COUNT_WORDS = ['no', 'one', 'two', 'three'];
+function radarOneBetNote(picks, themes) {
+  picks = (picks || []).filter(function (s) { return s && s.symbol; });
+  if (picks.length < 2) return '';
+  var by = {}, order = [];
+  picks.forEach(function (s) {
+    var t = s.theme || 'Other';
+    if (!by[t]) { by[t] = []; order.push(t); }
+    by[t].push(s.symbol);
+  });
+  var shared = order.filter(function (t) { return by[t].length > 1; })[0];
+  if (!shared) return '';
+  var w = function (k) { return RADAR_COUNT_WORDS[k] || String(k); };
+  var lead = order.length === 1
+    ? (picks.length === 2 ? 'Both are ' : 'All ' + w(picks.length) + ' are ') + esc(shared) + ': one bet, not ' + w(picks.length) + '.'
+    : esc(by[shared].join(' and ')) + ' are both ' + esc(shared) + ', so this is ' + w(order.length) + ' bets, not ' + w(picks.length) + '.';
+  var row = themes && Array.isArray(themes.rows) ? themes.rows.filter(function (r) { return r && r.theme === shared; })[0] : null;
+  var c = radarThemeChange(row);
+  var tail = row && row.month != null
+    ? ' ' + esc(shared) + ' is ' + radarThemeSpan(row.month) + ' against SPY over 4 weeks' + (c ? ', ' + esc(c.word) + ' on a week ago' : '') + '.'
+    : '';
+  return '<div class="radar-one-bet"><b>Same theme:</b> ' + lead + ' If ' + esc(shared) + ' turns, they move together.' + tail + '</div>';
+}
 function renderRadar() {
   var out = document.getElementById('radar-out');
   var sub = document.getElementById('radar-sub');
   var regimeEl = document.getElementById('radar-regime');
+  var themesEl = document.getElementById('radar-themes');
   var changesEl = document.getElementById('radar-changes');
   var takerEl = document.getElementById('radar-taker');
   var wildcardEl = document.getElementById('radar-wildcards');
@@ -9369,6 +9461,7 @@ function renderRadar() {
     if (!data || !data.signals || !data.signals.length) {
       radarSignals = null;
       if (regimeEl) regimeEl.innerHTML = '';
+      if (themesEl) themesEl.innerHTML = '';
       if (takerEl) takerEl.innerHTML = '';
       if (wildcardEl) wildcardEl.innerHTML = '';
       if (filterEl) filterEl.innerHTML = '';
@@ -9386,6 +9479,7 @@ function renderRadar() {
         '<span class="radar-asof">as of ' + esc(data.asOf || '—') + '</span></div>' +
         radarCalibrationWarning() + radarCatalystNote(data.catalystRun) + radarForecastNote(data);
     }
+    if (themesEl) themesEl.innerHTML = radarThemesHtml(data.themes);
     if (sub) sub.textContent = data.signals.length + ' opportunities ranked by score' + radarRunLabel(data.generatedAt);
     radarSignals = data.signals;
     // Drop a stale filter if that asset/status isn't present in today's data.
