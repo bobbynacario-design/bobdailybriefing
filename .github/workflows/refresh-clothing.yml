@@ -12,7 +12,7 @@ on:
         type: boolean
         default: true
       tags_only:
-        description: Only run the photo check on the saved feed (no retailer collection)
+        description: Only run the photo check and the stylist on the saved feed (no retailer collection)
         type: boolean
         default: false
 permissions:
@@ -37,7 +37,7 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
       - run: npm --prefix flights ci
-      - name: Photo check only
+      - name: Photo check and stylist only
         if: github.event_name == 'workflow_dispatch' && inputs.tags_only
         run: node flights/refresh-clothing.js --tags-only
         env:

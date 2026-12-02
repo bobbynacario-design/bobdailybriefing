@@ -67,7 +67,8 @@ export function attachTags(feed,store){
   return {...feed,items:feed.items.map(({photo,...i})=>{const t=store.tags[i.id];return t?{...i,photo:{color:t.color,pattern:t.pattern,fit:t.fit,look:t.look,flags:t.flags}}:i;})};
 }
 
-async function imageBlock(item,fetchImpl){
+// Also used by the stylist (clothing-stylist.js).
+export async function imageBlock(item,fetchImpl){
   const r=await fetchImpl(smallImage(item.image),{redirect:'follow',signal:AbortSignal.timeout(15000),headers:{accept:'image/webp,image/jpeg,image/png','user-agent':'DaybookClothingScout/1.0 (public sale listings)'}});
   if(!r.ok)throw Error('photo '+r.status);
   const type=String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();if(!IMAGE_TYPES.includes(type))throw Error('photo type '+type);

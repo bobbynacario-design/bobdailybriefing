@@ -1,0 +1,63 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {STYLIST_MODEL,SCHEMA,MAX_PICKS,loadShopping,profileText,stylistDue,cleanPicks,runStylist,phtDay,hash} from './clothing-stylist.js';
+const now=Date.parse('2026-12-02T01:00:00.000Z'),at=new Date(now-3600000).toISOString(),lib=loadShopping();
+const deal=(id,o)=>({id,brand:'H&M',name:'Regular Fit Polo '+id,color:'Navy',category:'Tops',price:700,originalPrice:1400,url:'https://www2.hm.com/en_ph/productpage.'+id+'.html',image:'https://image.hm.com/assets/hm/'+id+'.jpg',checkedAt:at,sizesCheckedAt:at,availableSizes:['M'],sizeSystem:'Labelled clothing',currency:'PHP',...o});
+const feed={generatedAt:at,items:[deal('a'),deal('b',{name:'Regular Fit Linen Shirt b'}),deal('c',{image:''}),deal('d')]};
+const prefs={uid:'u1',taste:{colors:['Navy'],patterns:['Plain'],fits:['Regular'],age:47,looks:['Classic','Smart']},wardrobe:{polo:1,resort:0},feedback:[{id:'x',name:'Air Jordan Ultra',vote:'like',reason:'other',features:{}}]};
+const photo=async()=>({ok:true,status:200,headers:{get:()=>'image/jpeg'},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer});
+// A fake Messages API with the streaming helper the stylist uses.
+function fakeClient(answer={picks:[{n:2,why:'Linen in navy breathes in Manila heat and dresses up for dinner.',wear_with:'chinos, white sneakers'},{n:1,why:'A clean navy polo.',wear_with:''}],note:'Short of trousers today.'},extra={}){
+  const calls=[];
+  return {calls,messages:{stream:req=>{calls.push(req);return {finalMessage:async()=>{if(extra.error)throw Object.assign(Error(extra.error),{status:529});
+    return {stop_reason:extra.stop || 'end_turn',usage:{input_tokens:9000,output_tokens:1200},content:[{type:'text',text:JSON.stringify(answer)}]};}};}}};
+}
+test('his profile reads as plain lines: age, looks, wardrobe gaps and what he liked; never his account',()=>{
+  lib.TR.use([],phtDay(now));const text=profileText(prefs,lib,now);
+  assert.match(text,/Age 47\./);assert.match(text,/Looks he wears: Classic, Smart\./);assert.match(text,/Gaps: polos, resort shirts./);assert.match(text,/He liked: Air Jordan Ultra/);
+  assert.doesNotMatch(text,/u1/);
+});
+test('the stylist runs once a Manila day, once more if his profile changes, and whenever asked',()=>{
+  const day='2026-12-02';
+  assert.equal(stylistDue(null,{day,profileHash:'a'}),true);
+  assert.equal(stylistDue({day:'2026-12-01',profileHash:'a'},{day,profileHash:'a'}),true);
+  assert.equal(stylistDue({day,profileHash:'a',runsToday:1},{day,profileHash:'a'}),false);
+  assert.equal(stylistDue({day,profileHash:'a',runsToday:1},{day,profileHash:'b'}),true);
+  assert.equal(stylistDue({day,profileHash:'a',runsToday:2},{day,profileHash:'b'}),false);
+  assert.equal(stylistDue({day,profileHash:'a',runsToday:2},{day,profileHash:'a',force:true}),true);
+});
+test('picks are checked against the shortlist shown: real numbers, no repeats, at most six, a reason each',()=>{
+  const items=Array.from({length:9},(_,k)=>({item:{id:'i'+(k+1)}}));
+  const raw={picks:[{n:3,why:' Good  cut. ',wear_with:'jeans'},{n:3,why:'again',wear_with:''},{n:0,why:'x',wear_with:''},{n:12,why:'x',wear_with:''},{n:4,why:'',wear_with:''},...[5,6,7,8,9,1].map(n=>({n,why:'ok',wear_with:''}))],note:' Thin day. '};
+  const r=cleanPicks(raw,items);
+  assert.deepEqual(r.picks.map(p=>p.id),['i3','i5','i6','i7','i8','i9']);assert.equal(r.picks.length,MAX_PICKS);
+  assert.deepEqual(r.picks[0],{id:'i3',why:'Good cut.',wearWith:'jeans'});assert.equal(r.note,'Thin day.');
+  assert.deepEqual(cleanPicks(null,items),{picks:[],note:''});
+  // Every object in the response schema forbids extra keys, as JSON outputs require.
+  assert.equal(SCHEMA.additionalProperties,false);assert.equal(SCHEMA.properties.picks.items.additionalProperties,false);
+});
+test('one stylist run: photos of the shortlist with their listings, the picks stored by deal id',async()=>{
+  const client=fakeClient(),r=await runStylist({feed,prefs,uid:'u1',trips:[],previous:null,client,fetchImpl:photo,now,lib});
+  assert.equal(client.calls.length,1);const req=client.calls[0];
+  assert.equal(req.model,STYLIST_MODEL);assert.equal(req.output_config.format.type,'json_schema');assert.equal(req.output_config.effort,'medium');
+  const content=req.messages[0].content;assert.match(content[0].text,/^His profile:\nLives in Manila\./);
+  // The deal without a photo is not shown; each photo follows its own numbered line.
+  assert.equal(content.filter(c=>c.type==='image').length,3);assert.match(content[1].text,/^Item 1: H&M · /);assert.equal(content[2].type,'image');
+  assert.ok(!content.some(c=>c.type==='text' && /Polo c/.test(c.text)));
+  const shown=content.filter(c=>c.type==='text' && /^Item \d/.test(c.text)).map(c=>c.text);
+  const id=n=>feed.items.find(i=>shown[n-1].includes(i.name)).id;
+  assert.deepEqual(r.doc.picks.map(p=>p.id),[id(2),id(1)]);assert.equal(r.doc.picks[0].wearWith,'chinos, white sneakers');
+  assert.equal(r.doc.uid,'u1');assert.equal(r.doc.kind,'shopping-stylist');assert.equal(r.doc.day,phtDay(now));assert.equal(r.doc.runsToday,1);assert.equal(r.doc.considered,3);assert.equal(r.doc.note,'Short of trousers today.');
+  assert.deepEqual(r.usage,{inputTokens:9000,outputTokens:1200,cachedTokens:0});assert.equal(r.calls,1);
+  // Not due again today with the same profile.
+  const again=await runStylist({feed,prefs,uid:'u1',trips:[],previous:r.doc,client,fetchImpl:photo,now,lib});
+  assert.equal(again.doc,null);assert.equal(client.calls.length,1);
+});
+test('no key, an API error or a refusal keeps the earlier picks',async()=>{
+  const base={feed,prefs,uid:'u1',trips:[],previous:null,fetchImpl:photo,now,lib};
+  assert.deepEqual(await runStylist({...base,client:null}),{doc:null,summary:'stylist skipped (no ANTHROPIC_API_KEY)'});
+  const failed=await runStylist({...base,client:fakeClient(undefined,{error:'Overloaded'})});
+  assert.equal(failed.doc,null);assert.match(failed.error,/^529 Overloaded/);
+  const refused=await runStylist({...base,client:fakeClient(undefined,{stop:'refusal'})});
+  assert.equal(refused.doc,null);assert.equal(refused.calls,1);assert.equal(refused.error,'refusal');
+  assert.equal(hash('a'),hash('a'));assert.notEqual(hash('a'),hash('b'));
+});
