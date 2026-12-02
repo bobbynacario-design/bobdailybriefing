@@ -3,7 +3,7 @@
 //   node --test scripts/claude-briefing-trial.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ARMS, collectSources, finalText, costUsd, runClaude, scoreRun, pinnedModules, currentMakers} from './claude-briefing-trial.mjs';
+import {ARMS, collectSources, finalText, costUsd, runClaude, scoreRun, pinnedModules, currentMakers, claudePrompt, CLAUDE_SYSTEM} from './claude-briefing-trial.mjs';
 
 function fakeClient(script) {
   const sent = [];
@@ -125,4 +125,34 @@ test('the trial\'s maker rule gives the same answers as the prompt core\'s, wher
   ];
   assert.deepEqual(stories.map(mine), [['microsoft'], ['openai'], ['anthropic', 'google'], ['meta'], ['xai'], [], []]);
   if (typeof core === 'function') assert.deepEqual(stories.map(mine), stories.map((s) => Array.from(core(s))));
+});
+
+test('claudePrompt: the two rewordings, the work plan last, and a loud failure when the JSON rule has moved', () => {
+  const server = 'Rules:\n- Output only valid JSON. No markdown fences. No prose before or after.\n' +
+    'GROUNDING:\n- Build the insurance section ONLY from that list. Do not web-search for it and do not add stories from your own knowledge.\nVERIFIED STORIES\n1. A story';
+  const wed = claudePrompt(server, 40, 'Wednesday, December 2, 2026');
+  assert.equal(wed.edits, 2);
+  assert.doesNotMatch(wed.prompt, /Do not web-search/);
+  assert.match(wed.prompt, /This is about the insurance section alone; every other section is built from your searches today/);
+  assert.match(wed.prompt, /Your final message is only the JSON object/);
+  assert.ok(wed.prompt.lastIndexOf('HOW TO WORK TODAY') > wed.prompt.indexOf('VERIFIED STORIES'));
+  assert.match(wed.prompt, /up to 40 searches/);
+  assert.match(wed.prompt, /the AI pick, with searches of its own/);
+  assert.doesNotMatch(claudePrompt(server, 40, 'Thursday, December 3, 2026').prompt, /AI pick/);
+  // No fetched list (grounding block absent): the insurance edit is skipped, the JSON one is not.
+  assert.equal(claudePrompt('- Output only valid JSON. No markdown fences. No prose before or after.', 40, '').edits, 1);
+  assert.throws(() => claudePrompt('Rules: return JSON.', 40, ''), /Claude prompt edit not applied/);
+  // And on the prompt the server runs today.
+  const M = pinnedModules('5c847f4');
+  assert.equal(claudePrompt(M.P.buildBriefingPrompt({dateLabel: 'Thursday, December 3, 2026'}), 40, 'Thursday, December 3, 2026').edits, 1);
+});
+
+test('runClaude sends the tuned system line and search cap when asked', async () => {
+  const client = fakeClient([msg([{type: 'text', text: '{"sections":{}}'}], 'end_turn')]);
+  const out = await runClaude(client, 'claude-sonnet-5-5', 'P', parse, {system: CLAUDE_SYSTEM, searches: 40});
+  assert.equal(client.sent[0].system, CLAUDE_SYSTEM);
+  assert.equal(client.sent[0].tools[0].max_uses, 40);
+  assert.equal(out.text, '{"sections":{}}');
+  assert.equal(ARMS.opusTuned.searches, 40);
+  assert.equal(ARMS.opus.searches, 20);
 });

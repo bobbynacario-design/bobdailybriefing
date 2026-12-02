@@ -3,7 +3,8 @@ name: Claude briefing trial
 # Opus 5.5 and Sonnet 5.5 beside the gpt-5.5 briefing Bob was given
 # (scripts/claude-briefing-trial.mjs). It never changes his briefing. Results
 # go to Firestore trial-claude-briefing/<date>; this log carries counts only,
-# since the repository is public. About $1-1.50 a morning.
+# since the repository is public. From 3 Dec the arms run the prompt fitted to
+# Claude (claudePrompt) with up to 40 searches: about $1.70 a morning.
 # Remove this file once the third morning is in.
 on:
   schedule:
@@ -38,6 +39,6 @@ jobs:
       - run: npm --prefix radar ci
       - run: node --test scripts/claude-briefing-trial.test.mjs
       # 5c847f4 is the prompt in the deployed briefing functions.
-      - run: node scripts/claude-briefing-trial.mjs --arms opus,sonnet --prompt-ref 5c847f4 --last-day 2026-12-04
+      - run: node scripts/claude-briefing-trial.mjs --arms opusTuned,sonnetTuned --prompt-ref 5c847f4 --last-day 2026-12-04
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

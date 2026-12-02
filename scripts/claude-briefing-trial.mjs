@@ -18,10 +18,14 @@
 // the service account reads it. The log prints counts only: this repository
 // is public. Read the stored days with --report (refused under CI).
 //
+// Morning 1 ran the server's prompt as it is (arms opus, sonnet); from 3 Dec
+// the arms opusTuned and sonnetTuned run it fitted to Claude (claudePrompt).
+//
 // Needs GOOGLE_APPLICATION_CREDENTIALS (or radar/serviceAccountKey.json),
 // ANTHROPIC_API_KEY, and OPENAI_API_KEY for the gpt arm.
-//   node scripts/claude-briefing-trial.mjs [--arms opus,sonnet,gpt] [--prompt-ref 5c847f4] [--last-day 2026-12-04] [--force]
+//   node scripts/claude-briefing-trial.mjs [--arms opusTuned,sonnetTuned,opus,sonnet,gpt] [--prompt-ref 5c847f4] [--last-day 2026-12-04] [--force]
 //   node scripts/claude-briefing-trial.mjs --report
+//   node scripts/claude-briefing-trial.mjs --dry [--prompt-out file.txt]   (laptop: the prompt, and the Claude one beside it)
 import {existsSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
@@ -33,14 +37,66 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const COLL = 'briefings-bob', TRIAL = 'trial-claude-briefing';
 const SYSTEM = 'You produce factual, concise JSON intelligence briefings. Return strict JSON only.';
-const MAX_SEARCHES = 20, MAX_TURNS = 8;
+const MAX_TURNS = 8;
 // USD per million tokens: Anthropic's price list (3 Nov 2026) and the app's
 // LLM_PRICING_USD_PER_1K for gpt-5.5. Searches are $10 per thousand on both.
+const OPUS = {input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5}, SONNET = {input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5};
+// opus and sonnet: the server's prompt as it is (morning 1, 2 Dec). The tuned
+// arms: the same prompt with the Claude changes below, and twice the searches.
 export const ARMS = {
-  opus: {model: 'claude-opus-5-5', provider: 'anthropic', rates: {input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5}},
-  sonnet: {model: 'claude-sonnet-5-5', provider: 'anthropic', rates: {input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5}},
-  gpt: {model: 'gpt-5.5', provider: 'openai', rates: {input: 5, output: 30, cacheRead: 0.5, cacheWrite: 0}}
+  opus: {model: 'claude-opus-5-5', provider: 'anthropic', rates: OPUS, tuned: false, searches: 20},
+  sonnet: {model: 'claude-sonnet-5-5', provider: 'anthropic', rates: SONNET, tuned: false, searches: 20},
+  opusTuned: {model: 'claude-opus-5-5', provider: 'anthropic', rates: OPUS, tuned: true, searches: 40},
+  sonnetTuned: {model: 'claude-sonnet-5-5', provider: 'anthropic', rates: SONNET, tuned: true, searches: 40},
+  gpt: {model: 'gpt-5.5', provider: 'openai', rates: {input: 5, output: 30, cacheRead: 0.5, cacheWrite: 0}, tuned: false}
 };
+
+// ── The prompt, fitted to Claude ──
+//
+// Morning 1 (2 Dec, the server's prompt as it is): Sonnet 5.5 ran no search at
+// all and wrote two stories from the fetched list; Opus 5.5 wrote six, none in
+// interruptions, where gpt-5.5 wrote four (three found by searching). The
+// prompt was tuned on gpt-5.5, which reads it loosely. Claude reads it as
+// written: "Do not web-search" (meant for insurance alone) and "No prose before
+// or after" read as "answer without searching", and four "never pad" lines read
+// as "write less". Anthropic's notes on Sonnet 5.5 say the same: it can hold
+// off on tools until asked directly. So the tuned prompt says what the rules
+// were always meant to say, and ends, after the long lists, with how to work.
+export const CLAUDE_SYSTEM = 'You research and write a daily intelligence briefing for one reader. Search the web thoroughly before you write; your final message is the briefing as one strict JSON object and nothing else.';
+const CLAUDE_EDITS = [
+  {required: true,
+    from: '- Output only valid JSON. No markdown fences. No prose before or after.',
+    to: '- Your final message is only the JSON object: no markdown fences, no prose before or after it. Searching comes first (HOW TO WORK TODAY, at the very end, says how).'},
+  {required: false,
+    from: 'Build the insurance section ONLY from that list. Do not web-search for it and do not add stories from your own knowledge.',
+    to: 'Build the insurance section ONLY from that list: no story in it from a search or from your own knowledge. This is about the insurance section alone; every other section is built from your searches today.'}
+];
+export function claudeWorkPlan(searches, dateLabel) {
+  const wednesday = /^Wednesday\b/.test(String(dateLabel || ''));
+  return [
+    '',
+    'HOW TO WORK TODAY — read this last; it is how the rules above are meant to be applied:',
+    '1. Research first, with web_search. Every section except insurance is built from your own searches today. The fetched list above covers insurance and part of interruptions, nothing else. A briefing written without searching has failed, however closely it keeps the rules.',
+    '2. You have up to ' + searches + ' searches, and a thorough briefing uses most of them. Search each beat on its own, with specific queries: the Australian regulators and trade sources that move his numbers rarely surface in a general news search.',
+    '   - His core beats, about a third of the searches: AER and AEMC decisions and network cost pass-throughs (aer.gov.au, aemc.gov.au, AEMO); the electricity networks, road authorities and telcos among his accounts, each by name; linesworker and contractor enterprise agreements; heavy vehicles (NHVR, owner-driver and freight rates such as the rates Western Australia publishes, Fair Work road transport rulings, truck parts and repair lead times, prime-mover hire); outages and severe weather stopping Australian small businesses (Bureau of Meteorology warnings, network outage reports).',
+    '   - His insurers and the firms that instruct him (HIS ACCOUNTS), for news that changes how claims are handled.',
+    '   - global, ph and markets: BSP, the peso and PSE-listed companies; the RBA and the Australian economy; the day\'s big world story that moves trade, rates or costs.',
+    '   - ai and ev; the wildcard, with a search of its own for today\'s lens' + (wednesday ? '; the AI pick, with searches of its own' : '') + '; the previous watch item, if one is given.',
+    '3. Then write. A section is empty only when you searched it and found nothing that clears the bar: "never pad" rules out weak stories, not short research. Most days his beats have two to four real stories each, and global, ph and markets one or two each. A story whose url is a page your search returned is safe to include: links are checked after you write and only pages no search returned are removed, so do not leave out a real story from caution.',
+    '4. Before writing the JSON, try for the aha: look across the stories you have for two from different sections that act on each other through the same actor, cost or place. Set aha to null only after that check.',
+    '5. Your final message is the JSON object alone, as the Rules say. Searching and thinking come before it; nothing comes after it.'
+  ].join('\n');
+}
+// The server's prompt with the Claude changes. A required line that is not in
+// the prompt throws, so a prompt change cannot silently leave the old wording.
+export function claudePrompt(prompt, searches, dateLabel) {
+  let out = prompt, edits = 0;
+  CLAUDE_EDITS.forEach((e) => {
+    if (out.includes(e.from)) { out = out.replace(e.from, e.to); edits++; }
+    else if (e.required) throw new Error('Claude prompt edit not applied: ' + e.from.slice(0, 60));
+  });
+  return {prompt: out + '\n' + claudeWorkPlan(searches, dateLabel), edits};
+}
 const SEARCH_USD = 0.01;
 const AU = /\bAustralia(n)?\b|\bASX\b|\bAPRA\b|\bASIC\b|\bAER\b|\bRBA\b|\bNSW\b|\bQueensland\b|\bVictorian\b|\bSydney\b|\bMelbourne\b|\bBrisbane\b|\bPerth\b|\bAdelaide\b/i;
 
@@ -84,11 +140,12 @@ export function costUsd(rates, u) {
 // One Claude briefing: resumes a paused search loop, asks once more for the
 // JSON when the reply has none, stops on a refusal. `client` is injected so
 // the loop can be tested without the network.
-export async function runClaude(client, model, prompt, parse) {
+export async function runClaude(client, model, prompt, parse, opts) {
+  const {system = SYSTEM, searches = 20} = opts || {};
   const messages = [{role: 'user', content: prompt}];
   const usage = {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, searches: 0, calls: 0};
   const seen = {}, stops = [], served = [];
-  let nudged = false, fallback = false, located = true;
+  let nudged = false, fallback = false, located = true, text = '';
   const request = () => client.beta.messages.stream({
     model, max_tokens: 64000,
     // A declined request is re-run on another Claude model server-side; the
@@ -96,8 +153,8 @@ export async function runClaude(client, model, prompt, parse) {
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
     output_config: {effort: 'medium'},
     cache_control: {type: 'ephemeral'},
-    system: SYSTEM,
-    tools: [Object.assign({type: 'web_search_20260209', name: 'web_search', max_uses: MAX_SEARCHES},
+    system,
+    tools: [Object.assign({type: 'web_search_20260209', name: 'web_search', max_uses: searches},
       located ? {user_location: {type: 'approximate', country: 'PH', timezone: 'Asia/Manila'}} : {})],
     messages
   }).finalMessage();
@@ -126,14 +183,17 @@ export async function runClaude(client, model, prompt, parse) {
     if (msg.stop_reason === 'refusal') break;
     if (msg.stop_reason === 'pause_turn') { messages.push({role: 'assistant', content: msg.content}); continue; }
     let briefing = null;
-    try { briefing = parse(finalText(msg.content)); } catch (e) { briefing = null; }
-    if (briefing) return {briefing, searched: Object.keys(seen), usage, stops, served, fallback, nudged, located};
+    text = finalText(msg.content);
+    try { briefing = parse(text); } catch (e) { briefing = null; }
+    // The reply as written, before any check, so a missing aha or wildcard can
+    // be told apart from one the checks removed.
+    if (briefing) return {briefing, text, searched: Object.keys(seen), usage, stops, served, fallback, nudged, located};
     if (nudged || msg.stop_reason === 'max_tokens') break;
     nudged = true;
     messages.push({role: 'assistant', content: msg.content});
     messages.push({role: 'user', content: 'Return only the briefing JSON object now: no prose before or after, no markdown fences.'});
   }
-  return {briefing: null, searched: Object.keys(seen), usage, stops, served, fallback, nudged, located};
+  return {briefing: null, text, searched: Object.keys(seen), usage, stops, served, fallback, nudged, located};
 }
 
 // The gpt-5.5 arm: the request the server sends (functions/index.js buildBriefingFor).
@@ -323,19 +383,22 @@ async function report(db) {
     console.log('\n══ ' + v.dateLabel + ' · prompt ' + v.promptRef + ' (' + v.promptChars + ' chars) · news ' + v.newsSnapshot + ' · live built by ' + v.liveBuiltBy);
     console.log(line('live gpt-5.5', v.live && v.live.metrics, 'cost ~$0.65 (ledger average)'));
     Object.entries(v.arms || {}).forEach(([arm, r]) => {
-      console.log(line(arm + ' ' + r.model, r.metrics, '$' + (r.costUsd || 0).toFixed(2) + ', ' + r.seconds + 's, ' + (r.usage ? r.usage.searches : 0) + ' searches' + (r.fallback ? ', FALLBACK ran' : '') + (r.nudged ? ', nudged' : '') + (r.error ? ', ERROR ' + r.error : '')));
+      console.log(line(arm + ' ' + r.model + ' (prompt ' + (r.prompt || 'as the server sends it') + ')', r.metrics, '$' + (r.costUsd || 0).toFixed(2) + ', ' + r.seconds + 's, ' + (r.usage ? r.usage.searches : 0) + ' of ' + (r.searchCap || 20) + ' searches' + (r.fallback ? ', FALLBACK ran' : '') + (r.nudged ? ', nudged' : '') + (r.error ? ', ERROR ' + r.error : '')));
     });
-    const show = (label, raw) => {
+    const show = (label, raw, reply) => {
       let b = null; try { b = raw ? JSON.parse(raw) : null; } catch (e) { b = null; }
       if (!b) return;
       console.log('\n  ' + label + ':');
       Object.entries(b.sections || {}).forEach(([sec, list]) => (list || []).forEach((s) => console.log('   [' + sec + '] ' + (s.relevance_level === 'high' ? '(high) ' : '') + s.headline + (s.url ? '' : '  (no link)'))));
-      if (b.aha) console.log('   aha: ' + b.aha.title);
-      if (b.wildcard) console.log('   wildcard: ' + b.wildcard.headline);
-      if (b.ai_pick) console.log('   pick: ' + b.ai_pick.headline);
+      // What the model wrote before the checks: an aha or wildcard the checks removed shows here.
+      let w = null; try { w = reply ? JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)) : null; } catch (e) { w = null; }
+      const wrote = (k) => (w ? (w[k] ? ' (it wrote one: ' + String(w[k].title || w[k].headline || '').slice(0, 80) + ')' : ' (it wrote none)') : '');
+      console.log('   aha: ' + (b.aha ? b.aha.title : 'none' + wrote('aha')));
+      console.log('   wildcard: ' + (b.wildcard ? b.wildcard.headline : 'none' + wrote('wildcard')));
+      if (b.ai_pick || (w && w.ai_pick)) console.log('   pick: ' + (b.ai_pick ? b.ai_pick.headline : 'none' + wrote('ai_pick')));
     };
     show('live gpt-5.5', v.live && v.live.briefing);
-    Object.entries(v.arms || {}).forEach(([arm, r]) => show(arm, r.briefing));
+    Object.entries(v.arms || {}).forEach(([arm, r]) => show(arm, r.briefing, r.reply));
   });
 }
 
@@ -370,6 +433,13 @@ async function main() {
   console.log('Trial ' + today + (dry ? ' (dry: no model calls, nothing stored)' : '') + ' · prompt ' + M.sha + ' (' + prompt.length + ' chars) · news ' + inputs.newsSnapshot +
     ' · archive ' + (inputs.context.recent && inputs.context.recent.stats ? JSON.stringify(inputs.context.recent.stats) : 'none') + ' · live built by ' + (liveDoc.builtBy || 'button'));
   console.log(line('live gpt-5.5', liveMetrics));
+  // The prompt itself carries his own material: laptop only.
+  const promptOut = flag('prompt-out', '');
+  if (promptOut) {
+    if (process.env.CI) throw new Error('--prompt-out writes his prompt to a file; run it on the laptop.');
+    writeFileSync(promptOut, prompt);
+    writeFileSync(promptOut.replace(/(\.txt)?$/, '.claude.txt'), claudePrompt(prompt, 40, dateLabel).prompt);
+  }
   if (dry) return;
   await ref.set({uid, saved: Date.now(), dateKey: today, dateLabel, promptRef: M.sha, promptSha: createHash('sha256').update(prompt).digest('hex').slice(0, 12), promptChars: prompt.length,
     newsSnapshot: inputs.newsSnapshot, liveBuiltBy: liveDoc.builtBy || 'button', liveSaved: liveDoc.saved || null, live: {metrics: liveMetrics, briefing: liveDoc.data}}, {merge: true});
@@ -378,11 +448,14 @@ async function main() {
     const spec = ARMS[arm];
     if (!args.includes('--force') && stored.arms && stored.arms[arm] && stored.arms[arm].metrics) { console.log(arm + ': already run today; skipped (--force to rerun).'); return; }
     const t0 = Date.now();
-    let run, error = '';
+    let run, error = '', edits = 0;
     try {
       if (spec.provider === 'anthropic') {
         if (!Anthropic) { const sdk = createRequire(path.join(root, 'radar', 'package.json'))('@anthropic-ai/sdk'); Anthropic = sdk.Anthropic || sdk.default || sdk; }
-        run = await runClaude(new Anthropic({apiKey: process.env.ANTHROPIC_API_KEY, timeout: 15 * 60 * 1000, maxRetries: 2}), spec.model, prompt, M.parse);
+        const fitted = spec.tuned ? claudePrompt(prompt, spec.searches, dateLabel) : {prompt, edits: 0};
+        edits = fitted.edits;
+        run = await runClaude(new Anthropic({apiKey: process.env.ANTHROPIC_API_KEY, timeout: 15 * 60 * 1000, maxRetries: 2}), spec.model, fitted.prompt, M.parse,
+          {system: spec.tuned ? CLAUDE_SYSTEM : SYSTEM, searches: spec.searches});
       } else {
         run = await runOpenAI(spec.model, prompt, M.parse, M.E.searchUrls);
       }
@@ -391,12 +464,13 @@ async function main() {
       run = {briefing: null, searched: [], usage: (e && e.usage) || {}, stops: [], served: [], fallback: false, nudged: false};
     }
     const seconds = Math.round((Date.now() - t0) / 1000), cost = costUsd(spec.rates, run.usage || {});
+    const reply = String(run.text || '').slice(0, 200000);
     const scored = run.briefing ? scoreRun(M, makersOf, run.briefing, run.searched, ctx) : null;
     const result = {model: spec.model, seconds, costUsd: Math.round(cost * 1000) / 1000, usage: run.usage || {}, stops: run.stops, served: run.served, fallback: !!run.fallback, nudged: !!run.nudged,
-      located: run.located !== false, error,
+      located: run.located !== false, error, prompt: spec.tuned ? 'fitted to Claude' : 'as the server sends it', promptEdits: edits, searchCap: spec.searches || null, reply,
       searchedPages: run.searched.length, metrics: scored ? scored.metrics : null, briefing: scored ? JSON.stringify(scored.briefing) : ''};
     await ref.set({arms: {[arm]: result}}, {merge: true});
-    console.log(line(arm + ' ' + spec.model, result.metrics, '$' + cost.toFixed(2) + ', ' + seconds + 's, ' + (run.usage.searches || 0) + ' searches, stops ' + run.stops.join('/') + (run.fallback ? ', FALLBACK ran' : '') + (run.nudged ? ', nudged' : '') + (error ? ', ERROR ' + error : '')));
+    console.log(line(arm + ' ' + spec.model + (spec.tuned ? ' (prompt fitted to Claude, ' + edits + ' edits)' : ''), result.metrics, '$' + cost.toFixed(2) + ', ' + seconds + 's, ' + (run.usage.searches || 0) + ' of ' + (spec.searches || '-') + ' searches, stops ' + run.stops.join('/') + (run.fallback ? ', FALLBACK ran' : '') + (run.nudged ? ', nudged' : '') + (error ? ', ERROR ' + error : '')));
   };
   await Promise.all(arms.map(runArm));
 }
