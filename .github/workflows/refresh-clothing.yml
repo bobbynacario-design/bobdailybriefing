@@ -11,6 +11,10 @@ on:
         description: Collect again even if today's scan already succeeded
         type: boolean
         default: true
+      tags_only:
+        description: Only run the photo check on the saved feed (no retailer collection)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -33,7 +37,13 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
       - run: npm --prefix flights ci
+      - name: Photo check only
+        if: github.event_name == 'workflow_dispatch' && inputs.tags_only
+        run: node flights/refresh-clothing.js --tags-only
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       - name: Check whether a collection is needed
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.tags_only) }}
         id: freshness
         run: node flights/refresh-clothing.js --check-only
       - name: Install the standard Chromium renderer
@@ -45,3 +55,5 @@ jobs:
         run: node flights/refresh-clothing.js --if-needed
         env:
           CLOTHING_BROWSER: '1'
+          # The photo check: one Claude Haiku call per 8 new deals (~US$0.20 a month).
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

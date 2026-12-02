@@ -5,29 +5,56 @@ import {SOURCES} from './clothing.js';
 import {collectClothingSources} from './clothing-collector.js';
 import {buildClothingFeed,CLOTHING_SOURCE_IDS} from './clothing-feed.js';
 import {recordRunHealth} from '../lib/feed-health.js';
+import {recordUsage} from '../lib/llm-usage.js';
 import {clothingRefreshDecision} from './clothing-refresh-policy.js';
-const dry=process.argv.includes('--dry-run'),checkOnly=process.argv.includes('--check-only'),ifNeeded=process.argv.includes('--if-needed'),force=process.argv.includes('--force') || process.env.CLOTHING_FORCE==='1',started=Date.now(),checkedAt=new Date().toISOString();
+import {TAG_MODEL,TAG_FEATURE,cleanTagStore,pruneTagStore,tagNewItems,attachTags,tagClient} from './clothing-tags.js';
+const dry=process.argv.includes('--dry-run'),checkOnly=process.argv.includes('--check-only'),ifNeeded=process.argv.includes('--if-needed'),tagsOnly=process.argv.includes('--tags-only'),force=process.argv.includes('--force') || process.env.CLOTHING_FORCE==='1',started=Date.now(),checkedAt=new Date().toISOString();
 let db;
+const doc=id=>db.collection('briefings-bob').doc(id);
+// The photo check: tag new deals, attach every known tag to the feed. It never
+// throws; without a key or on an API error the earlier tags still attach.
+async function photoTags(feed){
+  const snap=await doc('shopping-tags').get(),ids=feed.items.map(i=>i.id);
+  let store=pruneTagStore(cleanTagStore(snap.exists?snap.data():null),ids,Date.now()),result=null;
+  const client=tagClient();
+  if(client){({store,result}=await tagNewItems(feed,store,{client}));store=pruneTagStore(store,ids,Date.now());}
+  if(result?.calls)await recordUsage(db,TAG_FEATURE,TAG_MODEL,result.usage,new Date(Date.now()+8*3600000).toISOString().slice(0,10),result.calls);
+  const tagged=feed.items.filter(i=>store.tags[i.id]).length;
+  const note=!client?'photo check skipped (no ANTHROPIC_API_KEY); ':result.error?'photo check stopped: '+result.error+'; ':'';
+  const summary=note+(result?.tagged?'photo check tagged '+result.tagged+' new deals ('+result.calls+' Haiku calls); ':'')+tagged+' of '+feed.items.length+' deals photo-tagged'+(result?.pending?', '+result.pending+' waiting':'');
+  console.log(JSON.stringify({photoTags:{tagged:result?.tagged || 0,failed:result?.failed || 0,calls:result?.calls || 0,usage:result?.usage || null,error:result?.error || '',withTag:tagged,pending:result?.pending ?? null}}));
+  return {feed:{...attachTags(feed,store),modelCalls:result?.calls || 0,photoTags:{model:TAG_MODEL,tagged,of:feed.items.length,checkedAt}},store:{kind:'shopping-tags',model:TAG_MODEL,updatedAt:checkedAt,...store},summary};
+}
 async function main(){
-  if(dry && (checkOnly || ifNeeded))throw Error('Use --dry-run separately from freshness checks.');
+  if(dry && (checkOnly || ifNeeded || tagsOnly))throw Error('Use --dry-run separately from freshness checks and --tags-only.');
   let previous=null,prior=null,decision={needed:true,mode:'full',sourceIds:CLOTHING_SOURCE_IDS,reason:'Full collection requested.'};
   if(!dry){
     const key=new URL('../radar/serviceAccountKey.json',import.meta.url);
     initializeApp({projectId:'pokerhq-a67e4',credential:existsSync(key)?cert(JSON.parse(readFileSync(key,'utf8'))):applicationDefault()});db=getFirestore();
-    const [feed,health]=await Promise.all(['shopping-latest','feed-health'].map(id=>db.collection('briefings-bob').doc(id).get()));previous=feed.exists?feed.data():null;
+    const [feed,health]=await Promise.all(['shopping-latest','feed-health'].map(id=>doc(id).get()));previous=feed.exists?feed.data():null;
+    // Tag the saved feed without collecting again: the first backfill, or a
+    // retry after a failed photo check. Prices and observation times stay.
+    if(tagsOnly){
+      if(!previous?.items?.length)throw Error('No saved clothing feed to tag.');
+      const tagged=await photoTags(previous),bytes=Buffer.byteLength(JSON.stringify(tagged.feed));
+      if(bytes>850000)throw Error('Clothing feed exceeds size budget; previous feed preserved.');
+      const batch=db.batch();batch.set(doc('shopping-latest'),tagged.feed);batch.set(doc('shopping-tags'),tagged.store);await batch.commit();
+      console.log(JSON.stringify({mode:'tags-only',bytes,summary:tagged.summary}));return;
+    }
     if(checkOnly || ifNeeded)decision=clothingRefreshDecision(previous,health.exists?health.data().feeds?.shopping:null,{force,expectedIds:CLOTHING_SOURCE_IDS});
     const browserNeeded=decision.needed && SOURCES.some(s=>decision.sourceIds.includes(s.id) && (s.browser || s.id==='nike'));
-    console.log(JSON.stringify({refreshNeeded:decision.needed,mode:decision.mode,sourceIds:decision.sourceIds,browserNeeded,reason:decision.reason,modelCalls:0}));
+    console.log(JSON.stringify({refreshNeeded:decision.needed,mode:decision.mode,sourceIds:decision.sourceIds,browserNeeded,reason:decision.reason}));
     if(checkOnly){if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'refresh_needed='+decision.needed+'\nbrowser_needed='+browserNeeded+'\n');return;}
     if(!decision.needed)return;
-    const snap=await db.collection('briefings-bob').doc('shopping-history').get();prior=snap.exists?snap.data().products:null;
+    const snap=await doc('shopping-history').get();prior=snap.exists?snap.data().products:null;
   }
   const results=await collectClothingSources(decision.sourceIds,checkedAt,{browser:process.env.CLOTHING_BROWSER==='1'});
-  const {feed,history}=buildClothingFeed(previous,results,prior,checkedAt,{full:decision.mode==='full'}),bytes=Buffer.byteLength(JSON.stringify(feed));
-  console.log(JSON.stringify({mode:decision.mode,attempted:results.map(s=>s.id),items:feed.items.length,promos:feed.promos.length,campaigns:feed.campaigns.length,sources:feed.sources.map(s=>({brand:s.brand,status:s.status,count:s.count,lastSuccessAt:s.lastSuccessAt,retainedCount:s.retainedCount})),bytes,modelCalls:0}));
+  const built=buildClothingFeed(previous,results,prior,checkedAt,{full:decision.mode==='full'});
+  console.log(JSON.stringify({mode:decision.mode,attempted:results.map(s=>s.id),items:built.feed.items.length,promos:built.feed.promos.length,campaigns:built.feed.campaigns.length,sources:built.feed.sources.map(s=>({brand:s.brand,status:s.status,count:s.count,lastSuccessAt:s.lastSuccessAt,retainedCount:s.retainedCount})),bytes:Buffer.byteLength(JSON.stringify(built.feed))}));
   if(dry)return;
+  const tagged=await photoTags(built.feed).catch(e=>({feed:built.feed,store:null,summary:'photo check failed: '+String(e.message || e).slice(0,160)})),feed=tagged.feed,bytes=Buffer.byteLength(JSON.stringify(feed));
   if(bytes>850000)throw Error('Clothing feed exceeds size budget; previous feed preserved.');
-  const batch=db.batch();batch.set(db.collection('briefings-bob').doc('shopping-latest'),feed);batch.set(db.collection('briefings-bob').doc('shopping-history'),{products:history,updatedAt:checkedAt});await batch.commit();
-  await recordRunHealth(db,'shopping',{status:'ok',durationMs:Date.now()-started,asOf:feed.generatedAt.slice(0,10),message:(decision.mode==='sources'?'Retried '+results.length+' sources; full scan time unchanged. ':'')+feed.items.length+' priced markdowns, '+feed.promos.length+' dated branch offers; no AI calls.'});
+  const batch=db.batch();batch.set(doc('shopping-latest'),feed);batch.set(doc('shopping-history'),{products:built.history,updatedAt:checkedAt});if(tagged.store)batch.set(doc('shopping-tags'),tagged.store);await batch.commit();
+  await recordRunHealth(db,'shopping',{status:'ok',durationMs:Date.now()-started,asOf:feed.generatedAt.slice(0,10),message:(decision.mode==='sources'?'Retried '+results.length+' sources; full scan time unchanged. ':'')+feed.items.length+' priced markdowns, '+feed.promos.length+' dated branch offers; '+tagged.summary+'.'});
 }
-main().catch(async e=>{console.error(e.message);if(db)await recordRunHealth(db,'shopping',{status:'failed',durationMs:Date.now()-started,message:e.message});process.exitCode=1;});
+main().catch(async e=>{console.error(e.message);if(db && !tagsOnly)await recordRunHealth(db,'shopping',{status:'failed',durationMs:Date.now()-started,message:e.message});process.exitCode=1;});
