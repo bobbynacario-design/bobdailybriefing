@@ -107,3 +107,22 @@ test('scoreRun puts a reply through the server\'s checks: an unsearched link goe
   const thursday = scoreRun(M, makersOf, JSON.parse(JSON.stringify(briefing)), searched, {evidence: null, context: {recent: null}, dateLabel: 'Thursday, December 3, 2026'});
   assert.equal(thursday.metrics.aiPick, 'not asked');
 });
+
+test('the trial\'s maker rule gives the same answers as the prompt core\'s, where the core has one', async () => {
+  const {readFileSync} = await import('node:fs');
+  const vm = (await import('node:vm')).default;
+  const context = vm.createContext({});
+  vm.runInContext(readFileSync(new URL('../lib/briefing-prompt-core.js', import.meta.url), 'utf8'), context);
+  const core = context.BriefingPromptCore.aiMakersOf, mine = currentMakers();
+  const stories = [
+    {headline: 'Microsoft debuts six AI models', body: 'Rivals OpenAI and Google.'},
+    {headline: 'New help article', url: 'https://help.openai.com/en/articles/1'},
+    {headline: 'Claude and Gemini add Excel', url: 'https://www.itpro.com/x'},
+    {headline: 'A model for claims', body: 'Built on Llama by Meta.'},
+    {headline: 'Grok on X', url: 'https://x.ai/news'},
+    {headline: 'Nothing here', body: 'No maker.'},
+    null
+  ];
+  assert.deepEqual(stories.map(mine), [['microsoft'], ['openai'], ['anthropic', 'google'], ['meta'], ['xai'], [], []]);
+  if (typeof core === 'function') assert.deepEqual(stories.map(mine), stories.map((s) => Array.from(core(s))));
+});

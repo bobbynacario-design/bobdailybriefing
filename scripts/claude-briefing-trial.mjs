@@ -29,7 +29,6 @@ import {createHash} from 'node:crypto';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
-import vm from 'node:vm';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const COLL = 'briefings-bob', TRIAL = 'trial-claude-briefing';
@@ -226,11 +225,27 @@ export function pinnedModules(ref) {
   const sha = ref === 'working' ? 'working' : execFileSync('git', ['rev-parse', '--short', ref], {cwd: root, encoding: 'utf8'}).trim();
   return {P: req('./briefing-prompt-core.js'), E: req('./briefing-evidence.js'), C: req('./briefing-context.js'), parse: req('./briefing-parse.js').parseBriefing, F: req('./market-facts.js'), sha};
 }
-// The current maker rule (lib/briefing-prompt-core.js), for scoring every arm alike.
+// Which AI makers a story is about, for scoring every arm alike: a copy of
+// aiMakersOf from the balance-rule commit (lib/briefing-prompt-core.js, 2 Dec),
+// kept here because that commit is not on main while the trial runs.
+const MAKERS = [
+  {id: 'openai', words: /\bopenai\b|\bchatgpt\b|\bgpt-?\d|\bcodex\b|\bsora\b/i, site: /(^|\.)(openai\.com|chatgpt\.com)$/},
+  {id: 'anthropic', words: /\banthropic\b|\bclaude\b/i, site: /(^|\.)(anthropic\.com|claude\.com|claude\.ai)$/},
+  {id: 'google', words: /\bgoogle\b|\bgemini\b|\bdeepmind\b|\bnotebooklm\b/i, site: /(^|\.)(google\.com|googleblog\.com|blog\.google|deepmind\.google)$/},
+  {id: 'microsoft', words: /\bmicrosoft\b|\bcopilot\b/i, site: /(^|\.)microsoft\.com$/},
+  {id: 'meta', words: /\bmeta\b|\bllama\b/i, site: /(^|\.)meta\.com$/},
+  {id: 'xai', words: /\bxai\b|\bgrok\b/i, site: /(^|\.)x\.ai$/}
+];
 export function currentMakers() {
-  const context = vm.createContext({});
-  vm.runInContext(readFileSync(path.join(root, 'lib', 'briefing-prompt-core.js'), 'utf8'), context);
-  return context.BriefingPromptCore.aiMakersOf;
+  const str = (v) => (v == null ? '' : String(v));
+  return (story) => {
+    if (!story || typeof story !== 'object') return [];
+    const host = (/^https?:\/\/([^/?#:]+)/i.exec(str(story.url)) || [])[1];
+    const site = host ? (MAKERS.find((m) => m.site.test(host.toLowerCase().replace(/^www\./, ''))) || {}).id : '';
+    let found = MAKERS.filter((m) => m.words.test(str(story.headline)) || m.id === site);
+    if (!found.length) found = MAKERS.filter((m) => m.words.test(str(story.body)));
+    return found.map((m) => m.id);
+  };
 }
 
 async function fetchJson(url) {
