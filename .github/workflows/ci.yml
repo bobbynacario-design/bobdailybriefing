@@ -31,5 +31,12 @@ jobs:
         run: npm run install:all
       - name: Run complete verification suite
         run: npm test
+      # The checks above run the page's code in a vm or read the built files;
+      # this loads the built release in a real Chromium (scripts/browser-smoke.test.mjs).
+      - name: Install Chromium for the browser smoke test
+        working-directory: flights
+        run: npx playwright install --with-deps chromium
+      - name: Browser smoke test
+        run: npm run test:browser
       - name: Audit production dependencies
         run: npm run audit

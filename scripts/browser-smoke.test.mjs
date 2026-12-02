@@ -1,0 +1,152 @@
+// Browser smoke test: the built release (_site) in a real Chromium.
+// The other checks run index.html's functions in a vm (app-runtime.test.js) or
+// read the built files (check-site.js); this one loads the page the way a
+// phone does. Two passes:
+//  - the signed-in fixture from preview-audit.js (fake data, no Firebase):
+//    Today renders, every page opens without an error, Note this reaches the
+//    note on About you, search opens, and a phone-width Today does not scroll
+//    sideways;
+//  - the release as it ships, signed out: the service worker installs with
+//    this release's cache, takes over the page, and serves it offline.
+// Nothing leaves the machine except, at most, the service worker's own
+// Firebase messaging import, which it already tolerates failing.
+// Run: npm run test:browser (builds _site first).
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+import {auditServer} from './preview-audit.js';
+
+const root = path.resolve(import.meta.dirname, '..');
+const site = path.join(root, '_site');
+// Playwright is already a dependency of flights/ (installed by install:all).
+const {chromium} = createRequire(path.join(root, 'flights', 'package.json'))('playwright');
+const cacheName = /CACHE_NAME = '([^']+)'/.exec(readFileSync(path.join(site, 'sw.js'), 'utf8'))[1];
+const version = JSON.parse(readFileSync(path.join(site, 'version.json'), 'utf8')).version;
+
+let browser, fixture, release, fixtureBase, releaseBase;
+
+function listen(server) {
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve('http://127.0.0.1:' + server.address().port)));
+}
+// CI installs Playwright's own Chromium; on a desktop without it, the
+// installed Chrome or Edge does. SMOKE_BROWSER_CHANNEL picks one outright.
+async function launch() {
+  const tries = process.env.SMOKE_BROWSER_CHANNEL ? [{channel: process.env.SMOKE_BROWSER_CHANNEL}] : [{}, {channel: 'chrome'}, {channel: 'msedge'}];
+  let last;
+  for (const options of tries) {
+    try { return await chromium.launch({headless: true, ...options}); } catch (error) { last = error; }
+  }
+  throw last;
+}
+// Uncaught exceptions and console errors, except requests this test blocks
+// on purpose (anything not served from the local server).
+function watchErrors(page) {
+  const errors = [];
+  page.on('pageerror', error => errors.push('pageerror: ' + error.message));
+  page.on('console', message => {
+    if (message.type() !== 'error') return;
+    const text = message.text(), where = message.location() && message.location().url || '';
+    if (/net::ERR_FAILED|ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(text) && !where.startsWith('http://127.0.0.1')) return;
+    errors.push('console: ' + text + (where ? ' (' + where + ')' : ''));
+  });
+  return errors;
+}
+async function localOnly(context, base) {
+  await context.route(url => !url.href.startsWith(base), route => route.abort());
+}
+
+before(async () => {
+  browser = await launch();
+  fixture = auditServer({fixture: true}); fixtureBase = await listen(fixture);
+  release = auditServer({fixture: false}); releaseBase = await listen(release);
+});
+after(async () => {
+  if (browser) await browser.close();
+  fixture && fixture.close(); release && release.close();
+});
+
+test('signed in: Today renders and every page opens without an error', {timeout: 60000}, async () => {
+  const context = await browser.newContext({viewport: {width: 1280, height: 900}});
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  await page.goto(fixtureBase + '/');
+  await page.waitForFunction(() => document.querySelectorAll('#page-today .card .card-hl').length >= 3);
+  assert.equal(await page.getAttribute('meta[name="app-version"]', 'content'), version, 'the build under test');
+  // Every page, including those reached other than from the menu (History,
+  // Journal, PSE, Timeline…).
+  const pages = await page.evaluate(() => [...document.querySelectorAll('.page[id^="page-"]')].map(view => view.id.slice(5)));
+  assert.ok(pages.length >= 14 && pages.includes('about') && pages.includes('help'), 'found the pages: ' + pages.join(', '));
+  for (const id of pages) {
+    await page.evaluate(id => switchPage(id, document.querySelector('.ntab[data-page="' + id + '"]')), id);
+    assert.equal(await page.evaluate(() => document.querySelector('.page.active') && document.querySelector('.page.active').id), 'page-' + id, id + ' opens');
+  }
+  await page.waitForTimeout(300);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('signed in: Note this on a briefing card takes you to the note on About you', {timeout: 60000}, async () => {
+  const context = await browser.newContext({viewport: {width: 1280, height: 900}});
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  await page.goto(fixtureBase + '/');
+  const card = page.locator('#page-today .card', {hasText: 'Insurance outage investigation'});
+  await card.getByRole('button', {name: /Note this/}).click();
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'boost-note');
+  assert.equal(await page.evaluate(() => document.querySelector('.page.active').id), 'page-about');
+  assert.match(await page.inputValue('#boost-note'), /^On “Insurance outage investigation” \(Fixture\): $/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('signed in: Ctrl+K opens search and Escape closes it', {timeout: 60000}, async () => {
+  const context = await browser.newContext({viewport: {width: 1280, height: 900}});
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  await page.goto(fixtureBase + '/');
+  await page.waitForFunction(() => document.querySelectorAll('#page-today .card .card-hl').length >= 3);
+  await page.keyboard.press('Control+k');
+  await page.waitForFunction(() => !document.getElementById('intel-search-overlay').hidden);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('intel-search-overlay').hidden);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('signed in, phone width: Today fits the screen and the briefing renders', {timeout: 60000}, async () => {
+  const context = await browser.newContext({viewport: {width: 375, height: 812}, isMobile: true, hasTouch: true, deviceScaleFactor: 2});
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  await page.goto(fixtureBase + '/');
+  await page.waitForFunction(() => document.querySelectorAll('#page-today .card .card-hl').length >= 3);
+  const widths = await page.evaluate(() => ({page: document.documentElement.scrollWidth, screen: window.innerWidth}));
+  assert.ok(widths.page <= widths.screen + 1, 'no sideways scroll: ' + JSON.stringify(widths));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('as shipped: the service worker installs this release and serves it offline', {timeout: 60000}, async () => {
+  const context = await browser.newContext({serviceWorkers: 'allow'});
+  await localOnly(context, releaseBase);
+  const page = await context.newPage();
+  const failures = [];
+  page.on('pageerror', error => failures.push(error.message));
+  await page.goto(releaseBase + '/');
+  const keys = await page.evaluate(async () => { await navigator.serviceWorker.ready; return caches.keys(); });
+  assert.ok(keys.includes(cacheName), cacheName + ' in ' + keys.join(', '));
+  const cached = await page.evaluate(async name => (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname), cacheName);
+  ['/', '/index.html', '/offline.html', '/manifest.webmanifest'].forEach(file => assert.ok(cached.includes(file), file + ' is precached'));
+  await page.reload();
+  assert.equal(await page.evaluate(() => !!navigator.serviceWorker.controller), true, 'the worker controls the page after a reload');
+  await context.setOffline(true);
+  await page.reload();
+  assert.equal(await page.getAttribute('meta[name="app-version"]', 'content'), version, 'offline, the cached release opens');
+  assert.ok(await page.locator('#page-today').count(), 'with Today in it');
+  await page.goto(releaseBase + '/no-such-page.html');
+  assert.equal(await page.title(), 'Daybook · Offline', 'an uncached page offline gets offline.html');
+  await context.setOffline(false);
+  assert.deepEqual(failures, [], 'no uncaught errors in the shipped page');
+  await context.close();
+});

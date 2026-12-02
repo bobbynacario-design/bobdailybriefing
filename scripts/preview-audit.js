@@ -2,6 +2,7 @@
 import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 const root=path.resolve(import.meta.dirname,'../_site');
 const fake = `<script>
 window.addEventListener('DOMContentLoaded',function() {
@@ -26,6 +27,7 @@ window.addEventListener('DOMContentLoaded',function() {
   window.fbLoadSearchBriefings = async function() { return [{key:date,data:briefing,saved:Date.now()-3600000}]; };
   ['Radar','Miro','Sports','News','FeedHealth','DecisionDrift'].forEach(function(name) { window['fbLoad'+name] = async function() { if (name === 'Radar' && location.search.includes('partial')) throw Error('Fixture network failure'); return null; }; });
   window.fbLoadReports = window.fbLoadDecisions = async function() { return []; };
+  window.fbLoadPsePaper = async function() { return {picks:[]}; };
   window.fbLoadCommandPrefs = async function() { return prefs; };
   window.fbSaveCommandPrefs = async function(value) { prefs = value; return value; };
   window.fbLoadEvidenceSets = async function() { return evidence; };
@@ -34,16 +36,30 @@ window.addEventListener('DOMContentLoaded',function() {
   window.onSignedIn();
 });
 </script>`;
-const server=createServer((req,res) => {
-  const url=new URL(req.url,'http://localhost');
-  if (url.pathname === '/' || url.pathname === '/index.html') {
-    let html=readFileSync(path.join(root,'index.html'),'utf8').replace(/<script type="module">[\s\S]*?<\/script>/,fake);
-    html=html.replace('registerBriefingServiceWorker();','/* Disabled in isolated preview. */');
-    res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(html);return;
-  }
-  const target=path.resolve(root,'.'+decodeURIComponent(url.pathname));
-  if (!target.startsWith(root+path.sep)) { res.writeHead(403);res.end();return; }
-  try { const bytes=readFileSync(target); res.setHeader('Content-Type',({'.js':'text/javascript','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.html':'text/html'})[path.extname(target)] || 'application/octet-stream');res.end(bytes); }
-  catch { res.writeHead(404);res.end('Not found'); }
-});
-server.listen(4173,'127.0.0.1',() => console.log('Isolated audit fixture at http://127.0.0.1:4173; add ?partial for a failed Radar source.'));
+const TYPES={'.js':'text/javascript','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.html':'text/html; charset=utf-8','.webmanifest':'application/manifest+json'};
+// fixture: true serves index.html with the fake signed-in account above and no
+// service worker; false serves the built release as it ships (scripts/browser-smoke.test.mjs
+// uses both).
+export function auditServer({fixture=true}={}) {
+  return createServer((req,res) => {
+    const url=new URL(req.url,'http://localhost');
+    if (fixture && (url.pathname === '/' || url.pathname === '/index.html')) {
+      // Every window.fb… function the real Firebase module defines gets a stub
+      // that resolves to null (nothing saved yet), so pages added after this
+      // fixture was written still open; the fakes above replace the ones it uses.
+      const source=readFileSync(path.join(root,'index.html'),'utf8'), module=/<script type="module">([\s\S]*?)<\/script>/.exec(source);
+      const names=module ? [...new Set([...module[1].matchAll(/window\.(fb[A-Za-z0-9_]+)\s*=/g)].map(match => match[1]))] : [];
+      const stubs='<script>'+names.map(name => 'window.'+name+'=async function(){return null;};').join('')+'</script>';
+      let html=source.replace(/<script type="module">[\s\S]*?<\/script>/,() => stubs+fake);
+      html=html.replace('registerBriefingServiceWorker();','/* Disabled in isolated preview. */');
+      res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control','no-store');res.end(html);return;
+    }
+    const target=path.resolve(root,'.'+decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
+    if (!target.startsWith(root+path.sep)) { res.writeHead(403);res.end();return; }
+    try { const bytes=readFileSync(target); res.setHeader('Content-Type',TYPES[path.extname(target)] || 'application/octet-stream');res.setHeader('Cache-Control','no-cache');res.end(bytes); }
+    catch { res.writeHead(404);res.end('Not found'); }
+  });
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  auditServer().listen(4173,'127.0.0.1',() => console.log('Isolated audit fixture at http://127.0.0.1:4173; add ?partial for a failed Radar source.'));
+}

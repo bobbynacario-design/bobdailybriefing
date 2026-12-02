@@ -301,6 +301,21 @@ Each feed retains a local Node refresh script for dry runs and recovery. Managed
 GitHub Actions schedules now run production refreshes and write Firestore; the
 front end remains a static reader.
 
+## Checks
+
+`npm test` runs every package's tests, the UI functions in a vm
+(`test:ui`), the app smoke check and the release build (`check:site`).
+`npm run test:browser` then loads the built release in a real Chromium
+(`scripts/browser-smoke.test.mjs`): with the signed-in fixture from
+`scripts/preview-audit.js` (fake data, no Firebase) every page opens without
+an error, Note this reaches the note on About you, Ctrl+K opens search and a
+phone-width Today does not scroll sideways; as shipped, the service worker
+installs this release's cache, takes over the page and serves it offline. CI
+runs both, so a failure stops the publish. Locally it uses Playwright's
+Chromium if installed, else Chrome or Edge (`SMOKE_BROWSER_CHANNEL` picks one).
+`node scripts/preview-audit.js` serves the same fixture at
+http://127.0.0.1:4173 to look at by hand.
+
 ## Sports refresh
 
 The Sports tab defaults to NBA. NBA ingestion needs no API key. The archived FIFA

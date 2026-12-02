@@ -19,6 +19,7 @@
     "deploy:functions": "npm --prefix functions run deploy",
     "build": "node scripts/build-site.js",
     "check:site": "npm run build && node scripts/check-site.js",
-    "test:ui": "node --test scripts/app-runtime.test.js"
+    "test:ui": "node --test scripts/app-runtime.test.js",
+    "test:browser": "npm run build && node --test scripts/browser-smoke.test.mjs"
   }
 }
