@@ -10,20 +10,27 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
 - **Your goals** — one to three goals on their own account doc
   (`briefings-bob/goals-<uid>`, so the Daily Boost transaction can never drop
   them), each with a theme guessed from its words, a concrete next move, and an
-  optional target date. A due move rises into **Start here**; completing it ticks
-  the goal for today, clears the move, and opens the editor to capture the next
-  one. The rotation leans towards
+  optional target date. A due move shows on the goal in Daily Boost (About you);
+  completing it ticks the goal for today, clears the move, and opens the editor
+  to capture the next one. The rotation leans towards
   goal themes on the same terms as More like this (`lean` in `sparkFor` /
   `nextSpark`; at most one day in four, never two days running), and the why line
   names the goal. **Moved a goal today?** ticks (`goalTicks` on the day, synced
   and archived) feed a two-week record per goal, the weekly read gets a HIS GOALS
   block and answers each goal, and the Morning 5 passes the same lean so its spark
   matches the app.
-- **Start here** — one card at the top of Today names the next step, in order
-  of what will not wait: a check due today, a goal move due today, an experiment ready to review, the
-  weekly read on Sundays (until there is one), today’s spark, then a line in the
-  note; “All done for today” points to the briefing. **Not now** moves to the next
-  for the visit, and “Then:” lists what else is waiting, so nothing is hidden.
+- **Today** — **At a glance** sits at the top (one line each for the calendar,
+  sports in the next 24 hours, a booked trip or a fare at target, a Money line
+  from Radar, Markets and PSE, and new or cheaper rentals), then the briefing. A
+  card goes above the briefing only on a day it has something live: This week
+  with commitments or a week to review, the Apple Health line while Health is
+  sending, due check-ups or grooming, trip packing, purchase follow-ups, a
+  check-in about a commitment. The rest wait, closed, in **More on Today** at the
+  bottom (Ask is always there), and come back up by themselves the day they are
+  live (`arrangeTodayCards`). This week’s health research and the Morning 5 sit
+  below the briefing. Daily Boost (spark, goals, experiments, To check, weekly
+  read) moved to the bottom of About you on 17 Oct 2026, and the old **Start
+  here** card went with that move.
 - **From your past** — every third day (never on the Sunday look-back) a note
   written at least two weeks ago (its own words; blank Note this / My take lines
   do not count) or an experiment at least a week old marked Helped, Keep doing or
@@ -99,7 +106,8 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   last two weeks) remains visible when the spark is tucked away.
   A due experiment rides as a line on a Morning 5 notification that is already
   being sent (it never causes an additional push), and the Morning 5 in the app
-  lists it: tapping it there opens its review on Today. A decision whose review
+  lists it with **Done** and **Drop** on its card; the full review is under Your
+  experiments in Daily Boost (About you). A decision whose review
   date has come is listed the same way ("Review due: …"). Decisions opened from
   an insight reach the briefing as **open questions**, a block of their own, so
   they never push market calls out of the ten open calls it sees.
@@ -115,11 +123,14 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   reminders accept an explicit date of today, and their Due date can be changed
   in place.
 
-- **Help** — the Help tab opens with a plain-language Today section (the spark,
-  reading the briefing, reminders and experiments, sync/search/archive, keys)
-  before the Radar, Journal, Markets and Sports guides.
+- **Help** — the Help tab opens with what Daybook knows about you, then a
+  plain-language Today section (At a glance, the briefing, More on Today, Morning
+  5), then This week, the spark, reading the briefing, reminders and experiments,
+  sync/search/archive, Ask and keys, before the Radar, Journal, Markets and
+  Sports guides.
 
-- **Daily Boost** — Today opens with a rotating perspective and a small, actionable
+- **Daily Boost** — at the bottom of About you (on Today until 17 Oct 2026, when
+  it moved so the briefing leads): a rotating perspective and a small, actionable
   quest. Choose a two-minute step or ten-minute exploration, switch quests, mark a
   small win, and capture a reflection. The reflection saves as it is typed; the
   line beside the box reads “Saving…”, then “✓ Saved 9:41 PM · on all your
@@ -158,9 +169,9 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   **✎ Write about it**. A small line under the spark title says why it is there
   (today’s rotation, Sunday look-back, picked from the library, or swapped to) and
   what it is paired with (e.g. “paired with today’s top insurance story”).
-  Quick keys on Today: **N** jumps to the note, **D** marks the quest done (or
+  Quick keys on About you: **N** jumps to the note, **D** marks the quest done (or
   undoes it), **T** tucks the card away or reopens it. They are ignored while
-  typing, with Ctrl/Cmd/Alt held, off Today, or behind an overlay; the hint shows
+  typing, with Ctrl/Cmd/Alt held, on any other page, or behind an overlay; the hint shows
   only on devices with a keyboard and mouse. Reflections are searchable with
   **Ctrl+K** alongside briefings, research and decisions: by the note’s words or
   the headlines of the stories that day was about, indexed fresh on each search.
@@ -181,15 +192,15 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   reach every day; the discoveries list shows how many are archived. Each device keeps a working copy; the account copy is merged in on
   sign-in and on return, independent fields and list items merge, and changed days are
   written 1.5 s after an edit or at once when the page is left. Progress is
-  gentle, with no streak penalties. The intelligence briefing remains directly
-  below the daily practice. Once today’s quest is done
-  (or tucked away with “Tuck away · briefing first”), returning to Today shows it
-  as a one-line strip with your note, so the briefing comes first; it reopens on
+  gentle, with no streak penalties. Once today’s quest is done
+  (or tucked away with “Tuck away · briefing first”), returning to About you shows it
+  as a one-line strip with your note; it reopens on
   request and starts fresh the next day. A Monday-to-Sunday dot row counts this
   week’s small wins (no streaks), and “Copy all reflections” puts every stored
   entry on the clipboard as plain text, falling back to a selectable box.
 
-- **Your week, read back** — a panel on Today (open by itself on Sundays).
+- **Your week, read back** — a panel in Daily Boost on About you (open by itself
+  on Sundays).
   **Read my week back** calls `generateWeeklyMirror`, which reads the last seven
   PHT days server-side — Daily Boost notes, quests, noted/opened/voted stories,
   reminders and experiments, plus journal decisions logged or closed that week
@@ -230,7 +241,7 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   Insurance and interruptions cards that name a watch metric have **⏰ Remind
   me**: the reminder is due on a date named in the metric (“due 12 Oct”), else
   by its horizon (days 3, weeks 14, months 30 days). Due and overdue reminders
-  appear in a **⏰ To check** panel above the briefing with ✓ Checked, ✎ Note what
+  appear in a **⏰ To check** panel in Daily Boost (About you) with ✓ Checked, ✎ Note what
   you found (starts today’s note) and Snooze a week; upcoming ones fold beneath.
   Reminders live on the day they were set, sync, and appear in copied reflections.
   Due reminders also reach the Morning 5 push: a “⏰ To check: …” line in the
@@ -440,7 +451,7 @@ actually runs. The generated briefing is shaped by four things beyond it:
 - **Keyboard reading** — on a briefing, **J** / **K** move a gold ring to the next
   or previous story (the aha card first), **O** opens its source (and counts it
   opened), **M** marks it read or unread, **U** jumps to the next unread story.
-  Like the Today keys, they do nothing while typing, with a modifier held, or
+  Like the Daily Boost keys, they do nothing while typing, with a modifier held, or
   behind an overlay; a held O never opens tab after tab.
 - **Go deeper** — every briefing card has **Go deeper**: `generateStoryDossier`
   builds a short working dossier from a web search (summary, how it came about,
