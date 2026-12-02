@@ -153,7 +153,7 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   interruptions stories; labelled with its date when it is not today’s), with a
   button that jumps to that card. The story is fixed on the day’s entry once the
   quest is started, and with no briefing loaded each spark keeps its own words.
-  Each briefing card has **✎ Note this**: it opens today’s reflection with
+  Each briefing card has **✎ Note this**: it opens today’s reflection on About you with
   “On <headline> (<source>): ” filled in and keeps the story, with its link, on
   the day (up to six). Noted stories show under the reflection as chips that jump
   back to the card, open the source, or come off the list. **⧉ Copy citation**

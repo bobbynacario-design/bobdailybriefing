@@ -457,7 +457,8 @@ test('Ask Daybook: Send to… takes an answer to a decision draft, To check, you
   assert.deepEqual({...calls.find(c=>c.check).check},{metric:'Ask again: Why is SOXX on the radar?',headline:'Why is SOXX on the radar?',source:'Ask Daybook · 2026-10-03',url:'',due:'2026-10-10'});
   assert.equal(element('ask-send-status').textContent,'Added to To check for Sat 10 Oct.'); assert.equal(element('ask-send-check').hidden,true);
   context.handleAskSend('take');
-  assert.ok(calls.includes('page:today')); assert.equal(calls.find(c=>c.take).take,'Why is SOXX on the radar?');
+  // The note is on About you; noteDailyBoostInsight brings that page up itself (lib/daily-boost.js).
+  assert.ok(!calls.includes('page:today'),'no detour to Today'); assert.equal(calls.find(c=>c.take).take,'Why is SOXX on the radar?');
   context.handleAskSend('copy');
   const copied=calls.find(c=>c.copy);
   assert.equal(copied.copy,['Q: Why is SOXX on the radar?','The scan scores it 88.','Sources:','S1 Radar · SOXX · 2026-10-03'].join('\n')); assert.equal(copied.message,'Answer copied');
