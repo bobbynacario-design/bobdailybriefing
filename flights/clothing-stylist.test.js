@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {STYLIST_MODEL,SCHEMA,MAX_PICKS,loadShopping,profileText,stylistDue,cleanPicks,runStylist,phtDay,hash} from './clothing-stylist.js';
+import {STYLIST_MODEL,SCHEMA,SYSTEM,MAX_PICKS,loadShopping,profileText,stylistDue,cleanPicks,runStylist,phtDay,hash} from './clothing-stylist.js';
 const now=Date.parse('2026-12-02T01:00:00.000Z'),at=new Date(now-3600000).toISOString(),lib=loadShopping();
 const deal=(id,o)=>({id,brand:'H&M',name:'Regular Fit Polo '+id,color:'Navy',category:'Tops',price:700,originalPrice:1400,url:'https://www2.hm.com/en_ph/productpage.'+id+'.html',image:'https://image.hm.com/assets/hm/'+id+'.jpg',checkedAt:at,sizesCheckedAt:at,availableSizes:['M'],sizeSystem:'Labelled clothing',currency:'PHP',...o});
 const feed={generatedAt:at,items:[deal('a'),deal('b',{name:'Regular Fit Linen Shirt b'}),deal('c',{image:''}),deal('d')]};
@@ -34,6 +34,8 @@ test('picks are checked against the shortlist shown: real numbers, no repeats, a
   assert.deepEqual(cleanPicks(null,items),{picks:[],note:''});
   // Every object in the response schema forbids extra keys, as JSON outputs require.
   assert.equal(SCHEMA.additionalProperties,false);assert.equal(SCHEMA.properties.picks.items.additionalProperties,false);
+  // He reads the lines himself, so the stylist writes to him as you.
+  assert.match(SYSTEM,/write to him as "you" and "your"/);
 });
 test('one stylist run: photos of the shortlist with their listings, the picks stored by deal id',async()=>{
   const client=fakeClient(),r=await runStylist({feed,prefs,uid:'u1',trips:[],previous:null,client,fetchImpl:photo,now,lib});

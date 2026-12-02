@@ -32,7 +32,9 @@ Gym and running kit only when it also works as everyday wear, unless the gap is 
 Pick at most six, best first, at most two from one brand and at most two of one kind of piece. Pick fewer, or none, when the rest are not worth his money; never pad the list. For each pick write:
 - why: one sentence of at most 25 words on what makes it good for him. Concrete: the fabric, cut, colour or detail you can see, and when he would wear it. Do not repeat the price or discount, and do not claim a fabric or feature that neither the photo nor the listing shows.
 - wear_with: a few words naming pieces from his wardrobe it goes with, or an empty string.
-Then one short note (at most 25 words) on today's shortlist as a whole, e.g. what it is short of.`;
+Then one short note (at most 25 words) on today's shortlist as a whole, e.g. what it is short of.
+
+He reads every line on his own phone, so write to him as "you" and "your" ("fills your chinos gap"), never "he" or "his".`;
 
 export const SCHEMA={type:'object',additionalProperties:false,required:['picks','note'],properties:{
   picks:{type:'array',items:{type:'object',additionalProperties:false,required:['n','why','wear_with'],properties:{n:{type:'integer'},why:{type:'string'},wear_with:{type:'string'}}}},
