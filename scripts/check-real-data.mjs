@@ -448,6 +448,73 @@ if (radar && radar.themes && Array.isArray(radar.themes.rows)) {
   check('Radar: where money moved names only names on the run', radar.themes.rows.every((r) => (r.names || []).every((n) => onRun.has(n))), radar.themes.rows.length + ' themes');
 } else warn('Radar: where money moved', 'not on this run yet (first run with it: Wed 2 Dec 2026)');
 
+// Today's badges (New, Day N, Seen <date>) and the seen-before line, for the
+// last 7 briefings, over the archive the app loads (its 30 newest saved
+// documents). Checked the way a person would: a headline repeated word for
+// word in the last 14 days is never New, and one in the previous briefing is
+// Day N; each briefing a line names is in the window and carried a story that
+// shares words (or, day to day, the link); each new figure is written in the
+// story now and not then, and each earlier one the reverse; and no percentage
+// or amount whose number the earlier story never had is left out of the line.
+await import('../lib/story-runs-core.js');
+const Runs = globalThis.StoryRunsCore;
+{
+  const DAY = 86400000, at = (d) => Date.parse(d), short = (d) => Runs.shortDay(at(d));
+  const archive = briefings.slice(0, 30).map((d) => { try { return {key: d.id, saved: d.saved, data: JSON.parse(d.data)}; } catch (e) { return null; } })
+    .filter((e) => e && e.data && e.data.sections && e.data.date && !isNaN(at(e.data.date)));
+  const dates = [...new Set(archive.map((e) => e.data.date))].sort((a, b) => at(b) - at(a));
+  const shown = (d) => archive.find((e) => e.data.date === d).data; // newest saved for that date
+  const list = (data) => Object.entries(data.sections || {}).flatMap(([sec, items]) => (sec === 'watch' ? [] : (items || []).map((s, i) => ({sec, i, s})))).filter((x) => x.s && x.s.headline);
+  const plain = (h) => String(h || '').toLowerCase().replace(/^\s*update\s*:\s*/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const sharedWords = (a, b) => { const wb = plain(b).split(' '); return [...new Set(plain(a).split(' '))].filter((w) => w.length > 2 && !['the', 'and', 'for'].includes(w) && wb.includes(w)).length; };
+  const link = (u) => String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const text = (s) => String(s.headline || '') + ' \n ' + String(s.body || '');
+  const flat = (t) => String(t || '').toLowerCase().replace(/₱/g, 'p').replace(/per\s?cent/g, '%').replace(/[–—]/g, '-').replace(/[\s,]/g, '');
+  const written = (t, fig) => new RegExp('(?<![\\d.])' + flat(fig).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\d)').test(flat(t));
+  const numbers = (t) => (String(t || '').match(/\d[\d,]*(?:\.\d+)?/g) || []).map((n) => n.replace(/,/g, ''));
+  const plainFigures = (t) => String(t || '').match(/(?:US\$|A\$|\$|₱|\bP(?=\d))\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s?(?:%|per\s?cent)/gi) || [];
+  const tally = {briefings: 0, stories: 0, new: 0, run: 0, seen: 0, lines: 0, withFigures: 0};
+  const bad = {exact: [], trace: [], figures: [], missed: []};
+  dates.slice(0, 7).forEach((date) => {
+    const current = shown(date), runs = Runs.storyRuns(current, archive);
+    const earlier = dates.filter((d) => at(d) < at(date) && at(date) - at(d) <= 14 * DAY), prev = dates.find((d) => at(d) < at(date));
+    if (!prev) return;
+    tally.briefings++;
+    list(current).forEach(({sec, i, s}) => {
+      const run = runs[sec + ':' + i], mark = Runs.badge(run), line = Runs.seenLine(run, s), name = short(date) + ' “' + s.headline.slice(0, 70) + '”';
+      if (!mark) return bad.exact.push(name + ' has no badge');
+      tally.stories++; tally[mark.kind]++;
+      const exact = earlier.filter((d) => list(shown(d)).some((x) => plain(x.s.headline) === plain(s.headline)));
+      if (exact.length && mark.kind === 'new') bad.exact.push(name + ' is word for word in ' + exact.map(short).join(', ') + ' but badged New');
+      if (exact.includes(prev) && mark.kind !== 'run') bad.exact.push(name + ' is word for word in the previous briefing but badged ' + mark.text);
+      if (exact.length && run.mentions.length && at(exact[0]) > run.mentions[0].when) bad.exact.push(name + ' was in ' + short(exact[0]) + ' but the line names ' + short(run.mentions[0].label) + ' first');
+      run.mentions.forEach((m) => {
+        const inWindow = earlier.includes(m.label), carried = list(shown(m.label)).some((x) => x.s === m.story);
+        const like = sharedWords(s.headline, m.story.headline) >= 2 || (m.label === prev && link(s.url) && link(s.url) === link(m.story.url));
+        if (!inWindow || !carried || !like) bad.trace.push(name + ' names ' + m.label + (inWindow ? '' : ' (outside the 14 days)') + (carried ? '' : ' (not in that briefing)') + (like ? '' : ' for “' + m.story.headline.slice(0, 60) + '”'));
+      });
+      if (!line) return;
+      tally.lines++; if (line.added.length) tally.withFigures++;
+      const now = text(s), then = text(run.mentions[0].story);
+      line.added.forEach((f) => { if (!written(now, f) || written(then, f)) bad.figures.push(name + ': new figure ' + f + (written(now, f) ? ' was in it then' : ' is not in it now')); });
+      line.gone.forEach((f) => { if (!written(then, f) || written(now, f)) bad.figures.push(name + ': earlier figure ' + f + (written(then, f) ? ' is still in it' : ' was not in it then')); });
+      const had = new Set(numbers(then));
+      plainFigures(now).forEach((f) => {
+        const n = numbers(f)[0];
+        if (!had.has(n) && !line.added.some((a) => numbers(a).includes(n))) bad.missed.push(name + ': ' + f.trim() + ' is new since ' + short(run.mentions[0].label) + ' but not in the line');
+      });
+    });
+  });
+  const oldest = dates[dates.length - 1], full = briefings.length < 30;
+  check('Today badges: the archive the app loads reaches back 14 days', dates.length && (full || at(dates[0]) - at(oldest) >= 14 * DAY),
+    dates.length ? 'oldest ' + short(oldest) + ' for the briefing of ' + short(dates[0]) + (full ? ' (every saved briefing)' : '') : 'no briefings');
+  check('Today badges: no word-for-word repeat is badged New, and a repeat of the previous briefing is Day N', !bad.exact.length, bad.exact.slice(0, 3).join(' · ') || tally.stories + ' stories');
+  check('Today badges: each briefing a line names carried a story like it', !bad.trace.length, bad.trace.slice(0, 3).join(' · ') || tally.lines + ' lines');
+  check('Today badges: new and earlier figures are as written in the stories', !bad.figures.length, bad.figures.slice(0, 3).join(' · ') || tally.withFigures + ' lines with new figures');
+  check('Today badges: no new percentage or amount is left out of a line', !bad.missed.length, bad.missed.slice(0, 3).join(' · ') || 'none missed');
+  warn('Today badges, last ' + tally.briefings + ' briefings', tally.stories + ' stories: ' + tally.new + ' New, ' + tally.run + ' Day N, ' + tally.seen + ' Seen; ' + tally.lines + ' lines, ' + tally.withFigures + ' with new figures');
+}
+
 // Ask answers from the last day: their figures against the records they cite.
 const answers = Object.values((askDoc && askDoc.items) || {}).filter((a) => a && Date.parse(a.generatedAt) > now - 86400000);
 const todayLine = new Intl.DateTimeFormat('en-AU', {timeZone: 'Asia/Manila', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}).format(new Date()) + ' (' + today + ')';
