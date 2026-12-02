@@ -228,11 +228,19 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   that read (`mirrors.<day>.answer`, with the question it answered) by a merge
   write; the next read’s follow-up quotes it, and a regenerated read keeps it.
 
-- **New since yesterday** — each briefing card is marked **New** (not in the
-  previous briefing) or **Day N** (its Nth briefing in a row), compared with the
-  archive by link or by headline wording (two content words and 60% of the
-  shorter headline shared, since running stories are reworded daily). Nothing is
-  marked when there is no earlier briefing to compare with. A **reading
+- **New, Day N or Seen** — each briefing card is marked **New**, **Day N** (its
+  Nth briefing in a row) or **Seen 17 Nov** (back after a gap, in a briefing of
+  the last two weeks), compared with the archive by headline wording (two
+  content words and 60% of the shorter headline shared, since running stories
+  are reworded daily; a shared link also counts day to day, not further back,
+  because notice pages carry different items under one link). A story that was
+  in an earlier briefing gets a line under it: “In your briefing Sat 28 Nov:
+  “BSP projects November inflation at 7.2–8.2%”. New figures: 7.6% (then
+  7.2–8.2%).”, or “No new figures since then.” Figures are amounts,
+  percentages, quantities with a unit and numbers from 100 up, compared as
+  written; no model is asked (`lib/story-runs-core.js`). From 18 Nov to 2 Dec
+  2026 that was 11 of 147 stories, 10 of which the old badge called New.
+  Nothing is marked when there is no earlier briefing to compare with. A **reading
   progress** line at the top of the briefing counts stories read (“4 of 11 read ·
   1 high-relevance left”) with a meter and **Next unread** (highest relevance
   first). A story counts as read when its source was opened, it was noted, or it

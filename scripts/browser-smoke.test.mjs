@@ -101,6 +101,27 @@ test('signed in: Note this on a briefing card takes you to the note on About you
   await context.close();
 });
 
+test('signed in: stories are badged New, Day 2 or Seen, with the seen-before line', {timeout: 60000}, async () => {
+  const context = await browser.newContext({viewport: {width: 1280, height: 900}});
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  await page.goto(fixtureBase + '/');
+  await page.waitForFunction(() => document.querySelectorAll('#page-today .card .run-badge').length >= 3);
+  const card = name => page.locator('#page-today .card', {hasText: name});
+  assert.equal(await card('Insurance outage investigation').locator('.run-badge').textContent(), 'New');
+  assert.equal(await card('Medium relevance context').locator('.run-badge').textContent(), 'Day 2');
+  assert.match(await card('Claims review update').locator('.run-badge').textContent(), /^Seen \d{1,2} [A-Z][a-z]{2}$/);
+  // A story from an earlier briefing gets the line; a new one does not.
+  assert.equal(await page.locator('#page-today .run-line').count(), 2);
+  assert.equal(await card('Insurance outage investigation').locator('.run-line').count(), 0);
+  assert.match(await card('Medium relevance context').locator('.run-line').textContent(),
+    /^In your briefing [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, with the same headline\. No new figures since then\.$/);
+  assert.match(await card('Claims review update').locator('.run-line').textContent(),
+    /^In your briefing [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}: Claims review opens for insurers\. No new figures since then\.$/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('signed in: Ctrl+K opens search and Escape closes it', {timeout: 60000}, async () => {
   const context = await browser.newContext({viewport: {width: 1280, height: 900}});
   await localOnly(context, fixtureBase);

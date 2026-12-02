@@ -63,6 +63,7 @@ Object.keys(window).filter(function(key) { return /^fbLoad/.test(key) && key !==
 <script src="./lib/checkup-core.js"></script>
 <script src="./lib/grooming-core.js"></script>
 <script src="./lib/glance-core.js"></script>
+<script src="./lib/story-runs-core.js"></script>
 <script src="./lib/calls-score-core.js"></script>
 <script src="./lib/lifestyle-core.js"></script>
 <script src="./lib/life-records-core.js"></script>
@@ -3265,7 +3266,7 @@ body.light .hero-eyebrow,body.light .boost-kicker,body.light .boost-why,body.lig
 .boost-copy{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem;margin-top:1rem}#boost-export{width:100%;box-sizing:border-box;margin-top:.7rem;background:var(--bg);color:var(--txt);border:1px solid var(--rim);border-radius:8px;padding:.7rem;font-family:var(--mono);font-size:12px;line-height:1.6}#boost-export[hidden]{display:none}
 .boost-history article.is-found{border-left:2px solid var(--gold);padding-left:.7rem;background:var(--gold-dim)}.boost-history article.is-found:focus{outline:none}
 .boost-perspective .boost-why{margin:-.35rem 0 .7rem;font-family:var(--mono);font-size:10px;line-height:1.6;letter-spacing:.03em;color:var(--txt3)}.boost-practice .boost-keys{margin:.35rem 0 0;font-family:var(--mono);font-size:10px;color:var(--txt3)}.boost-keys kbd{font-family:var(--mono);font-size:10px;padding:0 .3rem;border:1px solid var(--rim2);border-radius:4px;background:var(--bg)}@media (hover:none),(pointer:coarse){.boost-practice .boost-keys{display:none}}
-.card-actions{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.55rem}.card-act{font-family:var(--mono);font-size:10px;letter-spacing:.04em;padding:.25rem .55rem;border:1px solid var(--rim);border-radius:6px;background:transparent;color:var(--txt3);cursor:pointer;transition:all .15s}.card-act:hover{color:var(--txt);border-color:var(--rim2)}.card-act:focus-visible{outline:2px solid var(--gold);outline-offset:2px}body.compact .card-actions{display:none}.run-badge{flex-shrink:0;margin-top:3px;margin-left:auto;padding:2px 7px;border:1px solid var(--line);border-radius:20px;font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;color:var(--txt3)}.run-badge.is-new{color:var(--blue);background:var(--blue-dim);border-color:transparent}
+.card-actions{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.55rem}.card-act{font-family:var(--mono);font-size:10px;letter-spacing:.04em;padding:.25rem .55rem;border:1px solid var(--rim);border-radius:6px;background:transparent;color:var(--txt3);cursor:pointer;transition:all .15s}.card-act:hover{color:var(--txt);border-color:var(--rim2)}.card-act:focus-visible{outline:2px solid var(--gold);outline-offset:2px}body.compact .card-actions{display:none}.run-badge{flex-shrink:0;margin-top:3px;margin-left:auto;padding:2px 7px;border:1px solid var(--line);border-radius:20px;font-family:var(--mono);font-size:9px;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;color:var(--txt3)}.run-badge.is-new{color:var(--blue);background:var(--blue-dim);border-color:transparent}.run-badge.is-seen{color:var(--gold);background:var(--gold-dim);border-color:transparent}.run-line{margin-top:.45rem;padding-left:.6rem;border-left:2px solid var(--line);font-size:12.5px;line-height:1.5;color:var(--txt3)}.run-line-then{font-style:italic;color:var(--txt2)}.run-line-figures.has-new{color:var(--txt2);font-weight:600}
 .boost-past{margin:1.2rem 0 .4rem;padding:.9rem 1.1rem;border:1px dashed var(--line);border-radius:10px;background:var(--bg)}.boost-past[hidden]{display:none}.boost-past-text{font-family:var(--serif);font-size:17px;line-height:1.45;color:var(--txt);margin:.35rem 0 .3rem;padding:0;border:0;overflow-wrap:anywhere}.boost-past-sub{font-size:12px;line-height:1.55;color:var(--txt3);margin:0 0 .55rem}.boost-past-actions{display:flex;flex-wrap:wrap;gap:.45rem}.boost-past-actions[hidden]{display:none}.boost-past #boost-past-status:empty{display:none}
 .start-here{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.7rem 1rem;margin:0 0 1rem;padding:.85rem clamp(1rem,2.5vw,1.4rem);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:12px;background:var(--bg2)}.start-here[hidden]{display:none}.start-here.is-done{border-left-color:var(--green)}.start-here-text{min-width:0;flex:1 1 260px}.start-here-main{font-family:var(--serif);font-size:18px;line-height:1.35;color:var(--txt);margin:.15rem 0;overflow-wrap:anywhere}.start-here-then{font-size:12px;line-height:1.5;color:var(--txt3)}.start-here-then:empty{display:none}.start-here-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.start-here-actions [hidden]{display:none}
 .watch-reminders{margin:0 0 1.6rem;padding:1rem clamp(1rem,2.5vw,1.4rem);border:1px solid var(--rim);border-left:3px solid var(--amber);border-radius:12px;background:var(--bg2)}.watch-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem 1rem;margin-bottom:.6rem}.watch-head h2{font-family:var(--serif);font-size:19px;font-weight:500;margin:0}.watch-head .boost-kicker{margin:0}.watch-reminder{padding:.7rem 0;border-top:1px solid var(--rim)}.watch-reminder:first-child{border-top:0}.watch-reminder-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.2rem .8rem}.watch-reminder-head strong{font-size:14px;font-weight:600;color:var(--txt)}.watch-reminder.is-overdue .watch-reminder-head .boost-kicker{color:var(--amber)}.watch-reminder-from{margin:.25rem 0 .5rem;font-size:13px;line-height:1.5;color:var(--txt2);overflow-wrap:anywhere}.watch-reminder-from a{color:var(--gold);text-decoration:none}.watch-reminder-actions{display:flex;flex-wrap:wrap;gap:.4rem}#boost-reminder-upcoming-wrap{margin-top:.6rem;font-size:12px;color:var(--txt2)}#boost-reminder-upcoming-wrap summary{cursor:pointer;font-family:var(--mono);font-size:11px}#boost-reminder-upcoming-wrap[hidden],.watch-reminders[hidden]{display:none}.card-act[data-card-act="remind"][aria-pressed="true"]{color:var(--amber);border-color:var(--amber)}
@@ -4803,7 +4804,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
         <li><b>Your open calls and questions</b> — the briefing sees your open decisions: market calls, and <b>open questions</b> (decisions opened from an insight). When a story bears on one, especially on its <b>wrong if</b>, its Why it matters line names it. It never tells you what to do about it.</li>
         <li><b>No reruns</b> — each briefing is shown your last five, so a story only comes back as <b>Update:</b> with what changed, and a story citing a page you were given in the last seven days is left out unless it is marked Update. The line under the briefing title says whether anything was re-run or left out.</li>
         <li><b>Today’s aha</b> — the card at the top is the one non-obvious read of the day: a <b>Connection</b> between two stories from different sections, a <b>Second-order</b> effect further downstream than any source goes, or a <b>Contrarian</b> case that the obvious reading is wrong. It shows the steps, the stories it is <b>Built on</b> (tap one to jump to it) and what would prove it <b>Wrong if</b>. It is an analysis, not news, and some days there is none — that is on purpose. It is shown the last two weeks of ahas, so it does not make the same point again or come back to a subject it had in the last three days (fuel, freight and parts delays, the grid and outages, inflation and rates, storms and weather); one that does is left out, so a missing aha can also mean today&rsquo;s best read was a repeat. <b>Open as decision</b> prepares a decision-journal draft with the insight, evidence and invalidator, but never saves it for you. <b>Save insight</b> keeps it in Evidence with its sources; <b>Write my take</b> starts your reflection on it; <b>Check this later</b> puts its wrong-if in <b><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg> To check</b> on the day you choose.</li>
-        <li><span class="help-pill" style="color:var(--blue)">New</span> — not in the previous briefing. <span class="help-pill">Day 3</span> — its third briefing in a row (hover for the dates). Matched by link or wording, since running stories are reworded daily.</li>
+        <li><span class="help-pill" style="color:var(--blue)">New</span> — not in the previous briefing, nor in any of the last two weeks. <span class="help-pill">Day 3</span> — its third briefing in a row (hover for the dates). <span class="help-pill" style="color:var(--gold)">Seen 17 Nov</span> — back after a gap: not in the previous briefing, but in one of the last two weeks. Matched by wording, since running stories are reworded daily (a shared link counts too, but only day to day). A story that was in an earlier briefing has a line under it: when, the headline it had then, and the figures that are new since the last time, such as <i>New figures: 7.6% (then 7.2–8.2%)</i>, or <i>No new figures since then</i>. The figures are compared as written, so check the source before you rely on one.</li>
         <li><b>The progress line</b> counts what you have read, with <b>Next unread ↓</b> taking you to the most relevant story left. A story counts as read when you open its source, note it, or tap <b>Mark read</b>.</li>
         <li><b>Source chip</b> — <span class="help-pill" style="color:var(--green)">Linked · today’s feed</span> came from the fetched news feed; <span class="help-pill" style="color:var(--green)">Linked · found by search</span> is a page the AI's search really returned; <span class="help-pill">No checked link</span> has none. A linked chip means the link is real and the story came from it. It does not mean every sentence or number was checked against the page, so open the source before you rely on a figure.</li>
         <li><b>On each card</b> — <b>✎ Note this</b> starts today's note about the story and takes you to it on About you; <b>⧉ Copy citation</b> copies “Headline” — Source, date. link; <b><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg> Remind me</b> (insurance and interruptions) brings its watch metric back when due.</li>
@@ -15453,73 +15454,40 @@ function copyCardText(text, button, message) {
   else fallback();
 }
 
-// ── New since yesterday ──
-// Each story in the briefing is NEW (not in the previous briefing) or on its
-// Nth briefing in a row. Stories are matched by link, or by wording, because
-// the model rewrites a running story's headline every day: two headlines are
-// the same story when they share at least two content words and 60% of the
-// shorter one's. Nothing is marked when there is no earlier briefing.
-function runWords(headline) {
-  var stop = ['the','and','for','with','after','over','from','into','amid','says','say','its','are','was','has','have','will','than','that','this','new','more','but','not','who','what','how','why','out','off','per'];
-  return String(headline || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(function(word, index, all) {
-    return word.length > 2 && stop.indexOf(word) < 0 && all.indexOf(word) === index;
-  });
-}
-function runUrl(url) {
-  return String(url || '').trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
-}
-function sameStory(a, b) {
-  var ua = runUrl(a && a.url), ub = runUrl(b && b.url);
-  if (ua && ua === ub) return true;
-  var wa = runWords(a && a.headline), wb = runWords(b && b.headline);
-  if (!wa.length || !wb.length) return false;
-  var shared = wa.filter(function(word) { return wb.indexOf(word) >= 0; }).length;
-  return shared >= 2 && shared / Math.min(wa.length, wb.length) >= 0.6;
-}
-function briefingWhen(date, saved) {
-  var at = Date.parse(date || '');
-  if (!isNaN(at)) return at;
-  at = typeof saved === 'number' ? saved : Date.parse(saved || '');
-  return isNaN(at) ? 0 : at;
-}
-function briefingStories(data) {
-  var out = [];
-  Object.keys(data && data.sections || {}).forEach(function(section) {
-    if (section === 'watch') return;
-    (data.sections[section] || []).forEach(function(story, index) { if (story && story.headline) out.push({section:section, index:index, story:story}); });
-  });
-  return out;
-}
-// {"section:index": {days, seen:[earlier briefing dates]}} for the current briefing.
-function briefingStoryRuns(current, history) {
-  var runs = {}, label = String(current && current.date || ''), now = briefingWhen(label, null) || Date.now(), labels = {};
-  var earlier = (history || []).filter(function(entry) { return entry && entry.data && entry.data.sections && String(entry.data.date || '') !== label; })
-    .map(function(entry) { return {when:briefingWhen(entry.data.date, entry.saved), label:String(entry.data.date || entry.key || ''), stories:briefingStories(entry.data).map(function(item) { return item.story; })}; })
-    .filter(function(entry) { return entry.when && entry.when < now; })
-    .sort(function(a, b) { return b.when - a.when; })
-    .filter(function(entry) { if (labels[entry.label]) return false; labels[entry.label] = true; return true; });
-  if (!earlier.length) return runs;
-  briefingStories(current).forEach(function(item) {
-    var seen = [];
-    for (var i = 0; i < earlier.length && earlier[i].stories.some(function(other) { return sameStory(item.story, other); }); i++) seen.push(earlier[i].label);
-    runs[item.section + ':' + item.index] = {days:seen.length + 1, seen:seen};
-  });
-  return runs;
-}
+// ── New, Day N or Seen ──
+// Each story in the briefing is NEW, on its Nth briefing in a row (Day N), or
+// SEEN: back after a gap, in a briefing of the last two weeks. A story that
+// was in one gets a line under it: when, the earlier headline, and the
+// figures that are new since then (or none). The matching and the line are
+// lib/story-runs-core.js; nothing is marked when there is no earlier briefing.
 // Badges go in by a pass over the cards, so they appear whether the archive
 // arrives before or after the briefing is on screen.
 function applyStoryRuns() {
-  if (!_currentData) return;
-  var runs = briefingStoryRuns(_currentData, window._briefingHistory || []);
+  if (!_currentData || !window.StoryRunsCore) return;
+  var runs = window.StoryRunsCore.storyRuns(_currentData, window._briefingHistory || []);
   document.querySelectorAll('#today-out .card-actions [data-card-act="note"]').forEach(function(button) {
-    var card = button.closest('.card'), top = card && card.querySelector('.card-top');
+    var card = button.closest('.card'), top = card && card.querySelector('.card-top'), body = card && card.querySelector('.card-main > .card-body');
     if (!top) return;
-    var run = runs[button.dataset.sec + ':' + button.dataset.idx], badge = top.querySelector('.run-badge');
-    if (!run) { if (badge) badge.remove(); return; }
+    var sec = button.dataset.sec, idx = Number(button.dataset.idx), run = runs[sec + ':' + idx];
+    var badge = top.querySelector('.run-badge'), line = card.querySelector('.run-line'), mark = window.StoryRunsCore.badge(run);
+    if (!mark) { if (badge) badge.remove(); if (line) line.remove(); return; }
     if (!badge) { badge = document.createElement('span'); top.insertBefore(badge, top.querySelector('.rel-badge')); }
-    badge.className = 'run-badge' + (run.days === 1 ? ' is-new' : '');
-    badge.textContent = run.days === 1 ? 'New' : 'Day ' + run.days;
-    badge.title = run.days === 1 ? 'Not in the previous briefing' : 'Also in: ' + run.seen.join(' · ');
+    badge.className = 'run-badge' + (mark.kind === 'new' ? ' is-new' : mark.kind === 'seen' ? ' is-seen' : '');
+    badge.textContent = mark.text;
+    badge.title = mark.title;
+    var story = (_currentData.sections && _currentData.sections[sec] || [])[idx];
+    var seen = story && window.StoryRunsCore.seenLine(run, story);
+    if (!seen || !body) { if (line) line.remove(); return; }
+    if (!line) { line = document.createElement('div'); line.className = 'run-line'; body.insertAdjacentElement('afterend', line); }
+    var lead = document.createElement('span'), figures = document.createElement('span');
+    lead.className = 'run-line-when'; lead.textContent = seen.lead + (seen.sameHeadline ? ', with the same headline.' : ': ');
+    figures.className = 'run-line-figures' + (seen.added.length ? ' has-new' : '');
+    figures.textContent = ' ' + seen.figures;
+    var parts = [lead];
+    if (!seen.sameHeadline) { var then = document.createElement('q'); then.className = 'run-line-then'; then.textContent = seen.headline; parts.push(then, document.createTextNode('.')); }
+    parts.push(figures);
+    line.replaceChildren.apply(line, parts);
+    line.title = run.mentions.map(function(m) { return m.label; }).join(' · ');
   });
 }
 window.applyStoryRuns = applyStoryRuns;

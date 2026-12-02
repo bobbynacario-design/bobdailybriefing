@@ -23,7 +23,15 @@ window.addEventListener('DOMContentLoaded',function() {
   window._fixtureWrites = 0;
   window.fbSaveBriefing = async function() { window._fixtureWrites++; };
   window.fbSignOut = async function() { window._firebaseUid = null; };
-  window.fbLoadHistory = async function() { window._briefingHistory = [{key:date,data:briefing,saved:Date.now()-3600000}]; window.renderHistory(); };
+  // Two earlier briefings: yesterday's carries the context story (Day 2), and
+  // one three days back carries the claims review (Seen, with the line).
+  var daysBack = function(n) { return new Date(Date.parse(date) - n * 86400000).toISOString().slice(0,10); };
+  var yesterday = {date:daysBack(1),sections:{global:[{headline:'Medium relevance context',body:'Background information.',relevance_level:'med',source:'Fixture'}]}};
+  var earlier = {date:daysBack(3),sections:{insurance:[{headline:'Claims review opens for insurers',body:'Reviewers looked at 120 claims.',relevance_level:'high',source:'Fixture'}]}};
+  window.fbLoadHistory = async function() {
+    window._briefingHistory = [{key:date,data:briefing,saved:Date.now()-3600000},{key:yesterday.date,data:yesterday,saved:Date.now()-86400000},{key:earlier.date,data:earlier,saved:Date.now()-3*86400000}];
+    window.renderHistory(); if (window.applyStoryRuns) window.applyStoryRuns();
+  };
   window.fbLoadSearchBriefings = async function() { return [{key:date,data:briefing,saved:Date.now()-3600000}]; };
   ['Radar','Miro','Sports','News','FeedHealth','DecisionDrift'].forEach(function(name) { window['fbLoad'+name] = async function() { if (name === 'Radar' && location.search.includes('partial')) throw Error('Fixture network failure'); return null; }; });
   window.fbLoadReports = window.fbLoadDecisions = async function() { return []; };
