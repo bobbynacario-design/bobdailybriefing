@@ -3,7 +3,7 @@
 //   node --test scripts/claude-briefing-trial.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ARMS, collectSources, finalText, costUsd, runClaude, scoreRun, pinnedModules, currentMakers, claudePrompt, CLAUDE_SYSTEM} from './claude-briefing-trial.mjs';
+import {ARMS, collectSources, finalText, costUsd, runClaude, scoreRun, pinnedModules, currentMakers, claudePrompt, CLAUDE_SYSTEM, renderBlind} from './claude-briefing-trial.mjs';
 
 function fakeClient(script) {
   const sent = [];
@@ -155,4 +155,20 @@ test('runClaude sends the tuned system line and search cap when asked', async ()
   assert.equal(out.text, '{"sections":{}}');
   assert.equal(ARMS.opusTuned.searches, 40);
   assert.equal(ARMS.opus.searches, 20);
+});
+
+test('renderBlind: one layout for both, sections in a fixed order, nothing that names the model', () => {
+  const b = {
+    sections: {ev: [{headline: 'EV story', source: 'S1', relevance: 'Why ev.', relevance_level: 'med'}],
+      insurance: [{headline: 'Insurance story', source: 'S2', relevance: 'Why ins.', relevance_level: 'high', url: 'https://x.com/a'}]},
+    watch: 'Watch this.', aha: null, wildcard: {headline: 'Odd study', bridge: 'Worth asking whether.'}, model: 'gpt-5.5', grounding: {mode: 'grounded'}
+  };
+  const out = renderBlind('A', b);
+  assert.match(out, /^### Briefing A/);
+  assert.ok(out.indexOf('[insurance] (high) Insurance story') < out.indexOf('[ev] EV story'));
+  assert.match(out, /Why: Why ins\./);
+  assert.match(out, /\*\*Aha:\*\* none/);
+  assert.match(out, /\*\*Wildcard:\*\* Odd study\. Worth asking whether\./);
+  assert.doesNotMatch(out, /gpt|claude|opus|sonnet|grounded|https?:/i);
+  assert.equal(renderBlind('B', {}).split('\n').filter((l) => /^\*\*\[/.test(l)).length, 0);
 });

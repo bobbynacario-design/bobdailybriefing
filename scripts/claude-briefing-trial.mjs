@@ -26,10 +26,12 @@
 //   node scripts/claude-briefing-trial.mjs [--arms opusTuned,sonnetTuned,opus,sonnet,gpt] [--prompt-ref 5c847f4] [--last-day 2026-12-04] [--force]
 //   node scripts/claude-briefing-trial.mjs --report
 //   node scripts/claude-briefing-trial.mjs --dry [--prompt-out file.txt]   (laptop: the prompt, and the Claude one beside it)
+//   node scripts/claude-briefing-trial.mjs --ab 2026-12-03 [--arm opusTuned]   (laptop: both briefings as A and B, order drawn and stored)
+//   node scripts/claude-briefing-trial.mjs --ab-pick 2026-12-03 A [why]       (records Bob's pick, then says which was which)
 import {existsSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
+import {createHash, randomInt} from 'node:crypto';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
@@ -399,7 +401,52 @@ async function report(db) {
     };
     show('live gpt-5.5', v.live && v.live.briefing);
     Object.entries(v.arms || {}).forEach(([arm, r]) => show(arm, r.briefing, r.reply));
+    if (v.ab) console.log('\n  A/B: A = ' + v.ab.order[0] + ', B = ' + v.ab.order[1] + (v.ab.pick ? ' · Bob picked ' + v.ab.pick + ' (' + v.ab.order[v.ab.pick === 'A' ? 0 : 1] + ')' + (v.ab.note ? ': ' + v.ab.note : '') : ' · no pick yet'));
   });
+}
+
+// ── The blind A/B (Bob, 2 Dec) ──
+//
+// Counts cannot say which briefing is better to read, so Bob reads both,
+// labelled A and B in an order drawn at random, and picks one. Both are shown
+// as the checks left them (what the app would show), in the same layout and
+// section order. The order is stored on the day's document before anything is
+// shown, so it is fixed and the reveal cannot be chosen after the pick.
+const AB_SECTIONS = ['global', 'ph', 'insurance', 'interruptions', 'ai', 'markets', 'ev'];
+export function renderBlind(label, b) {
+  const out = ['### Briefing ' + label, ''];
+  AB_SECTIONS.forEach((sec) => (((b && b.sections) || {})[sec] || []).forEach((s) => {
+    out.push('**[' + sec + ']' + (String(s.relevance_level).toLowerCase() === 'high' ? ' (high)' : '') + ' ' + s.headline + '**' + (s.source ? ' (' + s.source + ')' : ''));
+    if (s.relevance) out.push('Why: ' + s.relevance);
+    out.push('');
+  }));
+  out.push('**Watch:** ' + ((b && b.watch) || 'none'));
+  out.push('**Aha:** ' + (b && b.aha ? b.aha.title + '. ' + (b.aha.insight || '') : 'none'));
+  out.push('**Wildcard:** ' + (b && b.wildcard ? b.wildcard.headline + '. ' + (b.wildcard.bridge || '') : 'none'));
+  if (b && b.ai_pick) out.push('**AI pick:** ' + b.ai_pick.headline + '. ' + (b.ai_pick.use || ''));
+  return out.join('\n');
+}
+async function abShow(db, dateKey, arm) {
+  if (process.env.CI) throw new Error('--ab prints his briefings; run it on the laptop.');
+  const ref = db.collection(TRIAL).doc(dateKey), v = (await ref.get()).data();
+  const r = v && v.arms && v.arms[arm];
+  if (!v || !v.live || !r || !r.briefing) throw new Error('No ' + arm + ' briefing stored for ' + dateKey + '.');
+  let order = v.ab && v.ab.arm === arm ? v.ab.order : null;
+  if (!order) {
+    order = randomInt(2) ? ['live', arm] : [arm, 'live'];
+    await ref.set({ab: {arm, order, drawn: Date.now()}}, {merge: true});
+  }
+  const text = {live: v.live.briefing, [arm]: r.briefing};
+  console.log(v.dateLabel + '\n\n' + renderBlind('A', JSON.parse(text[order[0]])) + '\n\n---\n\n' + renderBlind('B', JSON.parse(text[order[1]])));
+}
+async function abPick(db, dateKey, pick, note) {
+  if (process.env.CI) throw new Error('--ab-pick is for the laptop.');
+  if (!/^[AB]$/.test(pick || '')) throw new Error('Pick A or B.');
+  const ref = db.collection(TRIAL).doc(dateKey), v = (await ref.get()).data();
+  if (!v || !v.ab) throw new Error('No A/B shown for ' + dateKey + '; run --ab ' + dateKey + ' first.');
+  await ref.set({ab: {pick, note: note || '', picked: Date.now()}}, {merge: true});
+  const name = (k) => (k === 'live' ? 'gpt-5.5 (the briefing the app gave him)' : k + ' (' + ((v.arms[k] || {}).model || k) + ')');
+  console.log(dateKey + ': A was ' + name(v.ab.order[0]) + ', B was ' + name(v.ab.order[1]) + '. Picked ' + pick + ': ' + name(v.ab.order[pick === 'A' ? 0 : 1]) + '.');
 }
 
 async function main() {
@@ -408,6 +455,8 @@ async function main() {
   const fnRequire = createRequire(path.join(root, 'functions', 'package.json'));
   const db = initDb(fnRequire);
   if (args.includes('--report')) return report(db);
+  if (args.includes('--ab')) return abShow(db, flag('ab', pht()), flag('arm', 'opusTuned'));
+  if (args.includes('--ab-pick')) { const i = args.indexOf('--ab-pick'); return abPick(db, args[i + 1], args[i + 2], args.slice(i + 3).join(' ')); }
   const today = pht(), lastDay = flag('last-day', '');
   if (lastDay && today > lastDay) { console.log('Trial over (last day ' + lastDay + '); nothing run.'); return; }
   const arms = flag('arms', 'opus,sonnet').split(',').map((s) => s.trim()).filter((a) => ARMS[a]);
