@@ -1,0 +1,43 @@
+name: Claude briefing trial
+# Three mornings, 2-4 Dec 2026: this morning's briefing prompt run on Claude
+# Opus 5.5 and Sonnet 5.5 beside the gpt-5.5 briefing Bob was given
+# (scripts/claude-briefing-trial.mjs). It never changes his briefing. Results
+# go to Firestore trial-claude-briefing/<date>; this log carries counts only,
+# since the repository is public. About $1-1.50 a morning.
+# Remove this file once the third morning is in.
+on:
+  schedule:
+    # 05:55 Philippine time on 3 and 4 Dec, after the 05:40 briefing.
+    - cron: '55 21 2,3 12 *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: claude-trial
+  cancel-in-progress: false
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The prompt is read at the commit the server runs (--prompt-ref).
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            functions/package-lock.json
+            radar/package-lock.json
+      - uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+      - run: npm --prefix functions ci
+      - run: npm --prefix radar ci
+      - run: node --test scripts/claude-briefing-trial.test.mjs
+      # 5c847f4 is the prompt in the deployed briefing functions.
+      - run: node scripts/claude-briefing-trial.mjs --arms opus,sonnet --prompt-ref 5c847f4 --last-day 2026-12-04
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
