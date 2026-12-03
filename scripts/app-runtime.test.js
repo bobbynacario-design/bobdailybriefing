@@ -2476,11 +2476,11 @@ test('a briefing built at 05:40 says so, and the button then reads REBUILD', () 
   assert.equal(context.autoLoadNote({}),'Today\'s briefing auto-loaded from cache');
   const btn=element('openai-generate-btn');
   context._currentData=null; context.setGenerateLabel();
-  assert.equal(btn.textContent,'OPENAI GENERATE');
+  assert.equal(btn.textContent,'GENERATE');
   context._currentData={date:context.getTodayBriefingDateLabel()}; context.setGenerateLabel();
   assert.equal(btn.textContent,'REBUILD');
   context._currentData={date:'Saturday, October 31, 2026'}; context.setGenerateLabel();
-  assert.equal(btn.textContent,'OPENAI GENERATE','an older briefing from the archive');
+  assert.equal(btn.textContent,'GENERATE','an older briefing from the archive');
   btn.disabled=true; btn.textContent='working'; context._currentData={date:context.getTodayBriefingDateLabel()}; context.setGenerateLabel();
   assert.equal(btn.textContent,'working','left alone while a build runs');
 });
@@ -2525,7 +2525,7 @@ test('a failed Generate says why, and the reason stays on the page', () => {
   assert.match(why({code:'functions/internal',message:'internal'}),/refused the request before the build started.*billing/,'the platform refused it (billing off, 11 Nov 2026)');
   assert.equal(why({code:'functions/internal',message:'OpenAI returned invalid briefing JSON twice.'}),'OpenAI returned invalid briefing JSON twice.','Daybook\'s own errors keep their message');
   assert.match(why({code:'functions/unauthenticated',message:'x'}),/Sign in again/);
-  assert.match(why({code:'functions/deadline-exceeded',message:'deadline-exceeded'}),/longer than 9 minutes/);
+  assert.match(why({code:'functions/deadline-exceeded',message:'deadline-exceeded'}),/longer than 25 minutes/);
   assert.match(why({code:'functions/unavailable',message:'unavailable'}),/answered “unavailable”/);
   assert.equal(why(null),'No reason was given.');
   context.navigator.onLine=false; assert.equal(why({code:'functions/internal',message:'internal'}),'This device is offline.');
