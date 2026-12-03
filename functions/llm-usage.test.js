@@ -94,7 +94,10 @@ test("every web-searching feature records its searches", () => {
   ["\"briefing\"", "\"story-dossier\"", "usageFeature || \"meeting-brief\"", "\"ask-daybook\"", "\"deep-research\"", "\"health-research\""].forEach((feature) => {
     assert.ok(source.includes("recordSearches(db, " + feature + ", "), feature + " records its web searches");
   });
-  const offered = (source.match(/type: "web_search"/g) || []).length;
+  // The Claude briefing's search tool is in claude-briefing.js; index.js
+  // records its searches turn by turn (onTurn).
+  const claude = fs.readFileSync(path.resolve(__dirname, "claude-briefing.js"), "utf8");
+  const offered = (source.match(/type: "web_search"/g) || []).length + (claude.match(/type: "web_search_\d+"/g) || []).length;
   const recorded = (source.match(/recordSearches\(db, /g) || []).length;
   assert.equal(offered, recorded, "one recordSearches per call site that offers web_search");
 });

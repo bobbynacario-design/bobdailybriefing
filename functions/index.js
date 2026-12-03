@@ -68,8 +68,9 @@ const {missingReportAction} = require("./webhook-event");
 const {buildCommandCenter} = require("./command-center-core");
 const {buildEvidence, verifyGrounding, searchUrls, urlKey} = require("./briefing-evidence");
 const {buildStandingContext, priorWatch, buildReaderFeedback, recentBriefingDocs} = require("./briefing-context");
-const {buildBriefingPrompt, cleanAha, cleanWildcard, cleanAiPick, aiPickDay, buildRecentBriefings, buildLastWeek, cleanWeek, countReruns, dropLinkReruns, dropAhaRepeat, storyDossierKey, cleanAccounts, DEFAULT_ACCOUNTS, profileBrief} = require("./briefing-prompt-core");
+const {buildBriefingPrompt, CLAUDE_BRIEFING_SYSTEM, unnameRelevance, cleanAha, cleanWildcard, cleanAiPick, aiPickDay, buildRecentBriefings, buildLastWeek, cleanWeek, countReruns, dropLinkReruns, dropAhaRepeat, storyDossierKey, cleanAccounts, DEFAULT_ACCOUNTS, profileBrief} = require("./briefing-prompt-core");
 const {morningBriefingPlan, morningBriefingDoc, morningBriefingKey} = require("./morning-briefing");
+const ClaudeBriefing = require("./claude-briefing");
 const {cleanStory, buildDossierPrompt, cleanDossier, keepDossiers, SYSTEM: DOSSIER_SYSTEM} = require("./story-dossier");
 const {cleanTopic, cleanMaterial, buildMeetingPrompt, cleanBrief, keepBriefs, materialFromIndex, SYSTEM: MEETING_SYSTEM} = require("./meeting-brief");
 const {
@@ -128,6 +129,14 @@ const GOOGLE_MAPS_SERVER_KEY = defineSecret("GOOGLE_MAPS_SERVER_KEY");
 // A fine-grained GitHub token for this repo with Actions read and write only.
 const GITHUB_DISPATCH_TOKEN = defineSecret("GITHUB_DISPATCH_TOKEN");
 const DEFAULT_MODEL = process.env.OPENAI_MODEL || "gpt-5.5";
+// The daily briefing (button and 05:40 build) is written by Claude Opus 5.5:
+// Bob picked it blind over gpt-5.5 on 3 and 4 Dec 2026. When the Claude call
+// fails or gives no briefing, gpt-5.5 writes that day's (DEFAULT_MODEL, on
+// the prompt it always had). The other web features stay on DEFAULT_MODEL.
+const BRIEFING_MODEL = process.env.BRIEFING_MODEL || "claude-opus-5-5";
+// The trial's search cap, and a deadline that leaves the fallback its time.
+const BRIEFING_SEARCHES = 40;
+const CLAUDE_BRIEFING_DEADLINE_MS = 7 * 60 * 1000;
 const GENERATION_OWNERS = (process.env.GENERATION_OWNER_EMAILS || "bobbynacario@gmail.com").split(",").map(s => s.trim().toLowerCase());
 exports.activitySurroundings = onCall({region:"asia-southeast1",secrets:[GOOGLE_MAPS_SERVER_KEY],timeoutSeconds:30,memory:"256MiB"},async request=>{
   try{authorize(request.auth,GENERATION_OWNERS);return await ActivityLocations.locate({db:getFirestore(),data:request.data || {},apiKey:GOOGLE_MAPS_SERVER_KEY.value()});}
@@ -149,7 +158,7 @@ function protectGeneration(feature, handler) {
     try {
       authorize(request.auth, GENERATION_OWNERS);
       const data = request.data || {};
-      if (feature === "briefing" && data.model && data.model !== DEFAULT_MODEL) {
+      if (feature === "briefing" && data.model && data.model !== BRIEFING_MODEL) {
         throw new HttpsError("invalid-argument", "The requested model is not enabled.");
       }
       if (feature === "research" && (typeof data.topic !== "string" || data.topic.trim().length < 8 || data.topic.length > 4000)) {
@@ -167,7 +176,7 @@ function protectGeneration(feature, handler) {
         cap:feature === "briefing" ? Number(process.env.BRIEFING_DAILY_CAP || 5) : feature === "mirror" ? MIRROR_DAILY_CAP : feature === "dossier" ? DOSSIER_DAILY_CAP :
           feature === "meeting" ? MEETING_DAILY_CAP : feature === "ask" ? ASK_DAILY_CAP : feature === "note" ? NOTE_DAILY_CAP : feature === "health" ? HEALTH_RESEARCH_MONTHLY_CAP : DEEP_RESEARCH_CAP,
         requestId:data.requestId,
-        input:feature === "briefing" ? {date:data.date || "",model:DEFAULT_MODEL} : feature === "mirror" ? {week:phtDateKey()} : feature === "dossier" ? {story:storyDossierKey(cleanStory(data.story)),refresh:data.refresh === true} :
+        input:feature === "briefing" ? {date:data.date || "",model:BRIEFING_MODEL} : feature === "mirror" ? {week:phtDateKey()} : feature === "dossier" ? {story:storyDossierKey(cleanStory(data.story)),refresh:data.refresh === true} :
           feature === "meeting" ? {topic:cleanTopic(data.topic),items:cleanMaterial(data.material).length} :
           feature === "ask" ? {question:Ask.cleanQuestion(data.question),web:data.web === true,thread:Ask.cleanThread(data.thread).length} :
           feature === "note" ? Note.cleanNoteRequest(data) :
@@ -429,11 +438,42 @@ async function buildBriefingFor(db, uid, dateLabel, model) {
     loadReaderFeedback(db, uid),
     loadProfile(db, uid),
   ]);
-  const prompt = buildBriefingPrompt({
-    dateLabel,
-    evidence, context, facts, feedback, profile,
-  });
+  const inputs = {dateLabel, evidence, context, facts, feedback, profile};
+  const finish = (writer, briefing, searched, extra) => finishBriefing(Object.assign({db, model: writer, dateLabel, briefing, searched,
+    evidence, groundingReason, context, facts, feedback}, extra));
 
+  // Claude, on the prompt fitted to it: search first, the insurance section
+  // only from the fetched list, HOW TO WORK TODAY last (searchPlan). Each
+  // billed turn goes to the ledger as it arrives.
+  let fallback = null;
+  if (/^claude-/.test(model)) {
+    try {
+      const run = await ClaudeBriefing.runClaudeBriefing({
+        client: ClaudeBriefing.makeClient(ANTHROPIC_API_KEY.value()), model,
+        system: CLAUDE_BRIEFING_SYSTEM,
+        prompt: buildBriefingPrompt(Object.assign({searchPlan: {searches: BRIEFING_SEARCHES}}, inputs)),
+        parse: parseBriefing, searches: BRIEFING_SEARCHES, deadlineMs: CLAUDE_BRIEFING_DEADLINE_MS,
+        onTurn: async (writer, usage, searches) => {
+          await recordUsage(db, "briefing", writer, usage, phtDateKey());
+          await recordSearches(db, "briefing", searches, phtDateKey());
+        },
+      });
+      if (run.briefing) {
+        return finish(model, run.briefing, run.searched, {run: {calls: run.calls, searches: run.searches, nudged: run.nudged,
+          located: run.located, serverFallback: run.serverFallback}});
+      }
+      fallback = "no briefing JSON (" + run.stops.join(", ") + ")";
+    } catch (err) {
+      const stopped = /abort/i.test(String(err && err.name) + " " + String(err && err.message));
+      fallback = stopped ? "over " + (CLAUDE_BRIEFING_DEADLINE_MS / 60000) + " minutes" : "request failed" + (err && err.status ? " (" + err.status + ")" : "");
+      logger.error("Claude briefing failed", {status: err && err.status, message: err && err.message});
+    }
+    logger.warn("Claude gave no briefing; " + DEFAULT_MODEL + " writes it", {model, reason: fallback});
+    fallback = model + ": " + fallback;
+    model = DEFAULT_MODEL;
+  }
+
+  const prompt = buildBriefingPrompt(inputs);
   const body = {
     model,
     input: [
@@ -482,7 +522,8 @@ async function buildBriefingFor(db, uid, dateLabel, model) {
       await recordBriefingCost(db, model, json);
     }
   }
-  return finishBriefing({db, model, dateLabel, json, briefing, evidence, groundingReason, context, facts, feedback});
+  await recordBriefingCost(db, model, json);
+  return finish(model, briefing, searchUrls(json), {fallback});
 }
 
 // Token usage, and the web searches billed per use, to the shared LLM cost
@@ -526,14 +567,19 @@ async function requestBriefing(body) {
   return json;
 }
 
-// The checks every briefing goes through after the model has answered.
-async function finishBriefing({db, model, dateLabel, json, briefing, evidence, groundingReason, context, facts, feedback}) {
+// The checks every briefing goes through after the model has answered, which
+// ever model wrote it. `searched` is every page its web search returned.
+// Its cost is in the ledger already.
+async function finishBriefing({model, dateLabel, briefing, searched, evidence, groundingReason, context, facts, feedback, fallback, run}) {
   // Check the returned citations against what was actually supplied, and
   // record the outcome on the briefing so the app can show provenance —
   // including when grounding did not happen, and why.
-  const searched = searchUrls(json);
   const verified = verifyGrounding(briefing, evidence, undefined, searched);
   briefing = verified.briefing;
+  // A "Why" line is about the story, not him: Claude wrote "the same
+  // arguments Bob runs" in the trial. Only that sentence goes.
+  const unnamed = unnameRelevance(briefing).dropped;
+  if (unnamed) logger.info("briefing Why sentences naming him dropped", {count: unnamed});
   // Links outside the feed: how many pages the search returned, and how many
   // story links matched one (kept) or did not (removed).
   briefing.links = {
@@ -573,6 +619,11 @@ async function finishBriefing({db, model, dateLabel, json, briefing, evidence, g
     // How much of Bob's feedback shaped this briefing (null when none).
     feedback: feedback ? feedback.stats : null,
     accounts: context && context.accounts ? {count: context.accounts.length, source: context.accountsSource || ""} : null,
+    // Which model wrote it; when Claude gave none, why gpt-5.5 did instead.
+    model,
+    fallback: fallback || null,
+    run: run || null,
+    unnamed,
   };
   // A follow-up is only meaningful about a watch item that was actually
   // supplied. Anything returned without one is invention, not a grade.
@@ -658,8 +709,6 @@ async function finishBriefing({db, model, dateLabel, json, briefing, evidence, g
   const recent = context && context.recent;
   briefing.context.recent = recent ? Object.assign({}, recent.stats, countReruns(briefing, recent), {linkRepeatsDropped: linkRepeats.dropped.length}) : null;
 
-  await recordBriefingCost(db, model, json);
-
   return {
     model,
     raw: JSON.stringify(briefing, null, 2),
@@ -667,12 +716,16 @@ async function finishBriefing({db, model, dateLabel, json, briefing, evidence, g
   };
 }
 
+// 25 minutes: Claude's 7 at most, then room for gpt-5.5's two tries of 8.
+// A Claude briefing takes 2 to 3.
+const BRIEFING_TIMEOUT_SECONDS = 1500;
+
 exports.generateBobDailyBriefing = onCall(
   {
     region: "asia-southeast1",
-    timeoutSeconds: 540,
+    timeoutSeconds: BRIEFING_TIMEOUT_SECONDS,
     memory: "512MiB",
-    secrets: [OPENAI_API_KEY],
+    secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY],
   },
   protectGeneration("briefing", async (request) => {
     if (!request.auth) {
@@ -680,12 +733,13 @@ exports.generateBobDailyBriefing = onCall(
     }
     return buildBriefingFor(getFirestore(), request.auth.uid,
       String((request.data && request.data.date) || "").trim(),
-      String((request.data && request.data.model) || DEFAULT_MODEL));
+      String((request.data && request.data.model) || BRIEFING_MODEL));
   })
 );
 
 exports.buildMorningBriefing = onSchedule(
-  {schedule: "40 5 * * *", timeZone: "Asia/Manila", region: "asia-southeast1", timeoutSeconds: 540, memory: "512MiB", secrets: [OPENAI_API_KEY]},
+  {schedule: "40 5 * * *", timeZone: "Asia/Manila", region: "asia-southeast1", timeoutSeconds: BRIEFING_TIMEOUT_SECONDS, memory: "512MiB",
+    secrets: [OPENAI_API_KEY, ANTHROPIC_API_KEY]},
   async () => {
     const db = getFirestore();
     const today = phtDateKey();
@@ -707,7 +761,7 @@ exports.buildMorningBriefing = onSchedule(
         // is the day's, so a repeat run never pays for the same briefing twice.
         const result = await guardedGeneration({db, uid: user.uid, feature: "briefing", period: today,
           cap: Number(process.env.BRIEFING_DAILY_CAP || 5), requestId: "morning-" + today,
-          input: {date: dateLabel, model: DEFAULT_MODEL}}, () => buildBriefingFor(db, user.uid, dateLabel, DEFAULT_MODEL));
+          input: {date: dateLabel, model: BRIEFING_MODEL}}, () => buildBriefingFor(db, user.uid, dateLabel, BRIEFING_MODEL));
         await db.collection(BRIEFINGS_COLL).doc(key).set(morningBriefingDoc(result.briefing, dateLabel, user.uid, Date.now()));
         logger.info("Morning briefing saved", {key});
       } catch (error) {
