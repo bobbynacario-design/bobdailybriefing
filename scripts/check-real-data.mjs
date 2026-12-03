@@ -515,6 +515,50 @@ const Runs = globalThis.StoryRunsCore;
   warn('Today badges, last ' + tally.briefings + ' briefings', tally.stories + ' stories: ' + tally.new + ' New, ' + tally.run + ' Day N, ' + tally.seen + ' Seen; ' + tally.lines + ' lines, ' + tally.withFigures + ' with new figures');
 }
 
+// The AI makers count the briefing prompt is given (buildRecentBriefings over
+// the fifteen documents loadStandingContext reads), against a recount from the
+// same documents: the last fourteen days' ai stories and AI picks, each put to
+// the makers its headline names or whose site it links, else its body names.
+// The share is reported so a lean toward one maker shows in the daily check.
+{
+  const Prompt = require('./briefing-prompt-core.js');
+  const {recentBriefingDocs} = require('./briefing-context.js');
+  const docs15 = await recentBriefingDocs(db.collection(COLL), uid, 15).catch(() => []);
+  const archive = docs15.map((d) => { const v = d.data() || {}; let b = null; try { b = JSON.parse(v.data); } catch (e) { b = null; } return {dateKey: pht(new Date(v.saved)), briefing: b}; });
+  const recent = Prompt.buildRecentBriefings(archive, today);
+  const NAMES = {openai: ['openai', 'chatgpt', 'gpt-', 'gpt6', 'gpt5', 'codex', 'sora'], anthropic: ['anthropic', 'claude'], google: ['google', 'gemini', 'deepmind', 'notebooklm'],
+    microsoft: ['microsoft', 'copilot'], meta: ['meta', 'llama'], xai: ['xai', 'grok']};
+  const SITES = {openai: ['openai.com', 'chatgpt.com'], anthropic: ['anthropic.com', 'claude.com', 'claude.ai'], google: ['google.com', 'googleblog.com', 'blog.google', 'deepmind.google'],
+    microsoft: ['microsoft.com'], meta: ['meta.com'], xai: ['x.ai']};
+  const wordsOf = (s) => ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9.-]+/g, ' ') + ' ';
+  const names = (s, list) => list.some((n) => (n.endsWith('-') || /\d$/.test(n) ? wordsOf(s).includes(' ' + n) : wordsOf(s).includes(' ' + n + ' ')));
+  const host = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch (e) { return ''; } };
+  const onSite = (u, list) => { const h = host(u); return !!h && list.some((d) => h === d || h.endsWith('.' + d)); };
+  const since = new Date(Date.parse(today + 'T00:00:00Z') - 14 * 86400000).toISOString().slice(0, 10);
+  const byDay = {};
+  archive.forEach((r) => { if (r.briefing && r.briefing.sections && r.dateKey < today && r.dateKey >= since && !byDay[r.dateKey]) byDay[r.dateKey] = r.briefing; });
+  const counts = Object.fromEntries(Object.keys(NAMES).map((k) => [k, 0]));
+  let stories = 0;
+  Object.values(byDay).forEach((b) => [].concat(Array.isArray(b.sections.ai) ? b.sections.ai : [], b.ai_pick && typeof b.ai_pick === 'object' ? [b.ai_pick] : []).forEach((s) => {
+    if (!s || !String(s.headline || '').trim()) return;
+    stories++;
+    let found = Object.keys(NAMES).filter((k) => names(s.headline, NAMES[k]) || onSite(s.url, SITES[k]));
+    if (!found.length) found = Object.keys(NAMES).filter((k) => names(s.body, NAMES[k]));
+    found.forEach((k) => counts[k]++);
+  }));
+  const said = recent && recent.aiMakers;
+  if (!said) warn('AI makers count for the briefing prompt', 'no recent briefings to count');
+  else {
+    const differ = Object.keys(counts).filter((k) => counts[k] !== said.counts[k]);
+    check('AI makers count for the briefing prompt matches a recount', said.stories === stories && !differ.length,
+      said.stories === stories && !differ.length ? stories + ' stories over ' + said.days + ' days'
+        : 'prompt ' + said.stories + ' stories ' + JSON.stringify(said.counts) + ', recount ' + stories + ' ' + JSON.stringify(counts));
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    warn('AI makers, last 14 days', stories + ' ai stories and picks: ' + top.filter((t) => t[1]).map(([k, n]) => Prompt.AI_MAKERS.find((m) => m.id === k).label + ' ' + n).join(', ') +
+      (stories && top[0][1] * 2 > stories ? ' (' + Prompt.AI_MAKERS.find((m) => m.id === top[0][0]).label + ' has more than half)' : ''));
+  }
+}
+
 // Ask answers from the last day: their figures against the records they cite.
 const answers = Object.values((askDoc && askDoc.items) || {}).filter((a) => a && Date.parse(a.generatedAt) > now - 86400000);
 const todayLine = new Intl.DateTimeFormat('en-AU', {timeZone: 'Asia/Manila', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}).format(new Date()) + ' (' + today + ')';
