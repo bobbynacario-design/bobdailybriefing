@@ -2,9 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {collectSources, newPassages, collectPassages, passageLog, finalText, usageForLedger, runClaudeBriefing} = require("./claude-briefing");
+const {collectSources, finalText, usageForLedger, runClaudeBriefing} = require("./claude-briefing");
 const {parseBriefing} = require("./briefing-parse");
-const {urlKey} = require("./briefing-evidence");
 
 // A client that hands back the replies in order and keeps what it was sent.
 function fakeClient(replies) {
@@ -33,46 +32,6 @@ test("collectSources keeps search results, citations and pages in tool output, n
   assert.deepEqual(Object.keys(seen).sort(), ["https://a.example/1", "https://b.example/2", "https://c.example/3", "https://d.example/4"]);
 });
 
-test("collectPassages keeps each citation's quote by page, three at most, and measures the filtering code's output", () => {
-  const cite = (url, q) => ({type: "web_search_result_location", url, title: "t", encrypted_index: "e", cited_text: q});
-  const found = collectPassages([
-    {type: "thinking", thinking: "x", citations: [cite("https://hidden.example/0", "not this")]},
-    {type: "text", text: "{\"sections\":", citations: [cite("https://a.example/1", "Refunds of  P2 billion\nstart in December"),
-      cite("https://a.example/1", "Refunds of P2 billion start in December"), cite("ftp://x", "no")]},
-    {type: "text", text: "1}", citations: [cite("https://a.example/1", "two"), cite("https://a.example/1", "three"),
-      cite("https://a.example/1", "four"), cite("https://b.example/2", ""), {url: "https://c.example/3"}]},
-    {type: "web_search_tool_result", content: [{url: "https://a.example/1", encrypted_content: "zz"}]},
-    {type: "bash_code_execution_tool_result", content: {stdout: "Page: https://a.example/1\nGDP grew 0.3%", stderr: "", return_code: 0}},
-    {type: "code_execution_tool_result", content: {stdout: "more"}},
-  ], newPassages());
-  // Every http citation counts, quoted or not; whitespace is folded before de-duplicating.
-  assert.equal(found.citations, 7);
-  assert.deepEqual(found.byUrl, {"https://a.example/1": ["Refunds of P2 billion start in December", "two", "three"]});
-  assert.deepEqual(found.filtered, {blocks: 2, chars: 43, sample: "Page: https://a.example/1\nGDP grew 0.3%"});
-  assert.deepEqual(collectPassages(null, newPassages()), newPassages());
-});
-
-test("passageLog matches quotes to the stories kept, by the same url key the link check uses", () => {
-  const found = newPassages();
-  found.citations = 3;
-  found.byUrl = {"https://www.a.example/story?utm_source=x": ["Refunds of P2 billion"], "https://b.example/gone": ["dropped story"]};
-  const log = passageLog({
-    ph: [{headline: "Meralco refunds", url: "https://a.example/story", groundedBy: "search"}, {headline: "No link", url: ""}],
-    insurance: [{headline: "ATA welcomes freeze", url: "https://atatruck.example/n", groundedBy: "feed"}],
-    note: "not a list",
-  }, found, urlKey);
-  assert.equal(log.citations, 3);
-  assert.equal(log.pagesQuoted, 2);
-  assert.equal(log.stories, 2);
-  assert.equal(log.storiesQuoted, 1);
-  assert.deepEqual(log.byStory, [
-    {section: "ph", by: "search", headline: "Meralco refunds", url: "https://a.example/story", quotes: ["Refunds of P2 billion"]},
-    {section: "insurance", by: "feed", headline: "ATA welcomes freeze", url: "https://atatruck.example/n", quotes: []},
-  ]);
-  assert.deepEqual(passageLog(null, null, urlKey), {citations: 0, pagesQuoted: 0, stories: 0, storiesQuoted: 0,
-    filtered: {blocks: 0, chars: 0, sample: ""}, byStory: []});
-});
-
 test("finalText reads only the text after the last tool block", () => {
   assert.equal(finalText([{type: "text", text: "Let me search."}, {type: "web_search_tool_result", content: []},
     {type: "thinking", thinking: "t"}, {type: "text", text: "{\"a\":"}, {type: "text", text: "1}"}]), "{\"a\":1}");
@@ -90,14 +49,11 @@ test("a paused search loop is resumed, every turn reaches the ledger, and the JS
     {model: "claude-opus-5-5", stop_reason: "pause_turn", usage: usage({server_tool_use: {web_search_requests: 12}}),
       content: [{type: "web_search_tool_result", content: [{url: "https://a.example/1"}]}]},
     {model: "claude-opus-5-5", stop_reason: "end_turn", usage: usage({cache_read_input_tokens: 900, server_tool_use: {web_search_requests: 3}}),
-      content: [{type: "web_search_tool_result", content: [{url: "https://b.example/2"}]},
-        {type: "text", text: "{\"sections\":{\"ai\":[]}}", citations: [{url: "https://b.example/2", cited_text: "quoted"}]}]},
+      content: [{type: "web_search_tool_result", content: [{url: "https://b.example/2"}]}, {type: "text", text: "{\"sections\":{\"ai\":[]}}"}]},
   ]);
   const r = await run(client);
   assert.deepEqual(r.briefing, {sections: {ai: []}});
   assert.deepEqual(r.searched, ["https://a.example/1", "https://b.example/2"]);
-  assert.equal(r.passages.citations, 1);
-  assert.deepEqual(r.passages.byUrl, {"https://b.example/2": ["quoted"]});
   assert.equal(r.calls, 2);
   assert.equal(r.searches, 15);
   assert.deepEqual(r.stops, ["pause_turn", "end_turn"]);
