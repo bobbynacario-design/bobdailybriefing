@@ -460,7 +460,7 @@ async function buildBriefingFor(db, uid, dateLabel, model) {
       });
       if (run.briefing) {
         return finish(model, run.briefing, run.searched, {run: {calls: run.calls, searches: run.searches, nudged: run.nudged,
-          located: run.located, serverFallback: run.serverFallback}});
+          located: run.located, serverFallback: run.serverFallback}, passages: run.passages});
       }
       fallback = "no briefing JSON (" + run.stops.join(", ") + ")";
     } catch (err) {
@@ -570,7 +570,7 @@ async function requestBriefing(body) {
 // The checks every briefing goes through after the model has answered, which
 // ever model wrote it. `searched` is every page its web search returned.
 // Its cost is in the ledger already.
-async function finishBriefing({model, dateLabel, briefing, searched, evidence, groundingReason, context, facts, feedback, fallback, run}) {
+async function finishBriefing({model, dateLabel, briefing, searched, evidence, groundingReason, context, facts, feedback, fallback, run, passages}) {
   // Check the returned citations against what was actually supplied, and
   // record the outcome on the briefing so the app can show provenance —
   // including when grounding did not happen, and why.
@@ -717,6 +717,9 @@ async function finishBriefing({model, dateLabel, briefing, searched, evidence, g
   // like a recent headline without saying so. Counted after the checks above.
   const recent = context && context.recent;
   briefing.context.recent = recent ? Object.assign({}, recent.stats, countReruns(briefing, recent), {linkRepeatsDropped: linkRepeats.dropped.length}) : null;
+  // Claude's quoted text behind each kept story's link, from 8 Dec 2026, to
+  // judge a "passage behind the figure" line (null when gpt-5.5 wrote it).
+  briefing.context.citations = passages ? ClaudeBriefing.passageLog(briefing.sections, passages, urlKey) : null;
 
   return {
     model,
