@@ -677,6 +677,9 @@ async function finishBriefing({model, dateLabel, briefing, searched, evidence, g
   if (linkRepeats.dropped.length) logger.info("briefing stories dropped: link given in the last seven days", {count: linkRepeats.dropped.length});
   // The aha is checked last, after grounding and link checks may have dropped
   // stories, so its link chips only name stories the briefing still has.
+  // Whether the model wrote one at all, so "none" (it wrote none: 1-8 Dec
+  // 2026) is told apart from one cleanAha found without a title or insight.
+  const wroteAha = !!briefing.aha && typeof briefing.aha === "object" && !Array.isArray(briefing.aha);
   briefing.aha = cleanAha(briefing.aha, briefing.sections);
   // An aha on a subject the aha had in the last three days, or restating a
   // title from the last fourteen, is dropped: the aha was about fuel 27-29 Nov
@@ -685,7 +688,7 @@ async function finishBriefing({model, dateLabel, briefing, searched, evidence, g
   briefing.aha = ahaRepeat.aha;
   briefing.context.aha = ahaRepeat.dropped ?
     "dropped: " + (ahaRepeat.dropped.reason === "subject" ? "on " + ahaRepeat.dropped.label + ", like the aha of " : "restates the aha of ") + ahaRepeat.dropped.dateKey :
-    briefing.aha ? "kept" : "none";
+    briefing.aha ? "kept" : wroteAha ? "dropped: no title or insight" : "none";
   if (ahaRepeat.dropped) logger.info("aha dropped: repeats a recent aha", ahaRepeat.dropped);
   // Monday's look back: only items naming a story or figure from last week's
   // block survive; on other days there is no block and week is null.
