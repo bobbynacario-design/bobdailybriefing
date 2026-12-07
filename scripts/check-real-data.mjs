@@ -499,9 +499,13 @@ const Runs = globalThis.StoryRunsCore;
       line.added.forEach((f) => { if (!written(now, f) || written(then, f)) bad.figures.push(name + ': new figure ' + f + (written(now, f) ? ' was in it then' : ' is not in it now')); });
       line.gone.forEach((f) => { if (!written(then, f) || written(now, f)) bad.figures.push(name + ': earlier figure ' + f + (written(then, f) ? ' is still in it' : ' was not in it then')); });
       const had = new Set(numbers(then));
+      // A number this story also gives more exactly, and the earlier one had
+      // ("tops $3b" over "$3.13 billion", 6 Dec), is that figure rounded.
+      const places = (n) => (n.split('.')[1] || '').length;
+      const rounded = (n) => numbers(now).some((m) => had.has(m) && places(m) > places(n) && Number(Number(m).toFixed(places(n))) === Number(n));
       plainFigures(now).forEach((f) => {
         const n = numbers(f)[0];
-        if (!had.has(n) && !line.added.some((a) => numbers(a).includes(n))) bad.missed.push(name + ': ' + f.trim() + ' is new since ' + short(run.mentions[0].label) + ' but not in the line');
+        if (!had.has(n) && !rounded(n) && !line.added.some((a) => numbers(a).includes(n))) bad.missed.push(name + ': ' + f.trim() + ' is new since ' + short(run.mentions[0].label) + ' but not in the line');
       });
     });
   });
