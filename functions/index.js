@@ -68,7 +68,7 @@ const {missingReportAction} = require("./webhook-event");
 const {buildCommandCenter} = require("./command-center-core");
 const {buildEvidence, verifyGrounding, searchUrls, urlKey} = require("./briefing-evidence");
 const {buildStandingContext, priorWatch, buildReaderFeedback, recentBriefingDocs} = require("./briefing-context");
-const {buildBriefingPrompt, CLAUDE_BRIEFING_SYSTEM, unnameRelevance, cleanAha, cleanWildcard, cleanAiPick, aiPickDay, buildRecentBriefings, buildLastWeek, cleanWeek, countReruns, dropLinkReruns, dropAhaRepeat, storyDossierKey, cleanAccounts, DEFAULT_ACCOUNTS, profileBrief} = require("./briefing-prompt-core");
+const {buildBriefingPrompt, CLAUDE_BRIEFING_SYSTEM, unnameRelevance, dropAiRoundups, cleanAha, cleanWildcard, cleanAiPick, aiPickDay, buildRecentBriefings, buildLastWeek, cleanWeek, countReruns, dropLinkReruns, dropAhaRepeat, storyDossierKey, cleanAccounts, DEFAULT_ACCOUNTS, profileBrief} = require("./briefing-prompt-core");
 const {morningBriefingPlan, morningBriefingDoc, morningBriefingKey} = require("./morning-briefing");
 const ClaudeBriefing = require("./claude-briefing");
 const {cleanStory, buildDossierPrompt, cleanDossier, keepDossiers, SYSTEM: DOSSIER_SYSTEM} = require("./story-dossier");
@@ -580,6 +580,12 @@ async function finishBriefing({model, dateLabel, briefing, searched, evidence, g
   // arguments Bob runs" in the trial. Only that sentence goes.
   const unnamed = unnameRelevance(briefing).dropped;
   if (unnamed) logger.info("briefing Why sentences naming him dropped", {count: unnamed});
+  // An ai story or pick linking a roundup of a month's updates or a changelog
+  // tracker names no single release (7 Dec 2026: releasebot.io, a
+  // consultancy's "December 2026 Guide"). Before the aha, so its link chips
+  // only name stories still here.
+  const roundups = dropAiRoundups(briefing).dropped;
+  if (roundups.length) logger.info("AI stories dropped: roundup pages", {count: roundups.length, urls: roundups.map((r) => r.url)});
   // Links outside the feed: how many pages the search returned, and how many
   // story links matched one (kept) or did not (removed).
   briefing.links = {
@@ -624,6 +630,8 @@ async function finishBriefing({model, dateLabel, briefing, searched, evidence, g
     fallback: fallback || null,
     run: run || null,
     unnamed,
+    // AI stories (and the pick) dropped for linking a roundup page.
+    aiRoundups: roundups.map((r) => ({where: r.where, why: r.why, url: r.url})),
   };
   // A follow-up is only meaningful about a watch item that was actually
   // supplied. Anything returned without one is invention, not a grade.
@@ -699,7 +707,8 @@ async function finishBriefing({model, dateLabel, briefing, searched, evidence, g
     const pick = cleanAiPick(briefing.ai_pick);
     const pickUrl = pick && pick.url ? searched.find((url) => urlKey(url) === urlKey(pick.url)) || "" : "";
     briefing.ai_pick = pick && pickUrl ? Object.assign(pick, {url: pickUrl, grounded: true}) : null;
-    briefing.context.aiPick = !pick ? "none" : pickUrl ? "kept" : "dropped: link not a searched page";
+    briefing.context.aiPick = !pick ? (roundups.some((r) => r.where === "ai_pick") ? "dropped: a roundup page" : "none") :
+      pickUrl ? "kept" : "dropped: link not a searched page";
     if (pick && !pickUrl) logger.warn("AI pick dropped: its link was not a searched page", {url: pick.url});
   } else {
     briefing.ai_pick = null;
