@@ -238,7 +238,9 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   “BSP projects November inflation at 7.2–8.2%”. New figures: 7.6% (then
   7.2–8.2%).”, or “No new figures since then.” Figures are amounts,
   percentages, quantities with a unit and numbers from 100 up, compared as
-  written; no model is asked (`lib/story-runs-core.js`). From 18 Nov to 2 Dec
+  written; an amount keeps its scale (“$3b” is not “$3”), and a headline's
+  rounded figure is the exact one the same story gives (“tops $3b” over
+  “$3.13 billion”). No model is asked (`lib/story-runs-core.js`). From 18 Nov to 2 Dec
   2026 that was 11 of 147 stories, 10 of which the old badge called New.
   Nothing is marked when there is no earlier briefing to compare with. A **reading
   progress** line at the top of the briefing counts stories read (“4 of 11 read ·
