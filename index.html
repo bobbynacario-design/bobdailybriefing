@@ -2339,10 +2339,10 @@ a.src:hover{color:var(--txt1);border-color:var(--txt3)}
 .sports-confcalls{font-size:12px;color:var(--txt2);line-height:1.5;background:var(--green-dim);border:1px solid rgba(45,184,122,.25);border-radius:var(--r-md);padding:.5rem .7rem;margin-bottom:.7rem;overflow-wrap:anywhere}
 .sports-confcalls b{color:var(--txt)}
 .sports-elo{font-family:var(--mono);font-size:11px;color:var(--txt3);letter-spacing:.03em;white-space:nowrap}
-.sports-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
+.sports-table{width:100%;border-collapse:collapse;font-family:var(--sans);font-size:12px}
 .sports-table th,.sports-table td{padding:.45rem .35rem;border-bottom:1px solid var(--rim);text-align:left}
 .sports-table th{color:var(--txt3);font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:400}
-.sports-table td.num,.sports-table th.num{text-align:right;font-variant-numeric:tabular-nums}
+.sports-table td.num,.sports-table th.num{text-align:right;font-variant-numeric:tabular-nums}.sports-table td.num{font-family:var(--mono);font-size:11px}.sports-table td{overflow-wrap:anywhere}
 .sports-tag-row{display:flex;gap:.35rem;flex-wrap:wrap}
 .sports-momentum-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;margin-bottom:1rem}
 .sports-momentum-card{background:var(--bg3);border:1px solid var(--rim);border-radius:var(--r-lg);padding:.85rem .9rem;position:relative;overflow:hidden}
@@ -2416,7 +2416,7 @@ a.src:hover{color:var(--txt1);border-color:var(--txt3)}
 .sports-bm-pick.low{color:var(--txt3)}
 @media(max-width:1100px){.sports-momentum-list{grid-template-columns:1fr}}
 @media(max-width:900px){#sports-out{max-width:none}.sports-kpis{grid-template-columns:repeat(2,1fr)}.sports-audit-grid{grid-template-columns:repeat(2,1fr)}.sports-layout,.sports-brief-grid{grid-template-columns:1fr}}
-@media(max-width:620px){.sports-follow-body{grid-template-columns:1fr}.sports-follow-grid{grid-template-columns:1fr}.sports-next-item{grid-template-columns:92px minmax(0,1fr)}.sports-next-flag{grid-column:2}.sports-brief-head{align-items:flex-start}.sports-brief-phase{max-width:38%}}
+@media(max-width:620px){.sports-follow-body{grid-template-columns:1fr}.sports-follow-grid{grid-template-columns:1fr}.sports-next-item{grid-template-columns:minmax(0,1fr);gap:.35rem}.sports-next-flag{grid-column:1}.sports-brief-head{align-items:flex-start}.sports-brief-phase{max-width:38%}}
 @media(max-width:520px){.sports-kpis{grid-template-columns:1fr}.sports-teams{grid-template-columns:1fr;gap:.25rem}.sports-score{text-align:left}.sports-team.away{text-align:left}}
 
 /* ── JOURNAL (V3) ── */
@@ -2430,6 +2430,11 @@ a.src:hover{color:var(--txt1);border-color:var(--txt3)}
 .jrow-oc{text-transform:uppercase;letter-spacing:.04em;width:62px;flex-shrink:0}
 .jrow-ret{width:60px;text-align:right;flex-shrink:0}
 .jrow-date{color:var(--txt3);font-size:11px;margin-left:auto}
+/* Sports and tennis rows carry team and player names, not 3-letter tickers: the name gets
+   the room and the body font, and the result line drops under it on a phone. */
+.jrow-wide{font-family:var(--sans);font-size:12px}
+.jrow-wide .jrow-sym{width:auto;flex:1 1 9rem;min-width:0}
+.jrow-wide .jrow-date{font-size:11px;text-align:right}
 .journal-note{font-size:12px;line-height:1.6;color:var(--txt2);background:var(--bg2);border:1px solid var(--rim);border-left:2px solid var(--gold);border-radius:var(--r-md);padding:.7rem .9rem;margin:.25rem 0 .5rem}
 .journal-note b{color:var(--txt)}
 .journal-caveats{margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--rim);font-family:var(--sans);font-size:11px;line-height:1.7;color:var(--txt3)}
@@ -2995,7 +3000,12 @@ a.pse-sym:hover{text-decoration:underline}
 .feed-age{color:var(--txt3)}
 .feed-health-why{flex-basis:100%;color:var(--txt2);line-height:1.6;padding-top:.15rem}
 .feed-health-why b{color:var(--amber)}
-@media(max-width:768px){.feed-health{padding:.4rem .85rem;font-size:11px}}
+.feed-health-more{display:none;align-items:center;gap:.32rem;padding:.2rem .5rem;border-radius:var(--r-sm);border:1px solid var(--rim2);background:none;color:var(--txt2);font:inherit;cursor:pointer;white-space:nowrap}
+.feed-health-more::after{content:"▾";color:var(--txt3);margin-left:.1rem}
+.feed-health.show-all .feed-health-more::after{content:"▴"}
+@media(max-width:768px){.feed-health{padding:.4rem .85rem;font-size:11px}
+  .feed-health-more{display:inline-flex}
+  .feed-health:not(.show-all) .feed-pill.is-ok{display:none}}
 
 /* ── COMMAND CENTER ── */
 .command-hero{background:radial-gradient(circle at 88% 18%,rgba(201,168,76,.17),transparent 31%),linear-gradient(135deg,var(--bg2),var(--bg3))}
@@ -3532,7 +3542,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 /* Clothing keeps its own compact reading scale. */
 #page-shopping .shopping-shortlist-head{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 #page-shopping .shopping-shortlist-head a{text-decoration:none}
-#page-shopping .shopping-glance{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:.6rem;margin:1rem 0}
+#page-shopping .shopping-glance{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem;margin:1rem 0}
 #page-shopping .shopping-glance>div{background:var(--bg2);border:1px solid var(--rim);border-radius:var(--r-md);padding:.65rem .8rem;min-width:0}
 #page-shopping .shopping-glance b,#page-shopping .shopping-glance span{display:block;overflow-wrap:anywhere}
 #page-shopping .shopping-glance b{font-size:15px;color:var(--gold)}
@@ -3543,7 +3553,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 #page-shopping .shopping-check{color:var(--txt2)}
 #page-shopping .shopping-limits{padding-bottom:.7rem}
 #page-shopping .shopping-limits>summary{cursor:pointer;color:var(--txt2);padding:.3rem 0}
-@media(max-width:600px){#page-shopping .shopping-glance{grid-template-columns:1fr 1fr}#page-shopping .shopping-glance>div:last-child{grid-column:1/-1}#page-shopping .shopping-explanation>summary{padding:.65rem 0}}
+@media(max-width:600px){#page-shopping .shopping-glance{grid-template-columns:1fr 1fr}#page-shopping .shopping-glance>div:last-child:nth-child(odd){grid-column:1/-1}#page-shopping .shopping-explanation>summary{padding:.65rem 0}}
 #page-shopping .shopping-taste-group{padding:.65rem .75rem;margin:.5rem 0;border-color:var(--rim)}
 #page-shopping .shopping-taste-group .shopping-options{gap:.35rem 1rem;margin:0}
 #page-shopping .shopping-match{border-top:1px solid var(--rim);padding-top:.4rem;margin-top:.25rem}
@@ -4424,7 +4434,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
     <div class="hero-divider"></div>
   </div>
   <div id="sports-out"><div class="empty-state">Loading sports…</div></div>
-  <div class="radar-disclaimer">Sports framing only. Scores, fixtures, standings and market context depend on the configured data provider in sports/refresh-sports.js. No betting execution.</div>
+  <div class="radar-disclaimer">Sports framing only. Scores, fixtures, standings and odds come from the sports feeds that refresh this page. Nothing here places a bet.</div>
 </div>
 
 <!-- ═══════════════ CALENDAR PAGE ═══════════════ -->
@@ -4477,7 +4487,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
     <button class="tool-chip" type="button" onclick="openFlightQuote()" aria-controls="flight-quote-panel">+ Add a flight quote</button>
   </div>
   <div id="flights-booked"></div>
-  <section id="trip-packing" class="owner-only" aria-label="Trip Packing Planner"></section>
+  <section id="trip-packing" class="owner-only" aria-label="Trip packing"></section>
   <div id="flights-bookread" class="owner-only"></div>
   <div id="flights-next" class="owner-only"></div>
   <div id="flights-watch"></div>
@@ -4994,7 +5004,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
       <p>The Sports tab defaults to <b>NBA</b>, with <b>Tennis</b> and <b>Boxing &amp; UFC</b> beside it; <b>Your sports today</b> at the top lists the next 24 hours for your teams, players and fight cards in Philippine time. NBA Cup knockout games (quarterfinals, semifinals, championship) are listed for every team, not only yours, with their results after, and the next one also shows on Today’s At a glance. While no tennis is on, <b>Coming up</b> names the next 500, 1000 or Grand Slam event, how many days to the Australian Open, and where your players stand; a player’s first match of the new season shows once its draw is out (the feed has no entry lists).The finished 2026 World Cup is no longer loaded with each day’s sports (from 18 Nov 2026), which makes the tab lighter to open. Each live module separates provider facts from a simple <b>0–100 momentum score</b>. Higher means stronger recent form, not a guaranteed result.</p>
       <ul>
         <li><b>Freshness banner</b> — says DATA CURRENT, STALE DATA, FALLBACK SNAPSHOT, or REFRESH FAILED and shows the last successful provider update.</li>
-        <li><b>Feeds strip</b> — NBA and Tennis each have their own pill. A lane whose refresh failed turns amber (red once its data is over a day and a half old) with the error, even when it is still showing its last good snapshot, and Command raises it too.</li>
+        <li><b>Feeds strip</b> — NBA and Tennis each have their own pill. A lane whose refresh failed turns amber (red once its data is over a day and a half old) with the error, even when it is still showing its last good snapshot, and Command raises it too. On a phone, feeds that are up to date fold into one chip, <b>All 12 up to date</b> (tap it to see each one and its age); a late, failed or missing feed always shows in full.</li>
         <li><b>NBA</b> — schedule/results, standings, last-five form, rest, game leaders, availability, and estimated match probabilities when recent form is sufficient.</li>
         <li><b>League Leaders</b> — the top five in points, rebounds, assists, 3-pointers, steals, blocks, field goal % and free throw % from ESPN. Before opening night it shows last season's final leaders and says so; early in a season it says how few games they rest on. Gold names play for a team you follow; "now MIA" marks a player who has moved since.</li>
         <li><b>Projection accuracy</b> — estimates are recorded before tip-off and scored once games finish; preseason games and stale form get no estimate.</li>
@@ -6314,7 +6324,7 @@ function timelineDate(value, compact) {
   if (!value) return 'Undated';
   var date = new Date(Number(value));
   if (isNaN(date.getTime())) return 'Undated';
-  return date.toLocaleDateString('en-PH',{timeZone:'Asia/Manila',year:compact ? undefined : 'numeric',month:'short',day:'numeric'});
+  return date.toLocaleDateString('en-GB',{timeZone:'Asia/Manila',year:compact ? undefined : 'numeric',month:'short',day:'numeric'});
 }
 function resetEntityTimeline() {
   entityTimelineState = {query:'',source:'all',catalog:[],entries:[],result:null};
@@ -6439,7 +6449,7 @@ function evidenceDecode(value) { try { return decodeURIComponent(value); } catch
 function evidenceEncode(value) { return encodeURIComponent(String(value || '')).replace(/'/g, '%27'); }
 function evidenceDate(value) {
   var date = new Date(value);
-  return isNaN(date.getTime()) ? '—' : date.toLocaleString('en-PH',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+  return isNaN(date.getTime()) ? '—' : date.toLocaleString('en-GB',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
 }
 function resetEvidenceSets() {
   closeEvidencePicker();
@@ -8798,7 +8808,7 @@ function radarForecastNote(data) {
     // Snapshots written before the permanent history carry no effective sample;
     // their counts covered only the retained window.
     var full = Number.isFinite(stats.effectiveSample);
-    note += (full ? ' Full forward record' + (stats.since ? ' since ' + stats.since : '') : ' Forward record') +
+    note += (full ? ' Full forward record' + (stats.since ? ' since ' + shortDayLabel(stats.since) : '') : ' Forward record') +
       ': ' + stats.resolved + ' resolved · ' + stats.pending + ' pending';
     if (stats.unavailable) note += ' · ' + stats.unavailable + ' unavailable';
     if (Number.isFinite(stats.panelBrier)) {
@@ -9371,7 +9381,7 @@ function radarThemesHtml(t) {
     '<details id="radar-themes-detail"><summary>All ' + rows.length + ' themes</summary>' +
     '<table><thead><tr><th>Theme</th><th>4 weeks</th><th>1 week</th><th>vs a week ago</th></tr></thead><tbody>' + table + '</tbody></table>' +
     '<div class="radar-themes-note">Points each theme\u2019s Radar names gained or lost against SPY, as a plain average' +
-    (t.asOf ? ', as of ' + esc(t.asOf) : '') + '. It shows where money went, not where it goes next, and never changes the score.</div>' +
+    (t.asOf ? ', as of ' + esc(shortDayLabel(t.asOf)) : '') + '. It shows where money went, not where it goes next, and never changes the score.</div>' +
     '</details></div>';
 }
 // Taker picks that share a theme are one bet, not separate ideas: on 9 of
@@ -9452,7 +9462,7 @@ function renderRadar() {
     if (regimeEl) {
       regimeEl.innerHTML = '<div class="radar-regime-line">Regime: ' +
         '<span class="rel-badge ' + rg.cls + '">' + rg.txt + '</span>' +
-        '<span class="radar-asof">as of ' + esc(data.asOf || '—') + '</span></div>' +
+        '<span class="radar-asof">as of ' + esc(data.asOf ? shortDayLabel(data.asOf) : '—') + '</span></div>' +
         radarCalibrationWarning() + radarCatalystNote(data.catalystRun) + radarForecastNote(data);
     }
     if (themesEl) themesEl.innerHTML = radarThemesHtml(data.themes);
@@ -10002,11 +10012,21 @@ function feedStatus(spec, rec) {
   }
   return { cls: cls, age: age, asOf: rec.asOf || null, why: why };
 }
+// On a phone the strip took four lines on every page (8 Dec 2026), almost
+// always to say all is well. There, feeds that are fine fold into one chip that
+// opens them; a late, failed or missing feed always shows in full.
+var _feedHealthOpen = false;
+function toggleFeedHealth(btn) {
+  _feedHealthOpen = !_feedHealthOpen;
+  var el = document.getElementById('feed-health');
+  if (el) el.classList.toggle('show-all', _feedHealthOpen);
+  if (btn) btn.setAttribute('aria-expanded', String(_feedHealthOpen));
+}
 function renderFeedHealth(health) {
   var el = document.getElementById('feed-health');
   if (!el) return;
   var feeds = (health && health.feeds) || {};
-  var pills = [], whys = [];
+  var pills = [], whys = [], fine = 0;
   // A member has no briefings of their own, so a Briefing pill would only ever warn.
   FEED_SPEC.filter(function (spec) { return !(window.daybookMember && spec.key === 'briefing'); }).forEach(function (spec) {
     var rec = spec.key === 'briefing' ? briefingHealthRec() : (feeds[spec.key] || null);
@@ -10015,13 +10035,18 @@ function renderFeedHealth(health) {
     var title = spec.label + ' · ' + spec.cadence +
       (st.asOf ? ' · data ' + st.asOf : '') +
       (rec && rec.status ? ' · last run ' + rec.status : ' · never recorded');
-    pills.push('<span class="feed-pill ' + st.cls + '" title="' + esc(title) + '">' +
+    var ok = !st.why && st.cls !== 'bad' && st.cls !== 'warn';
+    if (ok) fine++;
+    pills.push('<span class="feed-pill' + (st.cls ? ' ' + st.cls : '') + (ok ? ' is-ok' : '') + '" title="' + esc(title) + '">' +
       '<span class="feed-dot"></span>' + esc(spec.label) +
       ' <span class="feed-age">' + esc(age) + '</span></span>');
     if (st.why) whys.push(st.why);
   });
-  el.innerHTML = '<span class="feed-health-lab">Feeds</span>' + pills.join('') +
+  var more = fine ? '<button type="button" class="feed-health-more" aria-expanded="' + _feedHealthOpen + '" onclick="toggleFeedHealth(this)">' +
+    '<span class="feed-dot"></span>' + (fine === pills.length ? 'All ' + fine : fine + ' more') + ' up to date</button>' : '';
+  el.innerHTML = '<span class="feed-health-lab">Feeds</span>' + pills.join('') + more +
     (whys.length ? '<div class="feed-health-why"><b>&#9888;</b> ' + esc(whys.join(' ')) + '</div>' : '');
+  el.classList.toggle('show-all', _feedHealthOpen);
   el.hidden = false;
 }
 window.loadFeedHealth = async function () {
@@ -10186,7 +10211,7 @@ function renderCommandDeliveryControls() {
 function commandAuditTime(value) {
   var date = new Date(value);
   if (isNaN(date.getTime())) return '—';
-  return date.toLocaleString('en-PH', {timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+  return date.toLocaleString('en-GB', {timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
 }
 
 function setCommandQuietHours() {
@@ -12715,7 +12740,7 @@ function miroMoveExplanationHtml(market) {
     return '<a href="' + esc(s.url) + '" title="' + esc(s.title || '') + '" target="_blank" rel="noopener noreferrer">' + esc(host) + ' ↗</a>';
   }).join('');
   return '<div class="miro-move-read"><div class="miro-move-label">' +
-    (e.status === 'reported' ? 'Reported driver' : 'Possible driver · inference') + ' · ' + esc(e.eventDate || '') + '</div>' +
+    (e.status === 'reported' ? 'Reported driver' : 'Possible driver · inference') + ' · ' + esc(shortDayLabel(e.eventDate)) + '</div>' +
     '<b>Why it moved</b><br>' + esc(e.driver) + ' ' + esc(e.mechanism) +
     (e.wouldReverse ? '<div style="margin-top:.35rem"><b>What could reverse it</b><br>' + esc(e.wouldReverse) + '</div>' : '') +
     '<div class="miro-move-sources">' + links + '</div></div>';
@@ -12817,7 +12842,7 @@ function miroPanelReadHtml(market) {
     return '<a href="' + esc(s.url) + '" title="' + esc(s.title || '') + '" target="_blank" rel="noopener noreferrer">' + esc(host) + ' ↗</a>';
   }).join('');
   if (!links) return html;
-  return html + '<details class="miro-facts"><summary>What the panel read · facts as of ' + esc(f.asOf || '') + '</summary>' +
+  return html + '<details class="miro-facts"><summary>What the panel read · facts as of ' + esc(shortDayLabel(f.asOf)) + '</summary>' +
     '<p>' + esc(f.summary) + '</p>' + (f.nextDates ? '<p><b>Next:</b> ' + esc(f.nextDates) + '</p>' : '') +
     '<div class="miro-move-sources">' + links + '</div></details>';
 }
@@ -12853,7 +12878,7 @@ function miroRenderData(d, j) {
     .sort(function (a, b) { return (b.attentionScore || b.priority || 0) - (a.attentionScore || a.priority || 0); });
   if (settings) settings.open = _miroSettingsOpen;
   if (options) options.innerHTML = miroThemeSettingsHtml(d);
-  if (sub) sub.textContent = d.markets.length + ' active signals / refreshed ' + (d.asOf || 'today') + ' / ' + followed.length + ' themes followed';
+  if (sub) sub.textContent = d.markets.length + ' active signals · refreshed ' + (d.asOf ? shortDayLabel(d.asOf) : 'today') + ' · ' + followed.length + ' themes followed';
   var html = miroGroundingHtml(d) +
     '<div class="miro-brief-grid"><div><section class="miro-section"><div class="miro-section-head"><h3>Priority Signals</h3><span class="miro-section-meta">probability / last refresh</span></div>' +
     (signals.length ? '<div class="miro-signal-list">' + signals.slice(0, 6).map(miroSignalHtml).join('') + '</div>' : '<div class="miro-empty">No themes followed. Open Manage followed themes above to choose what belongs in your brief.</div>') +
@@ -12924,7 +12949,7 @@ function sportsDate(v) {
   if (!v) return 'TBD';
   var d = new Date(v);
   if (isNaN(d.getTime())) return String(v);
-  return d.toLocaleString('en-PH', {
+  return d.toLocaleString('en-GB', {
     timeZone: 'Asia/Manila', month: 'short', day: 'numeric',
     hour: '2-digit', minute: '2-digit', hour12: false
   }) + ' PHT';
@@ -12937,7 +12962,12 @@ function sportsDateOnly(v) {
   if (!v) return 'TBD';
   var d = new Date(v);
   if (isNaN(d.getTime())) return String(v);
-  return d.toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
+  return d.toLocaleString('en-GB', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
+}
+// A feed's stage key as words: "regular-season" reads "Regular season".
+function sportsStageLabel(stage) {
+  var text = String(stage || 'Match').replace(/[-_]+/g, ' ').trim().toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 function sportsMatchWhen(match) {
   if (!match) return 'TBD';
@@ -13119,7 +13149,7 @@ function sportsConfidentCalls(upcoming) {
 }
 function sportsMatchCard(m) {
   return '<div class="sports-match ' + sportsStatusClass(m) + '">' +
-    '<div class="sports-match-meta"><span>' + esc(m.stage || m.group || 'World Cup') + '</span><span>' +
+    '<div class="sports-match-meta"><span>' + esc(m.stage ? sportsStageLabel(m.stage) : (m.group || 'World Cup')) + '</span><span>' +
       esc(sportsMatchWhen(m)) + ' · ' + esc(sportsStatusLabel(m)) + '</span></div>' +
     '<div class="sports-teams">' +
       '<div class="sports-team">' + esc(m.home || 'TBD') + '</div>' +
@@ -13533,7 +13563,7 @@ function tennisChampRow(t) {
   var bits = [];
   if (m) bits.push('<span class="t-champ-tour">ATP</span>' + esc(m));
   if (w) bits.push('<span class="t-champ-tour">WTA</span>' + esc(w));
-  return '<div class="jrow"><span class="jrow-sym">' + esc(t.name) + '</span>' +
+  return '<div class="jrow jrow-wide"><span class="jrow-sym">' + esc(t.name) + '</span>' +
     '<span class="decision-mini">' + esc(t.surface || '') + '</span>' +
     '<span class="jrow-date">' + (bits.join(' · ') || 'result pending') + '</span></div>';
 }
@@ -13604,12 +13634,12 @@ function tennisJournalHtml(j) {
   html += '<div class="decision-stat-note">Forward journal: only verified pre-start projections are scored when the match resolves. Brier is measured against a 50/50 baseline (0.25); skill ' + skill + ' (higher is better). Model framing, not advice.</div>';
   if (j.byTag && j.byTag.length) {
     html += '<div class="journal-section">By confidence</div><div class="jlist">' + j.byTag.map(function (r) {
-      return '<div class="jrow"><span class="jrow-sym">' + esc(SportsTrust.tag(r.tag)) + '</span><span class="decision-mini">n=' + r.n + '</span><span class="jrow-date">' + (r.accuracy == null ? '—' : r.accuracy + '%') + '</span></div>';
+      return '<div class="jrow jrow-wide"><span class="jrow-sym">' + esc(SportsTrust.tag(r.tag)) + '</span><span class="decision-mini">n=' + r.n + '</span><span class="jrow-date">' + (r.accuracy == null ? '—' : r.accuracy + '%') + '</span></div>';
     }).join('') + '</div>';
   }
   if (j.recent && j.recent.length) {
     html += '<div class="journal-section">Recent calls</div><div class="jlist">' + j.recent.map(function (r) {
-      return '<div class="jrow"><span class="rel-badge ' + (r.correct ? 'rel-high' : 'rel-low') + '">' + (r.correct ? 'HIT' : 'MISS') + '</span>' +
+      return '<div class="jrow jrow-wide"><span class="rel-badge ' + (r.correct ? 'rel-high' : 'rel-low') + '">' + (r.correct ? 'Hit' : 'Miss') + '</span>' +
         '<span class="jrow-sym">' + esc(r.favorite) + ' ' + r.favPct + '%</span>' +
         '<span class="decision-mini">' + esc(r.tournament) + ' · ' + esc(r.round) + '</span>' +
         '<span class="jrow-date">' + esc(r.winner) + ' won</span></div>';
@@ -13641,12 +13671,12 @@ function nbaJournalHtml(j) {
   }
   if (j.byTag && j.byTag.length) {
     html += '<div class="journal-section">By confidence</div><div class="jlist">' + j.byTag.map(function (r) {
-      return '<div class="jrow"><span class="jrow-sym">' + esc(SportsTrust.tag(r.tag)) + '</span><span class="decision-mini">n=' + r.n + '</span><span class="jrow-date">' + (r.accuracy == null ? '—' : r.accuracy + '%') + '</span></div>';
+      return '<div class="jrow jrow-wide"><span class="jrow-sym">' + esc(SportsTrust.tag(r.tag)) + '</span><span class="decision-mini">n=' + r.n + '</span><span class="jrow-date">' + (r.accuracy == null ? '—' : r.accuracy + '%') + '</span></div>';
     }).join('') + '</div>';
   }
   if (j.recent && j.recent.length) {
     html += '<div class="journal-section">Recent calls</div><div class="jlist">' + j.recent.map(function (r) {
-      return '<div class="jrow"><span class="rel-badge ' + (r.correct ? 'rel-high' : 'rel-low') + '">' + (r.correct ? 'HIT' : 'MISS') + '</span>' +
+      return '<div class="jrow jrow-wide"><span class="rel-badge ' + (r.correct ? 'rel-high' : 'rel-low') + '">' + (r.correct ? 'Hit' : 'Miss') + '</span>' +
         '<span class="jrow-sym">' + esc(r.favorite) + ' ' + r.favPct + '%</span>' +
         '<span class="decision-mini">' + esc(r.home) + ' vs ' + esc(r.away) + '</span>' +
         '<span class="jrow-date">' + esc(r.winner) + ' won</span></div>';
@@ -13699,7 +13729,7 @@ function combatResultHtml(r) {
 }
 function sportsCombatHtml(mod) {
   mod = mod || {};
-  var html = '<div class="sports-brief-head"><div><div class="sports-brief-kicker">Personal briefing</div><h2>' + esc(mod.title || 'Boxing & UFC') + '</h2></div><div class="sports-brief-phase">' + esc(mod.phase || 'setup') + '<br>' + esc(mod.asOf || '') + '</div></div>';
+  var html = '<div class="sports-brief-head"><div><div class="sports-brief-kicker">Personal briefing</div><h2>' + esc(mod.title || 'Boxing & UFC') + '</h2></div><div class="sports-brief-phase">' + esc(mod.phase || 'setup') + '<br>' + esc(shortDayLabel(mod.asOf)) + '</div></div>';
   html += sportsFreshnessHtml(mod);
   var cards = mod.cards || [], boxing = mod.boxing || [];
   var ph = cards.reduce(function (a, c) { return a.concat(c.fights.filter(function (f) { return f.filipino; })); }, []).concat(boxing.filter(function (f) { return f.filipino; }));
@@ -13724,7 +13754,7 @@ function sportsTennisHtml(mod) {
   var tiers = mod.tiers || { slam: {}, masters: {}, tour500: {} };
   var html = '<div class="sports-brief-head"><div><div class="sports-brief-kicker">Personal briefing</div>' +
     '<h2>' + esc(mod.title || 'Tennis — Majors & Masters') + '</h2></div>' +
-    '<div class="sports-brief-phase">' + esc(mod.phase || 'setup') + '<br>' + esc(mod.asOf || '') + '</div></div>';
+    '<div class="sports-brief-phase">' + esc(mod.phase || 'setup') + '<br>' + esc(shortDayLabel(mod.asOf)) + '</div></div>';
   html += sportsFreshnessHtml(mod);
   html += tennisFollowedHtml(mod.followed);
   function tennisTierLive(k) { return tiers[k] && tiers[k].current && tiers[k].current.status === 'live'; }
@@ -13909,7 +13939,7 @@ function sportsNextUpHtml(mod, key) {
   if (!matches.length) return '<div class="sports-empty">No upcoming fixtures are published in the current window.</div>';
   return '<div class="sports-next-list">' + matches.map(function (match) {
     var pinned = sportsIsFollowedMatch(match, followed);
-    return '<div class="sports-next-item"><div class="sports-next-time">' + esc(sportsMatchWhen(match)) + '</div><div><div class="sports-next-match">' + esc((match.home || 'TBD') + ' vs ' + (match.away || 'TBD')) + '</div><div class="sports-next-meta">' + esc((match.stage || 'Match') + (match.venue ? ' / ' + match.venue : '')) + '</div>' + sportsWinProbHtml(match) + sportsMarketHtml(match) + '</div><div class="sports-next-flag">' + (pinned ? 'Followed' : 'League') + '</div></div>';
+    return '<div class="sports-next-item"><div class="sports-next-time">' + esc(sportsMatchWhen(match)) + '</div><div><div class="sports-next-match">' + esc((match.home || 'TBD') + ' vs ' + (match.away || 'TBD')) + '</div><div class="sports-next-meta">' + esc(sportsStageLabel(match.stage) + (match.venue ? ' · ' + match.venue : '')) + '</div>' + sportsWinProbHtml(match) + sportsMarketHtml(match) + '</div><div class="sports-next-flag">' + (pinned ? 'Followed' : 'League') + '</div></div>';
   }).join('') + '</div>';
 }
 function sportsChangesHtml(mod, key) {
@@ -13922,7 +13952,7 @@ function sportsChangesHtml(mod, key) {
   }).slice(0, 6);
   if (!items.length) return '<div class="sports-empty">No results, fixtures, standings, momentum, or availability changes in the latest refresh.</div>';
   return '<div class="sports-change-list">' + items.map(function (item) {
-    return '<div class="sports-change"><div class="sports-change-type">' + esc(item.type || 'update') + '</div><div><div class="sports-change-title">' + esc(item.title || '') + '</div><div class="sports-change-detail">' + esc(item.detail || '') + (item.at ? ' / ' + esc(sportsDate(item.at)) : '') + '</div></div></div>';
+    return '<div class="sports-change"><div class="sports-change-type">' + esc(item.type || 'update') + '</div><div><div class="sports-change-title">' + esc(item.title || '') + '</div><div class="sports-change-detail">' + esc(String(item.detail || '').replace(/regular-season/g, 'regular season')) + (item.at ? ' / ' + esc(sportsDate(item.at)) : '') + '</div></div></div>';
   }).join('') + '</div>';
 }
 function sportsMyTeamsHtml(mod, key) {
@@ -14054,7 +14084,7 @@ function nbaLeadersHtml(mod, nowMs) {
 function sportsGenericModuleHtml(mod, key) {
   mod = mod || {};
   var title = mod.title || sportsModuleTitle(key, mod);
-  var html = '<div class="sports-brief-head"><div><div class="sports-brief-kicker">Personal briefing</div><h2>' + esc(title) + '</h2></div><div class="sports-brief-phase">' + esc(mod.phase || 'setup') + '<br>' + esc(mod.asOf || '') + '</div></div>';
+  var html = '<div class="sports-brief-head"><div><div class="sports-brief-kicker">Personal briefing</div><h2>' + esc(title) + '</h2></div><div class="sports-brief-phase">' + esc(mod.phase || 'setup') + '<br>' + esc(shortDayLabel(mod.asOf)) + '</div></div>';
   html += sportsPhaseNote(mod, key);
   html += sportsFreshnessHtml(mod);
   html += sportsFollowSettingsHtml(mod, key);
@@ -14229,7 +14259,7 @@ function renderSports() {
       out.innerHTML = '<div class="empty-state">No sports data yet — run sports/refresh-sports.js</div>';
       return;
     }
-    if (sub) sub.textContent = (d.title || 'Sports briefing') + ' · as of ' + esc(d.asOf || d.generatedAt || '—');
+    if (sub) sub.textContent = (d.title || 'Sports briefing') + ' · as of ' + esc(shortDayLabel(d.asOf || d.generatedAt) || '—');
     try {
       sportsCachedData = d;
       sportsCachedMiro = miro;
@@ -14695,6 +14725,22 @@ function getTodayBriefingDateLabel() {
 // whose commas differ between browsers; anything it cannot read is shown as is.
 var HERO_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 var HERO_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// A day as the pages show it: "Tue 8 Dec", with the year only when it is not
+// this year ("Wed 31 Dec 2025"). Takes a YYYY-MM-DD day or a timestamp, read as
+// the Manila day (UTC+8, no daylight saving); anything else is shown as given.
+// Same day-first order as the top bar; built by hand, as heroDateLabel is.
+function shortDayLabel(value, now) {
+  var text = String(value == null ? '' : value).trim(), m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text), year, month, day;
+  if (m) { year = +m[1]; month = +m[2] - 1; day = +m[3]; }
+  else if (/^\d{4}-\d{2}-\d{2}T/.test(text) && isFinite(Date.parse(text))) {
+    var ph = new Date(Date.parse(text) + 8 * 3600000);
+    year = ph.getUTCFullYear(); month = ph.getUTCMonth(); day = ph.getUTCDate();
+  } else return text;
+  var date = new Date(Date.UTC(year, month, day));
+  if (month > 11 || date.getUTCMonth() !== month) return text;
+  var thisYear = new Date((now ? now.getTime() : Date.now()) + 8 * 3600000).getUTCFullYear();
+  return HERO_DAYS[date.getUTCDay()].slice(0, 3) + ' ' + day + ' ' + HERO_MONTHS[month].slice(0, 3) + (year === thisYear ? '' : ' ' + year);
+}
 function heroDateLabel(label, now) {
   var text = String(label || '').trim(), day, month, year, m;
   if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text))) { year = +m[1]; month = +m[2] - 1; day = +m[3]; }
@@ -15699,7 +15745,7 @@ function updateArchiveSummary(history) {
   setText('arch-stories', storyTotal);
   setText('arch-high', highTotal);
   if (history.length && history[0].saved) {
-    setText('arch-latest', new Date(history[0].saved).toLocaleDateString('en-PH',{month:'short',day:'numeric'}));
+    setText('arch-latest', new Date(history[0].saved).toLocaleDateString('en-GB',{month:'short',day:'numeric'}));
   } else {
     setText('arch-latest', '-');
   }
@@ -15771,7 +15817,7 @@ function renderHistoryList(history, search) {
     }
     var cardStats = getStoryStats(d);
     var storyCount = cardStats.total;
-    var saved = new Date(h.saved).toLocaleDateString('en-PH',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    var saved = new Date(h.saved).toLocaleDateString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
     // Use data-key attribute instead of inline onclick to prevent XSS
     html += '<div class="hist-card" data-key="'+esc(h.key)+'">';
     html += '<button class="hist-delete" data-delete-key="'+esc(h.key)+'" title="Delete briefing">✕</button>';
@@ -16125,7 +16171,7 @@ function paintResearchList() {
     html += '<div class="hist-date">'+esc(r.title)+'</div>';
     var metaText;
     if (pending) metaText = 'Generating… started ' + (r.saved ? new Date(r.saved).toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit'}) : '');
-    else { metaText = r.dateLabel || (r.saved ? new Date(r.saved).toLocaleDateString('en-PH',{day:'numeric',month:'short',year:'numeric'}) : ''); if (r.builtin) metaText += ' · BUILT-IN'; }
+    else { metaText = r.dateLabel || (r.saved ? new Date(r.saved).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}) : ''); if (r.builtin) metaText += ' · BUILT-IN'; }
     html += '<div class="hist-meta">'+esc(metaText)+'</div>';
     if (!pending && !failed && r.dek) html += '<div class="hist-preview">'+esc(r.dek)+'</div>';
     if (failed && r.error) html += '<div class="hist-preview">'+esc(r.error)+'</div>';

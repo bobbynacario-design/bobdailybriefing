@@ -81,7 +81,7 @@ test('Radar forecasts show horizon, uncertainty, cases and sources without treat
   assert.match(note,/accuracy has not been measured/);
   const record=context.radarForecastNote({forecastRun:{status:'ok'},forecastJournal:{stats:{resolved:160,pending:5,unavailable:2,panelBrier:.26,baseRateBrier:.25,
     effectiveSample:16,since:'2026-06-01',byTheme:[{theme:'AI semis',resolved:80,effectiveSample:9},{theme:'Crypto',resolved:70,effectiveSample:7},{theme:'Energy/geo',resolved:10,effectiveSample:0}]}}});
-  assert.match(record,/Full forward record since 2026-06-01: 160 resolved · 5 pending · 2 unavailable/);
+  assert.match(record,/Full forward record since Mon 1 Jun( 2026)?: 160 resolved · 5 pending · 2 unavailable/);
   assert.match(record,/panel 0.260 vs historical base rate 0.250 and neutral 0.250/);
   assert.match(record,/Effective sample: 16 non-overlapping 10-session windows summed across symbols \(AI semis 9, Crypto 7\)\. Overlapping windows are correlated/);
   assert.doesNotMatch(record,/Energy\/geo|reliab|proven|edge/i);
@@ -140,7 +140,7 @@ test('Markets shows when each panel read was made, the fact sheet it read, and h
   const {context}=environment(['miroPanelReadHtml','miroGroundingHtml','miroModelName'],{esc:v=>String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),URL});
   const facts={asOf:'2026-10-12',summary:'The trial <opened> on 6 October.',nextDates:'Vote 3 November',sources:[{url:'https://www.rappler.com/trial',title:'Trial'},{url:'javascript:alert(1)'}]};
   const out=context.miroPanelReadHtml({haircutProb:.4,panelRead:{readAt:'2026-10-12T22:15:00Z',reason:'weekly',facts}});
-  assert.match(out,/Panel read 2026-10-12 · weekly refresh/);assert.match(out,/What the panel read · facts as of 2026-10-12/);
+  assert.match(out,/Panel read 2026-10-12 · weekly refresh/);assert.match(out,/What the panel read · facts as of Mon 12 Oct( 2026)?/);
   assert.match(out,/The trial &lt;opened> on 6 October\./);assert.match(out,/<b>Next:<\/b> Vote 3 November/);
   assert.match(out,/href="https:\/\/www\.rappler\.com\/trial"[^>]*>rappler\.com ↗/);assert.doesNotMatch(out,/javascript:/);
   assert.equal(context.miroPanelReadHtml({haircutProb:null,panelRead:{readAt:'2026-10-12T00:00:00Z'}}),'','no panel figure, no read line');
@@ -200,12 +200,19 @@ function handler(name) {
 function environment(names, extra={}) {
   const elements=new Map();
   const element=id => {
-    if(!elements.has(id)) elements.set(id,{id,textContent:'',innerHTML:'',style:{},className:'',value:'',parentNode:{}});
+    if(!elements.has(id)) {
+      const classes=new Set();
+      elements.set(id,{id,textContent:'',innerHTML:'',style:{},className:'',value:'',parentNode:{},
+        classList:{contains:c=>classes.has(c),add:c=>classes.add(c),remove:c=>classes.delete(c),toggle:(c,on)=>((on===undefined?!classes.has(c):on)?(classes.add(c),true):(classes.delete(c),false))}});
+    }
     return elements.get(id);
   };
   const context={console,Date,Promise,document:{getElementById:element},setText:(id,value)=>{element(id).textContent=value;},...extra};
   context.window=context; vm.createContext(context);
   names.forEach(name=>vm.runInContext(handler(name),context));
+  // Shared by many renderers: the day-first date labels and the feed strip's open state.
+  ['HERO_DAYS','HERO_MONTHS','_feedHealthOpen'].forEach(name=>{const s=html.indexOf('var '+name+' =');vm.runInContext(html.slice(s,html.indexOf('\n',s)),context);});
+  if(!names.includes('shortDayLabel')) vm.runInContext(handler('shortDayLabel'),context);
   vm.runInContext(readFileSync(new URL('../lib/sports-trust-core.js',import.meta.url),'utf8'),context);
   return {context,element};
 }
@@ -247,6 +254,41 @@ test('the Today header says the day in words, with the year only when it is not 
   assert.ok(html.includes("document.getElementById('hero-date').textContent = heroDateLabel(data.date);"));
   assert.ok(!html.includes('id="brief-summary"'),'the four-box stats row is gone');
   assert.match(html,/<details class="import-panel" id="briefing-tools"><summary>Briefing tools[^<]*<\/summary>\s*<div class="brief-desk" id="brief-desk">/);
+});
+
+// Page headers (Sports, Markets, Radar) give a day as "Tue 8 Dec", never "2026-12-08".
+test('a day on a page reads day-first, with the year only when it is not this year',()=>{
+  const {context}=environment(['shortDayLabel','sportsStageLabel']);
+  const now=new Date('2026-12-08T04:00:00Z');
+  assert.equal(context.shortDayLabel('2026-12-08',now),'Tue 8 Dec');
+  assert.equal(context.shortDayLabel('2026-10-08',now),'Thu 8 Oct');
+  assert.equal(context.shortDayLabel('2025-12-31',now),'Wed 31 Dec 2025');
+  // A timestamp is read as the Manila day: 20:30 UTC on the 7th is the morning of the 8th there.
+  assert.equal(context.shortDayLabel('2026-12-07T20:30:00Z',now),'Tue 8 Dec');
+  ['', null, undefined, 'today', '2026-02-30', '2026-13-01'].forEach(v=>assert.equal(context.shortDayLabel(v,now),v==null?'':String(v)));
+  assert.equal(context.sportsStageLabel('regular-season'),'Regular season');
+  assert.equal(context.sportsStageLabel('PLAY_IN'),'Play in');
+  assert.equal(context.sportsStageLabel(''),'Match');
+  ['Sports briefing','sports-brief-phase','active signals · refreshed','facts as of','radar-asof'].forEach(bit=>assert.ok(html.includes(bit),bit));
+  assert.doesNotMatch(html,/esc\(mod\.asOf \|\| ''\)/,'a Sports header prints its day through shortDayLabel');
+});
+
+test('feed health on a phone: feeds that are fine fold into one chip, a late one stays out',()=>{
+  const {context,element}=environment(['feedAge','feedAgeText','briefingHealthRec','feedStatus','renderFeedHealth','toggleFeedHealth'],{esc:v=>String(v ?? ''),_briefingHistory:[]});
+  vm.runInContext(html.slice(html.indexOf('var FEED_SPEC'),html.indexOf('\n];',html.indexOf('var FEED_SPEC'))+3),context);
+  const fresh=new Date(Date.now()-3600000).toISOString(), old=new Date(Date.now()-30*86400000).toISOString();
+  const feeds={};vm.runInContext('FEED_SPEC',context).forEach(s=>{feeds[s.key]={status:'ok',lastOkAt:fresh,lastRunAt:fresh};});
+  feeds['sports-nba']={status:'ok',lastOkAt:old,lastRunAt:old};
+  context.renderFeedHealth({feeds});
+  const out=element('feed-health').innerHTML;
+  assert.match(out,/feed-pill bad"[^>]*><span class="feed-dot"><\/span>NBA /,'the stale feed keeps its own pill, not folded');
+  assert.match(out,/<button type="button" class="feed-health-more" aria-expanded="false" onclick="toggleFeedHealth\(this\)"><span class="feed-dot"><\/span>\d+ more up to date<\/button>/);
+  assert.equal(element('feed-health').classList.contains('show-all'),false);
+  context.toggleFeedHealth(null);
+  assert.equal(element('feed-health').classList.contains('show-all'),true);
+  context.renderFeedHealth({feeds});
+  assert.match(element('feed-health').innerHTML,/aria-expanded="true"/,'a refresh keeps it open');
+  assert.match(html,/\.feed-health:not\(\.show-all\) \.feed-pill\.is-ok\{display:none\}/);
 });
 
 // The invite-only sign-in page (Enclave-style) and the owner's Invites panel.
@@ -752,14 +794,14 @@ test('feed health: Radar and PSE pills count only their run days, other feeds co
   context.renderFeedHealth({feeds:{ph:{status:'ok',lastOkAt:'2026-10-16T13:30:00Z'},miro:{status:'ok',lastOkAt:'2026-10-16T13:30:00Z'},
     radar:{status:'ok',lastOkAt:'2026-10-16T00:30:00Z'}}});
   const out=element('feed-health').innerHTML;
-  assert.match(out,/feed-pill "[^>]*><span class="feed-dot"><\/span>PSE <span class="feed-age">3d/,'Friday night to Monday night is not stale');
+  assert.match(out,/feed-pill is-ok"[^>]*><span class="feed-dot"><\/span>PSE <span class="feed-age">3d/,'Friday night to Monday night is not stale');
   assert.match(out,/feed-pill bad[^>]*><span class="feed-dot"><\/span>Markets </,'a daily feed still counts the weekend');
   assert.match(out,/feed-pill warn[^>]*><span class="feed-dot"><\/span>Radar </,'a missing Monday radar is still flagged');
   assert.match(out,/Radar has not refreshed in 4d; expects 06:00 \+ 08:30 catch-up, Mon, Wed and Fri\./);
   assert.doesNotMatch(out,/PSE has not refreshed/);
   // From 28 Nov 2026 Radar runs Mon, Wed and Fri: Monday's run is current all Tuesday.
   context.renderFeedHealth({feeds:{radar:{status:'ok',lastOkAt:'2026-10-19T00:30:00Z'}}});
-  assert.match(element('feed-health').innerHTML,/feed-pill "[^>]*><span class="feed-dot"><\/span>Radar /,'Tuesday: Monday\'s Radar is not stale');
+  assert.match(element('feed-health').innerHTML,/feed-pill is-ok"[^>]*><span class="feed-dot"><\/span>Radar /,'Tuesday: Monday\'s Radar is not stale');
 });
 test('the Radar heading names the run it shows, since Radar runs Mon, Wed and Fri',()=>{
   const {context}=environment(['radarRunLabel'],{Intl});
@@ -2288,7 +2330,7 @@ test('tennis flags a clear ranking upset ahead of long matches; NBA preseason no
   assert.equal(context.tennisNotable(m(18,14,[{g:7},{g:4},{g:7}]),3).txt,'Final-set decider');
   const note=context.sportsPhaseNote({phase:'preseason',upcoming:[{utcDate:'2026-10-13T00:00:00Z',stage:'preseason'}],
     matches:[{utcDate:'2026-10-22T00:00:00Z',stage:'regular-season'},{utcDate:'2026-10-21T23:30:00Z',stage:'regular-season'},{utcDate:'2026-10-13T00:00:00Z',stage:'preseason'}]},'nba');
-  assert.ok(note.includes('exhibition games and reset on opening night (Oct 22, 07:30 PHT)'));assert.doesNotMatch(note,/last completed season/);
+  assert.ok(note.includes('exhibition games and reset on opening night (22 Oct, 07:30 PHT)'));assert.doesNotMatch(note,/last completed season/);
 });
 
 test('Your players: live, next with the model side, recent results and record, escaped',()=>{
@@ -2325,7 +2367,7 @@ test('NBA league leaders: season named, last season says when the new one starts
   const before=Date.parse('2026-10-18T06:00:00Z');
   const h=context.nbaLeadersHtml(mod,before);
   assert.equal(context.nbaLeadersCount(leaders),'2025-26 final');
-  assert.match(h,/Regular-season final leaders \(2025-26\)\. The new season's leaders replace them once games are played; opening night is Oct 21\./);
+  assert.match(h,/Regular-season final leaders \(2025-26\)\. The new season's leaders replace them once games are played; opening night is 21 Oct\./);
   assert.match(h,/<li class="top mine">.*Luka Doncic.*LAL.*33\.5<\/span>/);
   assert.match(h,/Giannis Antetokounmpo<span class="nba-leader-team">MIL · now MIA<\/span><\/span><span class="nba-leader-val">30\.0</);
   assert.match(h,/68\.2%/);
@@ -2646,7 +2688,7 @@ test('Radar: where money moved, ranked by theme, and Taker picks that are one be
   assert.match(out,/<td>Defense<span class="radar-themes-names">ITA, LMT, RTX<\/span><\/td><td><span class="pos">\+2\.2<\/span><\/td><td><span class="pos">\+0\.7<\/span><\/td><td>slipping <span class="neg">-4\.0<\/span><\/td>/);
   assert.match(out,/<td>Consumer[\s\S]*?<td>steady<\/td>/,'under 1.5 points is steady');
   assert.match(out,/AI semis[\s\S]*?gaining <span class="pos">\+2\.5<\/span>/);
-  assert.match(out,/as of 2026-11-30\. It shows where money went, not where it goes next, and never changes the score\./);
+  assert.match(out,/as of Mon 30 Nov( 2026)?\. It shows where money went, not where it goes next, and never changes the score\./);
   assert.equal(context.radarThemesHtml(null),'','no strip before the first run that has it');
   assert.equal(context.radarThemesHtml({rows:[themes.rows[0]]}),'');
   assert.equal(context.radarThemeChange({month:1,monthWeekAgo:null}),null);
