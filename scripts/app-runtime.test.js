@@ -290,7 +290,7 @@ test('a member gets the member view: the AI controls hide, the notes show, nothi
   assert.ok(html.includes('html[data-daybook-role="member"] .owner-only,html[data-daybook-role="member"] [data-card-act="deeper"],html[data-daybook-role="member"] .acct-row [data-account]{display:none!important}'));
   assert.ok(html.includes('html:not([data-daybook-role="member"]) .member-only{display:none!important}'));
   assert.ok(html.includes('class="help-card help-wide member-only" id="member-access-card"'));
-  assert.match(html,/var TODAY_EMPTY_HTML = '<div class="empty-state">AWAITING BRIEFING INPUT<\/div><p class="member-only member-note">/);
+  assert.match(html,/var TODAY_EMPTY_HTML = '<div class="empty-state">Awaiting briefing input<\/div><p class="member-only member-note">/);
   assert.equal((html.match(/'today-out'\)\.innerHTML ?= ?TODAY_EMPTY_HTML;/g)||[]).length,2,'sign-out and Clear both restore the member note');
   // The role is set before anything renders, and cleared with the session.
   assert.match(html,/function onSignedIn\(\) \{\n  applyDaybookRole\(\);/);
@@ -2468,19 +2468,19 @@ test('Search reads your Scout tab and a Scout result opens on its row',async()=>
 // The 05:40 build (functions/morning-briefing.js) saves builtBy:'schedule'. The
 // banner says it was built for him, and once today's briefing is showing the
 // button rebuilds it.
-test('a briefing built at 05:40 says so, and the button then reads REBUILD', () => {
+test('a briefing built at 05:40 says so, and the button then reads Rebuild', () => {
   const {context,element}=environment(['autoLoadNote','todayBriefingShown','setGenerateLabel','getTodayBriefingDateLabel']);
   const saved=Date.parse('2026-11-01T21:43:00Z'); // 05:43 in Manila on 2 Nov
-  assert.equal(context.autoLoadNote({builtBy:'schedule',saved}),'Built for you at 05:43 PHT \u00b7 REBUILD makes a fresh one');
+  assert.equal(context.autoLoadNote({builtBy:'schedule',saved}),'Built for you at 05:43 PHT \u00b7 Rebuild makes a fresh one');
   assert.equal(context.autoLoadNote({saved}),'Today\'s briefing auto-loaded from 05:43 PHT');
   assert.equal(context.autoLoadNote({}),'Today\'s briefing auto-loaded from cache');
   const btn=element('openai-generate-btn');
   context._currentData=null; context.setGenerateLabel();
-  assert.equal(btn.textContent,'GENERATE');
+  assert.equal(btn.textContent,'Generate');
   context._currentData={date:context.getTodayBriefingDateLabel()}; context.setGenerateLabel();
-  assert.equal(btn.textContent,'REBUILD');
+  assert.equal(btn.textContent,'Rebuild');
   context._currentData={date:'Saturday, October 31, 2026'}; context.setGenerateLabel();
-  assert.equal(btn.textContent,'GENERATE','an older briefing from the archive');
+  assert.equal(btn.textContent,'Generate','an older briefing from the archive');
   btn.disabled=true; btn.textContent='working'; context._currentData={date:context.getTodayBriefingDateLabel()}; context.setGenerateLabel();
   assert.equal(btn.textContent,'working','left alone while a build runs');
 });
