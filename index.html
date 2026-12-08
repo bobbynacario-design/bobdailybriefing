@@ -1894,15 +1894,6 @@ body.light .hero-mark{opacity:.36}
 .tick-up{color:var(--green)}.tick-down{color:var(--red)}.tick-flat{color:var(--txt3)}
 .tick-bar{position:absolute;bottom:0;left:0;height:2px;width:100%;opacity:.2}
 
-.brief-summary{display:grid;grid-template-columns:1.25fr repeat(3,1fr);gap:.75rem;margin-bottom:1.5rem}
-.summary-card{background:var(--bg2);border:1px solid var(--rim);border-radius:var(--r-md);padding:1rem 1.1rem;min-height:100px;display:flex;flex-direction:column;justify-content:space-between;transition:border-color .2s,transform .15s}
-.summary-card:hover{border-color:var(--rim2);transform:translateY(-1px)}
-.summary-kicker{font-family:var(--sans);font-size:11px;color:var(--txt3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:.45rem;font-weight:600}
-.summary-value{font-family:var(--serif);font-size:25px;line-height:1.05;color:var(--txt);font-weight:700}
-.summary-copy{font-size:12px;color:var(--txt2);line-height:1.45;margin-top:.45rem}
-.summary-accent{color:var(--gold)}
-.summary-meter{height:5px;background:var(--bg3);border-radius:999px;overflow:hidden;margin-top:.65rem;border:1px solid var(--rim)}
-.summary-meter span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--green));transition:width .35s ease}
 .brief-desk{display:none;grid-template-columns:minmax(0,1.35fr) minmax(280px,.65fr);gap:1rem;margin-bottom:1.5rem}
 .brief-desk.active{display:grid}
 .desk-panel{background:var(--bg2);border:1px solid var(--rim);border-radius:var(--r-lg);padding:1rem 1.1rem}
@@ -2887,7 +2878,6 @@ a.pse-sym:hover{text-decoration:underline}
   .ticker{flex-wrap:wrap}
   .tick{min-width:33%;border-bottom:1px solid var(--rim)}
   .hist-grid{grid-template-columns:1fr}
-  .brief-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
   .brief-desk{grid-template-columns:1fr}
   .archive-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
   .mobile-nav{display:flex;position:fixed;bottom:0;left:0;width:100%;overflow-x:auto;background:var(--bg2);border-top:1px solid var(--rim);z-index:200;padding:.5rem 0 calc(.5rem + env(safe-area-inset-bottom))}
@@ -2912,9 +2902,8 @@ a.pse-sym:hover{text-decoration:underline}
   #page-miro .hero-eyebrow,#page-miro .hero-date,#page-miro .hero-sub,#page-miro .hero-divider{max-width:calc(100% - 94px)}
 }
 @media(max-width:520px){
-  .brief-summary{grid-template-columns:1fr}
-  .summary-card{min-height:86px}
   .desk-head{align-items:flex-start;flex-direction:column}
+  .desk-actions{justify-content:flex-start}
   .coverage-row{grid-template-columns:92px minmax(0,1fr) 30px}
 }
 @media(min-width:769px){.mobile-nav{display:none}}
@@ -3184,7 +3173,7 @@ body.light .hero-eyebrow,body.light .boost-kicker,body.light .boost-why,body.lig
 .nav-group-panel .ntab>.ntab-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav-group-panel .ntab.active::before{content:'';position:absolute;left:2px;top:22%;height:56%;width:2px;border-radius:2px;background:var(--gold)}
 .nav-right{gap:.5rem}.nav-clock{display:none}.mobile-nav{display:none!important}.nav-right .install-btn{display:none}
-.briefing-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:1rem 0}.import-panel{margin:1rem 0;border:1px solid var(--rim);border-radius:var(--r-lg);padding:.8rem}.import-panel>summary{cursor:pointer;color:var(--txt2)}
+.briefing-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:1rem 0}.import-panel{margin:1rem 0;border:1px solid var(--rim);border-radius:var(--r-lg);padding:.8rem}.import-panel>summary{cursor:pointer;color:var(--txt2)}.import-panel[open]>summary{margin-bottom:.8rem}.import-panel>.paste-zone{margin-bottom:0}
 .metric-detail{font-size:12px;line-height:1.5;margin-top:.5rem;color:var(--txt2)}.metric-detail summary{cursor:pointer}.metric-detail div{padding-top:.5rem}.tick-val{font-size:21px;overflow-wrap:anywhere}.tick-move{font-size:12px}.tick{min-width:0}
 .card-body{font-size:15px;line-height:1.7}.card-hl{font-size:18px}.src{font-size:12px}.command-open-item{font:inherit;color:inherit;text-align:left;border:0;background:none;padding:0;cursor:pointer}.command-open-item:hover{text-decoration:underline}
 .ask-bar{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .8rem;padding:.55rem 1rem;border-bottom:1px solid var(--rim)}
@@ -3931,69 +3920,11 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
     <div class="tick"><div class="tick-label">Manila Weather</div><div class="tick-val" id="t-weather">—</div><div class="tick-move tick-flat" id="t-weather-m">—</div><div class="tick-bar" style="background:#1EC8C8"></div></div>
   </div>
 
-  <div class="brief-summary" id="brief-summary">
-    <div class="summary-card">
-      <div>
-        <div class="summary-kicker">Briefing State</div>
-        <div class="summary-value" id="sum-state">Ready</div>
-      </div>
-      <div class="summary-copy" id="sum-state-copy">Paste a JSON briefing to open the desk.</div>
-    </div>
-    <div class="summary-card">
-      <div>
-        <div class="summary-kicker">Stories</div>
-        <div class="summary-value" id="sum-stories">0</div>
-      </div>
-      <div class="summary-copy" id="sum-sections">0 sections loaded</div>
-    </div>
-    <div class="summary-card">
-      <div>
-        <div class="summary-kicker">High Relevance</div>
-        <div class="summary-value summary-accent" id="sum-high">0</div>
-      </div>
-      <div class="summary-meter"><span id="sum-high-meter"></span></div>
-    </div>
-    <div class="summary-card">
-      <div>
-        <div class="summary-kicker">Relevant</div>
-        <div class="summary-value" id="sum-actionable">0</div>
-      </div>
-      <div class="summary-copy" id="sum-actionable-copy">High + medium items</div>
-    </div>
-  </div>
-
   <div id="auto-load-banner"></div>
 
   <div id="today-checkin-slot"><section class="checkin" id="checkin" hidden aria-label="Morning check-in"></section></div>
   <div class="briefing-actions"><button class="btn-sec owner-only" id="openai-generate-btn" onclick="generateWithOpenAI()">Generate</button><button class="nav-btn" onclick="shareBriefing(this)" title="Every story with its link, plus each Go deeper already built: the share sheet on a phone, the clipboard on a computer">Share briefing</button><button class="nav-btn" onclick="copyAsText()">Copy briefing</button><button class="nav-btn" onclick="exportPDF()">Export PDF</button><button class="nav-btn" onclick="commandGo('command')">Open Morning 5</button></div>
-  <details class="import-panel"><summary>Import / advanced</summary>
-  <div class="paste-zone">
-    <div class="paste-label">Generate or Paste Briefing JSON Here</div>
-    <textarea id="raw-input" placeholder="Generate, or paste your daily briefing JSON here..."></textarea>
-    <div class="paste-actions">
-      <span class="paste-hint">JSON → RENDER → AUTO-SAVE ↗ <span class="kbd-hint">(<span class="kbd">Ctrl+Enter</span> to render)</span></span>
-      <div class="btn-row">
-        <span class="prompt-toggle" onclick="togglePrompt()"><svg class="ico" aria-hidden="true"><use href="#i-note"/></svg> AI Prompt</span>
-
-        <button class="btn-sec" onclick="clearBriefing()">Clear</button>
-        <button class="btn-primary" onclick="renderBriefing()">Render ↗</button>
-      </div>
-    </div>
-    <div class="prompt-box" id="prompt-box">
-      <button class="prompt-copy-btn" onclick="copyPrompt()">Copy prompt</button>
-      <div class="prompt-text" id="prompt-text"></div>
-    </div>
-  </div>
-
-  </details>
-  <div class="score-bar" id="score-bar">
-    <span class="score-label">Relevance:</span>
-    <span class="score-chip sc-high" id="sc-high">● HIGH: 0</span>
-    <span class="score-chip sc-med" id="sc-med">● MED: 0</span>
-    <span class="score-chip sc-low" id="sc-low">● LOW: 0</span>
-    <span class="score-chip sc-none" id="sc-none">● NONE: 0</span>
-  </div>
-
+  <details class="import-panel" id="briefing-tools"><summary>Briefing tools · priorities, coverage, import</summary>
   <div class="brief-desk" id="brief-desk">
     <div class="desk-panel">
       <div class="desk-head">
@@ -4015,6 +3946,32 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
       <div class="qa-line ok" id="qa-line">Schema check waiting for briefing.</div>
     </div>
   </div>
+  <div class="score-bar" id="score-bar">
+    <span class="score-label">Relevance:</span>
+    <span class="score-chip sc-high" id="sc-high">● HIGH: 0</span>
+    <span class="score-chip sc-med" id="sc-med">● MED: 0</span>
+    <span class="score-chip sc-low" id="sc-low">● LOW: 0</span>
+    <span class="score-chip sc-none" id="sc-none">● NONE: 0</span>
+  </div>
+  <div class="paste-zone">
+    <div class="paste-label">Generate or Paste Briefing JSON Here</div>
+    <textarea id="raw-input" placeholder="Generate, or paste your daily briefing JSON here..."></textarea>
+    <div class="paste-actions">
+      <span class="paste-hint">JSON → RENDER → AUTO-SAVE ↗ <span class="kbd-hint">(<span class="kbd">Ctrl+Enter</span> to render)</span></span>
+      <div class="btn-row">
+        <span class="prompt-toggle" onclick="togglePrompt()"><svg class="ico" aria-hidden="true"><use href="#i-note"/></svg> AI Prompt</span>
+
+        <button class="btn-sec" onclick="clearBriefing()">Clear</button>
+        <button class="btn-primary" onclick="renderBriefing()">Render ↗</button>
+      </div>
+    </div>
+    <div class="prompt-box" id="prompt-box">
+      <button class="prompt-copy-btn" onclick="copyPrompt()">Copy prompt</button>
+      <div class="prompt-text" id="prompt-text"></div>
+    </div>
+  </div>
+
+  </details>
 
   <div class="section-nav" id="section-nav">
     <button class="secgroup-chip active" data-group="all" onclick="setSectionGroup('all',this)"><svg class="ico" aria-hidden="true"><use href="#i-news"/></svg> All</button>
@@ -4777,7 +4734,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
     <div class="help-card help-wide help-takeaway">
       <div class="help-h"><svg class="ico" aria-hidden="true"><use href="#i-today"/></svg> Today — how the page works</div>
       <p><b>At a glance</b> sits at the very top: one line each for your calendar today (or the next entry this week), your sports in the next 24 hours in Manila time, a booked trip or a fare at your target, one <b>Money</b> line, and new or cheaper rentals in your areas. The Money line has up to three parts, each opening its own page: the latest Radar Taker picks (while the Mon, Wed or Fri run is current), the biggest Markets move since its last run when it is 3 points or more, and your PSE watchlist news from the last close. A line shows only when it has something, and tapping it opens that page. It reads the big flight, rental and sports feeds only after they have a new run, so opening Today stays quick.</p>
-      <p>Below it comes the <b>briefing</b>. On a Monday it opens with <b>Last week in your lines</b>: up to five of last week’s stories and newly published Numbers, sorted into network and road assets, heavy-vehicle loss of income and small-business BI, each with one line on what it changes in an assessment. It only points at things you were already given: anything the server cannot match to last week’s briefings or Numbers is dropped, so it never reports new news.A card goes above the briefing only on a day it has something live: <b>This week</b> once you have commitments (or a week to review), your <b>Apple Health</b> line while Health is sending, <b>Check-ups</b> or <b>Grooming</b> that are due, and the <b>Morning check-in</b> (just above the Generate button) when it asks about a commitment you set. Everything with nothing live today waits, closed, in <b>More on Today</b> at the very bottom: <b>Ask your Daybook</b>, a This week card that only asks for commitments, a check-in offering ideas, a Health line saying it has not sent. Its heading names what is inside. A card comes back up by itself the day it has something; nothing moves while More on Today is open, so you can use a card there and it stays put until you close it. Ask is also in Search. The briefing is built for you at about <b>05:40</b>, so it is waiting when you open the app and the 06:00 push can lead with it; the banner says <b>Built for you</b>, and the button then reads <b>Rebuild</b> (it asks first, since a second build takes 2–4 minutes and about $1.00). The 05:40 build pauses after three days without opening Daybook and starts again the morning after you next open it. With no briefing for today yet, Today shows the newest earlier one under an amber line naming its date, and swaps to today’s as soon as it arrives. If Generate fails, a red line says why and stays until you close it; a refusal before the build starts usually means Google Cloud billing is off. Below the briefing: this week’s health research and the <b>Morning 5</b>. The morning push still opens straight on the Morning 5.</p>
+      <p>Below it comes the <b>briefing</b>. Its header gives the day in words (<b>Tuesday 8 December</b>; the year only when it is not this year), then the market row and the Generate and Share buttons. The briefing desk (top priorities, coverage by section, the relevance counts, the compact view and pasting a briefing in) sits closed in <b>Briefing tools</b> just under those buttons, so the first story is close to the top on a phone. On a Monday it opens with <b>Last week in your lines</b>: up to five of last week’s stories and newly published Numbers, sorted into network and road assets, heavy-vehicle loss of income and small-business BI, each with one line on what it changes in an assessment. It only points at things you were already given: anything the server cannot match to last week’s briefings or Numbers is dropped, so it never reports new news. A card goes above the briefing only on a day it has something live: <b>This week</b> once you have commitments (or a week to review), your <b>Apple Health</b> line while Health is sending, <b>Check-ups</b> or <b>Grooming</b> that are due, and the <b>Morning check-in</b> (just above the Generate button) when it asks about a commitment you set. Everything with nothing live today waits, closed, in <b>More on Today</b> at the very bottom: <b>Ask your Daybook</b>, a This week card that only asks for commitments, a check-in offering ideas, a Health line saying it has not sent. Its heading names what is inside. A card comes back up by itself the day it has something; nothing moves while More on Today is open, so you can use a card there and it stays put until you close it. Ask is also in Search. The briefing is built for you at about <b>05:40</b>, so it is waiting when you open the app and the 06:00 push can lead with it; the banner says <b>Built for you</b>, and the button then reads <b>Rebuild</b> (it asks first, since a second build takes 2–4 minutes and about $1.00). The 05:40 build pauses after three days without opening Daybook and starts again the morning after you next open it. With no briefing for today yet, Today shows the newest earlier one under an amber line naming its date, and swaps to today’s as soon as it arrives. If Generate fails, a red line says why and stays until you close it; a refusal before the build starts usually means Google Cloud billing is off. Below the briefing: this week’s health research and the <b>Morning 5</b>. The morning push still opens straight on the Morning 5.</p>
       <p><b>Daily Boost</b> — your daily spark, goals, experiments, <b><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg> To check</b> and the weekly read — moved to the bottom of <b>About you</b> on 17 Oct, so it no longer sits above the briefing. A check or experiment that comes due still rides on the morning push.</p>
       <p><b>From your past</b> — every third day (not Sundays), a note you wrote at least two weeks ago, or an experiment you said helped or wanted to keep, comes back under your spark: <b>Use today</b> puts it in today’s note or experiment box, <b>Later</b> brings it back in about two weeks, <b>Dismiss</b> retires it.</p>
       <p><b>Waiting on the AI</b> — Go deeper, the briefing, the weekly read, a meeting brief and deep research all show a turning ring and a timer counting up while they work. Past the usual time for that job the line adds <b>longer than usual</b>; it does not invent progress steps, because the server does not report any.</p>
@@ -14477,15 +14434,6 @@ function setText(id, text) {
 }
 
 function resetBriefConsole() {
-  setText('sum-state', 'Ready');
-  setText('sum-state-copy', 'Paste a JSON briefing to open the desk.');
-  setText('sum-stories', '0');
-  setText('sum-sections', '0 sections loaded');
-  setText('sum-high', '0');
-  setText('sum-actionable', '0');
-  setText('sum-actionable-copy', 'High + medium items');
-  var meter = document.getElementById('sum-high-meter');
-  if (meter) meter.style.width = '0%';
   var desk = document.getElementById('brief-desk');
   var tools = document.getElementById('reader-tools');
   if (desk) desk.classList.remove('active');
@@ -14577,21 +14525,10 @@ function renderGroundingLine(data, anchor) {
 }
 
 function renderBriefConsole(data, schemaErrors) {
+  // The four-box stats row (state, stories, high, relevant) went on 8 Dec 2026:
+  // the header already says the date and time, and the relevance counts sit in
+  // the score bar inside Briefing tools, which also holds this desk.
   var stats = getStoryStats(data);
-  var counts = stats.counts;
-  var actionable = counts.high + counts.med;
-  var sectionCount = Object.keys(stats.sections).length;
-  var highPct = stats.total ? Math.round((counts.high / stats.total) * 100) : 0;
-
-  setText('sum-state', data.date || 'Loaded');
-  setText('sum-state-copy', 'Rendered ' + (_renderTimestamp ? _renderTimestamp.toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit',hour12:false}) + ' PHT' : 'now'));
-  setText('sum-stories', stats.total);
-  setText('sum-sections', sectionCount + ' section' + (sectionCount !== 1 ? 's' : '') + ' loaded');
-  setText('sum-high', counts.high);
-  setText('sum-actionable', actionable);
-  setText('sum-actionable-copy', actionable + ' items to scan before client work');
-  var meter = document.getElementById('sum-high-meter');
-  if (meter) meter.style.width = highPct + '%';
 
   var desk = document.getElementById('brief-desk');
   var tools = document.getElementById('reader-tools');
@@ -14749,6 +14686,25 @@ function normalise(d) {
 // ── RENDER ──
 function getTodayBriefingDateLabel() {
   return new Date().toLocaleDateString('en-US', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
+}
+// The briefing's date as the Today header shows it: "Tuesday 8 December", the
+// day before the month like the "Tue 8 Dec" in the top bar, with the year only
+// when it is not this year. The saved label ("Tuesday, December 8, 2026", from
+// defaultDateLabel) keys the document and the Generate/Rebuild check, so it is
+// only reworded here, never changed. Built by hand rather than with a locale,
+// whose commas differ between browsers; anything it cannot read is shown as is.
+var HERO_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+var HERO_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function heroDateLabel(label, now) {
+  var text = String(label || '').trim(), day, month, year, m;
+  if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text))) { year = +m[1]; month = +m[2] - 1; day = +m[3]; }
+  else if ((m = /^(?:[A-Za-z]+,\s*)?([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})$/.exec(text))) {
+    month = HERO_MONTHS.indexOf(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()); day = +m[2]; year = +m[3];
+  }
+  if (month == null || month < 0 || !day || day > 31) return text;
+  var date = new Date(year, month, day);
+  if (date.getMonth() !== month) return text;
+  return HERO_DAYS[date.getDay()] + ' ' + day + ' ' + HERO_MONTHS[month] + (year === (now || new Date()).getFullYear() ? '' : ' ' + year);
 }
 
 // Today's briefing is built for him at 05:40 (functions/morning-briefing.js),
@@ -15292,9 +15248,9 @@ function renderBriefing(options) {
   _renderTimestamp = new Date();
   setGenerateLabel();
 
-  // Hero date
+  // Hero date, in words ("Tuesday 8 December"); data.date stays as saved.
   if (data.date) {
-    document.getElementById('hero-date').textContent = data.date;
+    document.getElementById('hero-date').textContent = heroDateLabel(data.date);
   }
 
   // Timestamp

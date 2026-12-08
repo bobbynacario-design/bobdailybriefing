@@ -230,6 +230,25 @@ test('every briefing section has a section selector, and each selector counts it
   assert.match(html,/chip\.disabled = empty;/);
 });
 
+// The Today header gives the briefing's day in words; the saved label is left as it is.
+test('the Today header says the day in words, with the year only when it is not this year',()=>{
+  const {context}=environment(['heroDateLabel']);
+  ['HERO_DAYS','HERO_MONTHS'].forEach(name=>{const s=html.indexOf('var '+name+' =');vm.runInContext(html.slice(s,html.indexOf('\n',s)),context);});
+  const now=new Date(2026,11,8,6,0);
+  assert.equal(context.heroDateLabel('Tuesday, December 8, 2026',now),'Tuesday 8 December');
+  assert.equal(context.heroDateLabel('2026-12-08',now),'Tuesday 8 December');
+  assert.equal(context.heroDateLabel('Thursday, January 1, 2026',new Date(2026,0,1)),'Thursday 1 January');
+  // An older briefing from another year keeps its year; the weekday is worked out, not copied.
+  assert.equal(context.heroDateLabel('Wednesday, December 31, 2025',now),'Wednesday 31 December 2025');
+  assert.equal(context.heroDateLabel('Monday, December 8, 2026',now),'Tuesday 8 December');
+  // Anything it cannot read is shown as saved.
+  ['Paste briefing to begin','February 30, 2026','2026-13-01','',null].forEach(v=>assert.equal(context.heroDateLabel(v,now),String(v||'')));
+  // data.date itself is not rewritten: it keys the saved briefing and the Generate/Rebuild check.
+  assert.ok(html.includes("document.getElementById('hero-date').textContent = heroDateLabel(data.date);"));
+  assert.ok(!html.includes('id="brief-summary"'),'the four-box stats row is gone');
+  assert.match(html,/<details class="import-panel" id="briefing-tools"><summary>Briefing tools[^<]*<\/summary>\s*<div class="brief-desk" id="brief-desk">/);
+});
+
 // The invite-only sign-in page (Enclave-style) and the owner's Invites panel.
 test('sign-in messages are plain, the denied card is escaped, and the form says what to fix',()=>{
   const {context}=environment(['authMessageFor','authDeniedHtml','authFormProblem'],{esc:v=>String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),AUTH_MIN_PASSWORD:8,AUTH_CONTACT:'bobbynacario@gmail.com'});
