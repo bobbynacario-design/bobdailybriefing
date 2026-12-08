@@ -134,8 +134,12 @@ const DEFAULT_MODEL = process.env.OPENAI_MODEL || "gpt-5.5";
 // fails or gives no briefing, gpt-5.5 writes that day's (DEFAULT_MODEL, on
 // the prompt it always had). The other web features stay on DEFAULT_MODEL.
 const BRIEFING_MODEL = process.env.BRIEFING_MODEL || "claude-opus-5-5";
-// The trial's search cap, and a deadline that leaves the fallback its time.
-const BRIEFING_SEARCHES = 40;
+// The search cap, and a deadline that leaves the fallback its time. 40 (the
+// trial's) was used up nearly every day from 5 to 9 Dec 2026 while stories
+// fell to 8, 7 and 5 (gpt-5.5 averaged 10 a weekday), and the ai section,
+// searched last, went 2, 1, 0 with no Wednesday pick: 60 from 9 Dec, Bob's
+// call, at about $0.25 more a run. A 40-search run took 2 to 3 minutes.
+const BRIEFING_SEARCHES = 60;
 const CLAUDE_BRIEFING_DEADLINE_MS = 7 * 60 * 1000;
 const GENERATION_OWNERS = (process.env.GENERATION_OWNER_EMAILS || "bobbynacario@gmail.com").split(",").map(s => s.trim().toLowerCase());
 exports.activitySurroundings = onCall({region:"asia-southeast1",secrets:[GOOGLE_MAPS_SERVER_KEY],timeoutSeconds:30,memory:"256MiB"},async request=>{
