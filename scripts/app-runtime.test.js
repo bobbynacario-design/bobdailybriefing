@@ -899,7 +899,7 @@ test('diesel terminal gate prices sit together under Fuel, one row per capital',
   assert.match(out,/<span class="gn-name">Diesel terminal gate price, Sydney<\/span><span class="gn-sub">25 Sep 2026 · Australian Institute of Petroleum<\/span><\/span><span class="gn-value">271\.5 c\/L</);
 });
 // The Philippine figures arrive last in the release (they were added last).
-test('a Philippine figure carries a PH tag and sits just after its Australian twin',()=>{
+test('every figure is marked AU or PH in front of its name, and a Philippine figure sits just after its Australian twin',()=>{
   const {context}=environment(NUMBERS,{esc:escHtml});
   const fact=(o)=>Object.assign({checks:{sourceLinked:true,factVerified:true,crossChecked:true},url:'https://example.org',jurisdiction:'AU'},o);
   const out=context.groundingNumbersHtml({schema:'daybook-grounding-mirror/1',sequence:34,facts:[
@@ -907,21 +907,23 @@ test('a Philippine figure carries a PH tag and sits just after its Australian tw
     fact({seriesId:'abs_wpi_total',kind:'index',basisCode:'annual_change',title:'Wage Price Index, all industries, annual change (Australia)',display:'3.5%',observationKey:'2026-Q3',publishedAt:'2026-11-18',publisher:'Australian Bureau of Statistics'}),
     fact({seriesId:'rba_cash_rate_target',kind:'rate',basisCode:'policy_rate_target',title:'RBA cash rate target',display:'4.85% p.a.',observationKey:'2026-11-04',publishedAt:'2026-11-03',effectiveFrom:'2026-11-04',effectiveTo:null,publisher:'Reserve Bank of Australia'}),
     fact({seriesId:'fwo_a',kind:'award_wage',basisCode:'statutory_rate',title:'Building award, CW/ECW 2 (civil, weekly hire), ordinary hourly rate',display:'$30.39/hour',observationKey:'2026-07-01',publishedAt:'2026-07-02',effectiveFrom:'2026-07-01',effectiveTo:'2027-06-30',publisher:'Fair Work Ombudsman'}),
-    fact({seriesId:'fwo_b',kind:'award_wage',basisCode:'statutory_rate',title:'Clerks award, Level 2, ordinary hourly rate',display:'$27.10/hour',observationKey:'2026-07-01',publishedAt:'2026-07-02',effectiveFrom:'2026-07-01',effectiveTo:'2027-06-30',publisher:'Fair Work Ombudsman'}),
+    fact({seriesId:'fwo_b',jurisdiction:'NSW',kind:'award_wage',basisCode:'statutory_rate',title:'Clerks award, Level 2, ordinary hourly rate',display:'$27.10/hour',observationKey:'2026-07-01',publishedAt:'2026-07-02',effectiveFrom:'2026-07-01',effectiveTo:'2027-06-30',publisher:'Fair Work Ombudsman'}),
     fact({seriesId:'psa_cpi_headline_annual_change',kind:'index',basisCode:'annual_change',jurisdiction:'PH',title:'Philippine CPI, all items, annual change (headline inflation, 2018=100)',display:'7.4%',observationKey:'2026-11',publishedAt:'2026-12-04',publisher:'Bangko Sentral ng Pilipinas (source: Philippine Statistics Authority)'}),
     fact({seriesId:'bsp_target_rrp_rate',kind:'rate',basisCode:'policy_rate_target',jurisdiction:'PH',title:'BSP target RRP rate (policy rate)',display:'5.5% p.a.',observationKey:'2026-10-22',publishedAt:'2026-10-22',publisher:'Bangko Sentral ng Pilipinas'}),
     fact({seriesId:'rtwpb_ncr_minimum_wage_non_agriculture',kind:'award_wage',basisCode:'statutory_rate',jurisdiction:'PH',checks:{sourceLinked:true,factVerified:true,crossChecked:false},title:'NCR daily minimum wage, non-agriculture (Metro Manila)',display:'₱755.00/day',observationKey:'2026-09-26',publishedAt:'2026-09-11',effectiveFrom:'2026-09-26',effectiveTo:null,publisher:'National Wages and Productivity Commission (RTWPB-NCR)'}),
   ],watch:[]});
-  const names=[...out.matchAll(/<span class="gn-name">([^<]*)/g)].map(m=>m[1].trim());
-  assert.deepEqual(names,['CPI, all groups, annual change','Philippine CPI, all items, annual change','Wage Price Index, all industries, annual change','RBA cash rate target','BSP target RRP rate',
-    'Building award, CW/ECW 2','Clerks award, Level 2, ordinary hourly rate','NCR daily minimum wage, non-agriculture'],'each PH row follows its twin; the wage follows the last award');
-  assert.equal((out.match(/class="gn-tag"/g)||[]).length,3,'only the Philippine rows are tagged');
-  assert.match(out,/<span class="gn-name">BSP target RRP rate <span class="gn-tag" title="Philippines">PH<\/span><\/span><span class="gn-sub">22 Oct 2026 · Bangko Sentral ng Pilipinas<\/span><\/span><span class="gn-value">5\.5% p\.a\.</);
+  const names=[...out.matchAll(/<span class="gn-name"><span class="gn-cc gn-cc-(au|ph)" title="(?:Australia|Philippines)">(AU|PH)<\/span>([^<]*)/g)].map(m=>m[2]+' '+m[3]);
+  assert.deepEqual(names,['AU CPI, all groups, annual change','PH Philippine CPI, all items, annual change','AU Wage Price Index, all industries, annual change','AU RBA cash rate target','PH BSP target RRP rate',
+    'AU Building award, CW/ECW 2','AU Clerks award, Level 2, ordinary hourly rate','PH NCR daily minimum wage, non-agriculture'],'each PH row follows its twin; the wage follows the last award; a state (NSW) reads as AU');
+  assert.equal((out.match(/class="gn-cc gn-cc-ph"/g)||[]).length,3); assert.equal((out.match(/class="gn-cc gn-cc-au"/g)||[]).length,5);
+  assert.match(out,/<span class="gn-name"><span class="gn-cc gn-cc-ph" title="Philippines">PH<\/span>BSP target RRP rate<\/span><span class="gn-sub">22 Oct 2026 · Bangko Sentral ng Pilipinas<\/span><\/span><span class="gn-value">5\.5% p\.a\.</);
   assert.match(out,/<span class="gn-sub">from 26 Sep 2026 · National Wages and Productivity Commission<\/span><\/span><span class="gn-value">₱755\.00\/day</);
   assert.match(out,/data-cite="Philippine CPI, all items, annual change \(headline inflation, 2018=100\): 7\.4% for November 2026 \(Bangko Sentral ng Pilipinas, source: Philippine Statistics Authority, published 4 December 2026\)\. Source: https:\/\/example\.org"/);
   // A PH figure with no Australian twin in its group keeps its own place.
   const alone=context.groundingNumbersHtml({schema:'daybook-grounding-mirror/1',sequence:34,facts:[fact({seriesId:'x',kind:'rate',jurisdiction:'PH',title:'Some PH rate',display:'1%',observationKey:'2026-11',publishedAt:'2026-12-01',publisher:'P'})],watch:[]});
-  assert.match(alone,/Some PH rate <span class="gn-tag"/);
+  assert.match(alone,/>PH<\/span>Some PH rate</);
+  // A figure with no jurisdiction (older test data) carries no mark.
+  assert.match(context.groundingNumbersHtml({schema:'daybook-grounding-mirror/1',sequence:1,facts:[{seriesId:'y',kind:'rate',title:'Plain',display:'1%',observationKey:'2026-11',publisher:'P'}],watch:[]}),/<span class="gn-name">Plain<\/span>/);
 });
 test('aha actions preserve sources and invalidation when saved or scheduled',()=>{
   const data={date:'2026-09-26',aha:{title:'A useful connection',insight:'A provisional reading',chain:['First observation'],wrong_if:'The delay is temporary',links:['Source headline']}};
