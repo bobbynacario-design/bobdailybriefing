@@ -3224,6 +3224,7 @@ body.light .hero-eyebrow,body.light .boost-kicker,body.light .boost-why,body.lig
 .gn-name-wrap{display:flex;flex-direction:column;min-width:0}
 .gn-name{font-size:13.5px;font-weight:600;color:var(--txt);line-height:1.35}
 .gn-sub{font-size:11.5px;color:var(--txt3);line-height:1.4;margin-top:.1rem;overflow-wrap:anywhere}
+.gn-tag{display:inline-block;font-family:var(--sans);font-size:10px;font-weight:600;letter-spacing:.06em;line-height:1.5;padding:0 .35rem;margin-left:.3rem;border:1px solid var(--line);border-radius:4px;color:var(--txt2);vertical-align:1px}
 .gn-value{font-family:var(--mono);font-size:14px;font-weight:500;color:var(--txt);text-align:right;white-space:nowrap}
 .gn-chip{justify-self:end;font-family:var(--sans);font-size:11px;padding:.15rem .5rem;border-radius:999px;border:1px solid var(--line);color:var(--txt2);white-space:nowrap}
 .gn-chip.warn{color:var(--amber)}.gn-chip.bad{color:var(--red);background:var(--red-dim);border-color:transparent}
@@ -3842,7 +3843,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
     <div class="command-stat"><div class="command-stat-value" id="evidence-note-count">—</div><div class="command-stat-label">Items with notes</div></div>
   </div>
   <details class="command-panel command-week" id="grounding-panel">
-    <summary><span class="command-panel-title">Your numbers</span><span class="command-week-line">Published figures and watch states</span></summary>
+    <summary><span class="command-panel-title">Your numbers</span><span class="command-week-line">Australian and Philippine figures, with watch states</span></summary>
     <div class="meeting-intro">Tap a row for its source, dates and checks. Nothing here is approved: the app that uses a figure decides.</div>
     <div id="grounding-numbers" class="meeting-intro" role="status">Open Evidence to load published numbers.</div>
   </details>
@@ -4853,7 +4854,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
         <li><b>Saved dossiers, ahas and meeting briefs</b> read as documents: the summary, then labelled parts (how it came about, the numbers, the BI angle, questions, sources as links). Long ones open folded; <b>Show all</b> opens the rest.</li>
         <li><b>Open source</b> takes you to where it came from: a story's card in its briefing (older briefings too), highlighted, with a saved dossier opened under it; a meeting brief back in its panel. <b>← Back to Evidence</b> returns you and puts today's briefing back. If that briefing was deleted, it says so, and the copy saved here is what remains.</li>
         <li><b>Source ↗</b> opens the original article. <b>Open as decision</b> starts a journal draft from the item; nothing is saved until you tap <b>Save decision</b>.</li>
-        <li><b>Your numbers</b> (folded) — the published figures Daybook sends to BI-Assessor and RiskM8, each with its source, dates and what was checked: <b>Source-linked</b> (the page was read), <b>Fact-verified</b> (the value is bound to an exact quote from the source) and <b>Cross-checked</b> (a second form of it, such as the data table, agrees). It also shows each series’ watch state, such as awaiting publication, stale or blocked; a watch state is never evidence. A new figure or a changed state is on the Morning 5 for seven days as <b>Numbers</b>. A figure Daybook could not read, or refused (<b>blocked</b> or <b>conflict</b>), is a fault on our side, not news: while it lasts it is one <b>Reliability</b> line, which never goes in the push, and its return to published adds nothing. Nothing here is approved: the other app decides. The first is the ABS monthly CPI (all groups, change over 12 months), for RiskM8: it is checked every morning, a new month appears the morning after the ABS publishes it, and the ABS’s own next release date is shown, turning <b>overdue</b> if it passes. The <b>RBA cash rate target</b> is here for you only (neither app uses it yet): each Monetary Policy Board decision, a hold included, appears the morning after it is announced, bound to the Board’s statement and checked against the RBA’s own table, with the next scheduled decision day shown, turning <b>overdue</b> if the RBA’s page has not moved by the next morning. The <b>Wage Price Index</b> is here for you too: each quarter’s wage growth over the year for all industries, Construction, and Electricity, gas, water and waste services, read from the ABS release and checked against its data service. The <b>SA Power Networks Field Worker labour rates</b> (ordinary time and overtime, excl GST) are the AER-approved maximum charge-out rates the network publishes each year for its quoted services, captured by hand from its own manual; BI-Assessor holds them for its TP labour checks. The same field worker rates for the NSW networks <b>Ausgrid</b>, <b>Endeavour Energy</b> (outdoor) and <b>Essential Energy</b> sit beside them, for 2025–26 and 2026–27, with after-hours rates where the network publishes one (Ausgrid instead charges 175% outside 7.30 am to 4.00 pm). They are a reasonableness reference for a labour line on a TP damage claim, not a rate the network must charge. Daybook checks the manual’s page every morning and turns them <b>stale</b> when a new edition or revision appears. The <b>diesel terminal gate prices</b> for the seven capitals are here for you only, under <b>Fuel</b>: the Australian Institute of Petroleum’s daily average of four wholesalers’ prices, in cents per litre, taken once a week on the last trading day (usually Friday) and published the following Monday. They include GST and fuel excise, so an operator’s saved fuel cost is lower once GST and fuel tax credits come off. On the Morning 5 the week’s seven prices are one item. Open a row and tap <b>Copy for report</b> (or <b>Copy</b> beside an earlier period) to copy that figure as one line for an assessment report: the figure and its period, the publisher and the date it was published, anything the classification adds, and the source link (an archived source is given by its original address, with the archived copy beside it). The line uses Australian dates and hyphens only, so it pastes into a report as it stands; check it against the source as you would any figure.</li>
+        <li><b>Your numbers</b> (folded) — the published figures Daybook sends to BI-Assessor and RiskM8, each with its source, dates and what was checked: <b>Source-linked</b> (the page was read), <b>Fact-verified</b> (the value is bound to an exact quote from the source) and <b>Cross-checked</b> (a second form of it, such as the data table, agrees). It also shows each series’ watch state, such as awaiting publication, stale or blocked; a watch state is never evidence. A new figure or a changed state is on the Morning 5 for seven days as <b>Numbers</b>. A figure Daybook could not read, or refused (<b>blocked</b> or <b>conflict</b>), is a fault on our side, not news: while it lasts it is one <b>Reliability</b> line, which never goes in the push, and its return to published adds nothing. Nothing here is approved: the other app decides. The first is the ABS monthly CPI (all groups, change over 12 months), for RiskM8: it is checked every morning, a new month appears the morning after the ABS publishes it, and the ABS’s own next release date is shown, turning <b>overdue</b> if it passes. The <b>RBA cash rate target</b> is here for you only (neither app uses it yet): each Monetary Policy Board decision, a hold included, appears the morning after it is announced, bound to the Board’s statement and checked against the RBA’s own table, with the next scheduled decision day shown, turning <b>overdue</b> if the RBA’s page has not moved by the next morning. The <b>Wage Price Index</b> is here for you too: each quarter’s wage growth over the year for all industries, Construction, and Electricity, gas, water and waste services, read from the ABS release and checked against its data service. The <b>SA Power Networks Field Worker labour rates</b> (ordinary time and overtime, excl GST) are the AER-approved maximum charge-out rates the network publishes each year for its quoted services, captured by hand from its own manual; BI-Assessor holds them for its TP labour checks. The same field worker rates for the NSW networks <b>Ausgrid</b>, <b>Endeavour Energy</b> (outdoor) and <b>Essential Energy</b> sit beside them, for 2025–26 and 2026–27, with after-hours rates where the network publishes one (Ausgrid instead charges 175% outside 7.30 am to 4.00 pm). They are a reasonableness reference for a labour line on a TP damage claim, not a rate the network must charge. Daybook checks the manual’s page every morning and turns them <b>stale</b> when a new edition or revision appears. The <b>diesel terminal gate prices</b> for the seven capitals are here for you only, under <b>Fuel</b>: the Australian Institute of Petroleum’s daily average of four wholesalers’ prices, in cents per litre, taken once a week on the last trading day (usually Friday) and published the following Monday. They include GST and fuel excise, so an operator’s saved fuel cost is lower once GST and fuel tax credits come off. On the Morning 5 the week’s seven prices are one item. The <b>Philippine</b> figures carry a <b>PH</b> tag and sit just after their Australian twins, for you only (neither app uses them yet): <b>headline inflation</b> (the Philippine Statistics Authority’s CPI, all items, change over 12 months, as the BSP reports it on release day, checked against the BSP’s own inflation table); the <b>BSP target RRP rate</b> (each Monetary Board decision, a hold included, bound to the BSP’s statement and checked against its rates table once the new rate is in force, with the next meeting from the BSP’s calendar shown, turning <b>overdue</b> if it passes with no new decision); and the <b>NCR daily minimum wage</b> for non-agriculture (Metro Manila’s current wage order, read from the wages board’s own page; agriculture and small service, retail and manufacturing businesses have lower rates). Open a row and tap <b>Copy for report</b> (or <b>Copy</b> beside an earlier period) to copy that figure as one line for an assessment report: the figure and its period, the publisher and the date it was published, anything the classification adds, and the source link (an archived source is given by its original address, with the archived copy beside it). The line uses Australian dates and hyphens only, so it pastes into a report as it stands; check it against the source as you would any figure.</li>
       </ul>
     </div>
 
@@ -6619,8 +6620,22 @@ function groundingNumbersHtml(data) {
   // Fuel prices are rates by kind, but seven capitals belong together.
   var groupFor = function(fact) { return fact.unitCode === 'aud_cents_per_litre' ? 'Fuel' : groupOf[fact.kind] || 'Other'; };
   var order = ['Economy', 'Fuel', 'Wages', 'Fees', 'Rules', 'Other', 'Reminders'];
-  var groups = {};
-  var add = function(name, html) { (groups[name] = groups[name] || []).push(html); };
+  // A Philippine figure carries a PH tag and sits just after its Australian
+  // twin: inflation after the CPI, the BSP rate after the RBA's, the NCR
+  // minimum wage after the awards.
+  var twinOf = function(fact) {
+    if (fact.basisCode === 'policy_rate_target') return 'policy';
+    if (fact.kind === 'index' && fact.basisCode === 'annual_change' && /\bCPI\b/.test(String(fact.title || ''))) return 'cpi';
+    return fact.kind === 'award_wage' ? 'wage' : '';
+  };
+  var groups = {}, added = 0;
+  var add = function(name, html, twin, ph) { (groups[name] = groups[name] || []).push({ html: html, twin: twin || '', ph: !!ph, i: added++ }); };
+  var placed = function(rows) {
+    return rows.map(function(r) {
+      var anchors = r.ph && r.twin ? rows.filter(function(o) { return !o.ph && o.twin === r.twin; }).map(function(o) { return o.i; }) : [];
+      return { html: r.html, pos: anchors.length ? Math.max.apply(null, anchors) + 0.5 + r.i / 1e6 : r.i };
+    }).sort(function(a, b) { return a.pos - b.pos; }).map(function(r) { return r.html; });
+  };
   var attention = 0;
   var row = function(status, summary, body) {
     if (status) attention++;
@@ -6646,7 +6661,8 @@ function groundingNumbersHtml(data) {
     var trust = [checks.sourceLinked ? 'Source-linked' : 'Not source-linked', checks.factVerified ? 'Fact-verified' : 'Not fact-verified', checks.crossChecked ? 'Cross-checked' : 'Not cross-checked'].join(' · ');
     var sub = [groundingPeriod(fact), groundingShortName(fact.publisher), earlier.length ? earlier.length + ' earlier period' + (earlier.length > 1 ? 's' : '') : '',
       w && w.expectedBy && !status ? 'next ' + groundingDay(w.expectedBy).replace(/ \d{4}$/, '') : ''].filter(Boolean).join(' · ');
-    var summary = '<span class="gn-name-wrap"><span class="gn-name">' + esc(groundingShortName(fact.title)) + '</span><span class="gn-sub">' + esc(sub) + '</span></span>' +
+    var ph = fact.jurisdiction === 'PH';
+    var summary = '<span class="gn-name-wrap"><span class="gn-name">' + esc(groundingShortName(fact.title)) + (ph ? ' <span class="gn-tag" title="Philippines">PH</span>' : '') + '</span><span class="gn-sub">' + esc(sub) + '</span></span>' +
       '<span class="gn-value">' + esc(fact.display) + '</span>';
     var body = (groundingShortName(fact.title) !== fact.title ? '<div class="gn-title">' + esc(fact.title) + '</div>' : '') +
       '<div>' + source(fact.url, fact.publisher) + ' · published ' + esc(groundingDay(fact.publishedAt)) + ' · ' + (fact.effectiveFrom ? 'effective ' : 'period ') + esc(groundingPeriod(fact)) + '</div>' +
@@ -6657,7 +6673,7 @@ function groundingNumbersHtml(data) {
         return '<div>Earlier: <b>' + esc(e.display) + '</b> · ' + esc(groundingPeriod(e)) + ' · published ' + esc(groundingDay(e.publishedAt)) + ' · ' + source(e.url, 'source') +
           ' <button type="button" class="tool-chip gn-cite" data-cite="' + esc(groundingCitation(e)) + '" onclick="copyGroundingCitation(this)" title="Copy this earlier figure for a report">Copy</button></div>';
       }).join('');
-    add(groupFor(fact), row(status, summary, body));
+    add(groupFor(fact), row(status, summary, body), twinOf(fact), ph);
   });
   // Series that only watch (reminders to review something by hand): never evidence.
   watches.filter(function(w) { return seriesIds.indexOf(w.seriesId) < 0; }).forEach(function(w) {
@@ -6679,7 +6695,7 @@ function groundingNumbersHtml(data) {
     '<span>' + figures + ' figure' + (figures === 1 ? '' : 's') + (reminders ? ' · ' + reminders + ' reminder' + (reminders === 1 ? '' : 's') : '') + '</span>' +
     '<span class="' + (attention ? 'gn-attn' : 'gn-ok') + '">' + (attention ? attention + (attention === 1 ? ' needs' : ' need') + ' attention' : 'All up to date') + '</span></div>';
   return head + order.filter(function(name) { return groups[name]; }).map(function(name) {
-    return '<div class="gn-group">' + esc(name) + (name === 'Reminders' ? ' · reviewed by hand, not figures' : '') + '</div><div class="gn-grid">' + groups[name].join('') + '</div>';
+    return '<div class="gn-group">' + esc(name) + (name === 'Reminders' ? ' · reviewed by hand, not figures' : '') + '</div><div class="gn-grid">' + placed(groups[name]).join('') + '</div>';
   }).join('');
 }
 
