@@ -33,6 +33,7 @@ const sapn = require('./sources/sapn-manual18');
 const aipTgp = require('./sources/aip-tgp');
 const nswLabour = require('./sources/nsw-ans-labour');
 const bsp = require('./sources/bsp');
+const ncrWage = require('./sources/nwpc-ncr-wage');
 
 module.exports = [
   // Phase E pilot, for RiskM8 (docs/grounding-phase-e.md, D-E1 to D-E4).
@@ -277,8 +278,9 @@ module.exports = [
   .concat(nswLabour.registryEntries())
   // Philippine counterparts in Your numbers (December 2026), for Daybook and
   // RiskM8's Philippines pilot until a consumer maps them: headline inflation
-  // beside the ABS CPI and the BSP policy rate beside the RBA's. The BSP's
-  // release list is read once a run for both of its series.
+  // beside the ABS CPI, the BSP policy rate beside the RBA's, and the NCR
+  // minimum wage beside the FWO award. The BSP's release list is read once a
+  // run for both of its series.
   .concat([
     {
       seriesId: bsp.INFLATION.seriesId,
@@ -312,5 +314,21 @@ module.exports = [
       bounds: { min: 0, max: 12, maxChange: 1.5 },
       cadenceHours: 12,
       fetch: bsp.fetchPolicyRate,
+    },
+    {
+      seriesId: ncrWage.SERIES_ID,
+      title: ncrWage.TITLE,
+      capture: 'page',
+      publisher: ncrWage.PUBLISHER,
+      urls: { page: ncrWage.PAGE_URL },
+      licence: ncrWage.LICENCE,
+      streams: ['risk_review'],
+      // Wage orders come about once a year (NCR-26 July 2025, NCR-28
+      // September 2026).
+      freshnessDays: 450,
+      // NCR-26 was 695.00; NCR-27's two tranches add 85.00, the largest ever.
+      bounds: { min: 400, max: 1500, maxChange: 150 },
+      cadenceHours: 12,
+      fetch: ncrWage.fetchNcrWage,
     },
   ]);
