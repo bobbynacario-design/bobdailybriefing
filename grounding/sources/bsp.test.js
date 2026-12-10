@@ -121,6 +121,7 @@ test('November inflation becomes a fact-verified, cross-checked, plausible recor
     ['cross_check', bsp.TABLE34_URL, '7.4', 'secondary'],
   ]);
   assert.ok(o.evidence.every((e) => e.licence === bsp.INFLATION.licence && e.licence.length <= 300 && /Philippine Statistics Authority/.test(e.licence)));
+  assert.ok(o.evidence.every((e) => e.publisher === 'Bangko Sentral ng Pilipinas (source: Philippine Statistics Authority)'));
 
   const r = runWith(inflationSeries, null, out, NOW);
   assert.deepEqual(r.skipped, []);

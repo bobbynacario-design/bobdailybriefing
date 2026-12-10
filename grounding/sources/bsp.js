@@ -46,6 +46,9 @@ const JSON_ACCEPT = { headers: { accept: 'application/json;odata=nometadata' } }
 const LICENCE = '© Bangko Sentral ng Pilipinas, all rights reserved: short quotes with attribution only. ' +
   'A Philippine government work (RA 8293 s.176): using it for profit needs the BSP\'s prior approval.';
 
+// The BSP reports the PSA's figure: both are named, so Your numbers, the
+// Morning 5 and "Copy for report" credit the PSA.
+const INFLATION_PUBLISHER = PUBLISHER + ' (source: Philippine Statistics Authority)';
 const INFLATION = {
   seriesId: 'psa_cpi_headline_annual_change',
   title: 'Philippine CPI, all items, annual change (headline inflation, 2018=100)',
@@ -180,14 +183,14 @@ function inflationObservation(rel, cell, fetched) {
     observationDate: to, publishedAt: rel.date, effectiveFrom: null, effectiveTo: null,
     evidence: [
       {
-        evidenceId: 'release', role: 'release', url: releasePageUrl(rel.id), publisher: PUBLISHER,
+        evidenceId: 'release', role: 'release', url: releasePageUrl(rel.id), publisher: INFLATION_PUBLISHER,
         title: 'BSP media release, ' + longDate(rel.date) + ': ' + rel.title,
         quote: rel.title, locator: { paragraph: 'Headline' },
         asOf: rel.date, tier: 'secondary', retrievedAt: fetched.at, contentSha256: fetched.listSha256, licence: INFLATION.licence,
       },
       {
         // The value cell alone: a row also carries other years' figures.
-        evidenceId: 'table', role: 'cross_check', url: TABLE34_URL, publisher: PUBLISHER,
+        evidenceId: 'table', role: 'cross_check', url: TABLE34_URL, publisher: INFLATION_PUBLISHER,
         title: 'Table 34: Inflation Rates, 2018 = 100 (source: Philippine Statistics Authority)',
         quote: cell, locator: { table: 'Table 34 Inflation Rates, 2018 = 100', row: monthName },
         asOf: rel.date, tier: 'secondary', retrievedAt: fetched.at, contentSha256: fetched.tableSha256, licence: INFLATION.licence,
@@ -389,7 +392,7 @@ async function fetchPolicyRate(ctx) {
 }
 
 module.exports = {
-  PUBLISHER, SITE, INFLATION, POLICY, LICENCE, RELEASES_URL, TABLE34_URL, RRP_URL, CALENDAR_URL, CALENDAR_PAGE, releaseItemUrl, releasePageUrl,
+  PUBLISHER, INFLATION_PUBLISHER, SITE, INFLATION, POLICY, LICENCE, RELEASES_URL, TABLE34_URL, RRP_URL, CALENDAR_URL, CALENDAR_PAGE, releaseItemUrl, releasePageUrl,
   parseReleaseList, parseReleaseItem, latestInflationRelease, parseTable34, table34Cell, parseDecision, parseRrpTable, parseCalendar,
   inflationObservation, policyObservation, fetchInflation, fetchPolicyRate, manilaDate, SourceChanged,
 };
