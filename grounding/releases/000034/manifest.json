@@ -1,0 +1,27 @@
+{
+  "schema": "daybook-grounding-manifest/1",
+  "sequence": 34,
+  "previousSequence": 33,
+  "generatedAt": "2026-12-10T22:54:22.056Z",
+  "producerCommit": "c9a6008d038f47a45f20feee51d5492c1ee5af4c",
+  "files": [
+    {
+      "name": "facts.json",
+      "sha256": "3eb4d2677c789173027eb604972fb23f0230b0907fafb8cb3b2e2b34452f52df",
+      "schema": "daybook-grounding-facts/1",
+      "recordCount": 112
+    },
+    {
+      "name": "watch.json",
+      "sha256": "2251c18561e93d551cbabd4c57ecf39a52233ceced5da712ade6865aae63033c",
+      "schema": "daybook-grounding-watch/1",
+      "recordCount": 30
+    },
+    {
+      "name": "insights.json",
+      "sha256": "7436f2d4bcd761b2f290d90064bc9fb83f7700b305e7ecacdbbdbaff3f70699a",
+      "schema": "daybook-grounding-insights/1",
+      "recordCount": 0
+    }
+  ]
+}
