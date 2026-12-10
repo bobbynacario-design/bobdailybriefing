@@ -32,6 +32,7 @@ const absWpi = require('./sources/abs-wpi');
 const sapn = require('./sources/sapn-manual18');
 const aipTgp = require('./sources/aip-tgp');
 const nswLabour = require('./sources/nsw-ans-labour');
+const bsp = require('./sources/bsp');
 
 module.exports = [
   // Phase E pilot, for RiskM8 (docs/grounding-phase-e.md, D-E1 to D-E4).
@@ -273,4 +274,43 @@ module.exports = [
   // Ausgrid (business hours), Endeavour Energy (outdoor, business and after
   // hours) and Essential Energy (normal time and overtime). Captured by hand
   // from each network's price list; each network's listing is watched.
-  .concat(nswLabour.registryEntries());
+  .concat(nswLabour.registryEntries())
+  // Philippine counterparts in Your numbers (December 2026), for Daybook and
+  // RiskM8's Philippines pilot until a consumer maps them: headline inflation
+  // beside the ABS CPI and the BSP policy rate beside the RBA's. The BSP's
+  // release list is read once a run for both of its series.
+  .concat([
+    {
+      seriesId: bsp.INFLATION.seriesId,
+      title: bsp.INFLATION.title,
+      capture: 'api',
+      publisher: bsp.PUBLISHER,
+      urls: { releases: bsp.RELEASES_URL, table: bsp.TABLE34_URL },
+      licence: bsp.INFLATION.licence,
+      streams: ['risk_review'],
+      // Monthly, about the 5th; 45 days allows one late release.
+      freshnessDays: 45,
+      // 2022 to 2026 ran 0.9 to 8.7; the largest move between months was 3.1
+      // points (March to April 2026).
+      bounds: { min: -3, max: 15, maxChange: 4 },
+      cadenceHours: 12,
+      fetch: bsp.fetchInflation,
+    },
+    {
+      seriesId: bsp.POLICY.seriesId,
+      title: bsp.POLICY.title,
+      capture: 'api',
+      publisher: bsp.PUBLISHER,
+      urls: { releases: bsp.RELEASES_URL, table: bsp.RRP_URL, calendar: bsp.CALENDAR_URL },
+      licence: bsp.POLICY.licence,
+      streams: ['risk_review'],
+      // Eight scheduled decisions a year, about six to eight weeks apart.
+      // Overdue comes from the BSP's own calendar, not this.
+      freshnessDays: 75,
+      // Since 2018 the rate has run 2.00 to 6.50; the largest single move was
+      // 0.75 (2022).
+      bounds: { min: 0, max: 12, maxChange: 1.5 },
+      cadenceHours: 12,
+      fetch: bsp.fetchPolicyRate,
+    },
+  ]);
