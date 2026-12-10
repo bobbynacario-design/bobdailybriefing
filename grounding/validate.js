@@ -21,7 +21,8 @@
 // failure there rejects the release, with one exception: vocabulary.
 //
 // Vocabulary grows. A later contract version may add a unit, kind, basis or
-// jurisdiction (H-8 added aud_cents_per_litre). A record whose value there is
+// jurisdiction (H-8 added aud_cents_per_litre; the Philippine figures added
+// php_per_day for the NCR minimum wage). A record whose value there is
 // well formed but unknown to this copy of the validator is "unsupported": it is
 // not eligible and the import planner skips it, but the release stays readable,
 // so a consumer that has not re-copied still imports everything else. The
@@ -39,7 +40,7 @@ const FILE_NAMES = Object.freeze({ facts: 'facts.json', watch: 'watch.json', ins
 const ENUMS = Object.freeze({
   factKind: ['index', 'rate', 'regulated_fee', 'award_wage', 'regulatory'],
   lifecycle: ['current', 'corrected', 'superseded', 'withdrawn'],
-  unitCode: ['pct', 'pct_pa', 'aud_per_hour', 'aud_per_day', 'aud_per_item', 'index_points', 'aud_cents_per_litre'],
+  unitCode: ['pct', 'pct_pa', 'aud_per_hour', 'aud_per_day', 'aud_per_item', 'index_points', 'aud_cents_per_litre', 'php_per_day'],
   basisCode: ['annual_change', 'index_level', 'policy_rate_target', 'statutory_rate', 'award_min_wage', 'regulated_fee_max', 'market_rate'],
   jurisdiction: ['AU', 'NSW', 'VIC', 'QLD', 'SA', 'WA', 'TAS', 'NT', 'ACT', 'PH'],
   evidenceRole: ['release', 'table', 'cross_check', 'correction'],

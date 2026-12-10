@@ -61,13 +61,14 @@ function withIdentity(obs, revision, lifecycle, supersedes) {
 }
 
 // ── display ──────────────────────────────────────────────────────────────────
-function money(n) { return '$' + n.toFixed(2); }
+// Peso units carry the peso sign; every other money unit is Australian dollars.
+function money(n, unit) { return (/^php_/.test(unit) ? '₱' : '$') + n.toFixed(2); }
 function plain(n) { return V.canonicalNumber(n) || String(n); }
 function formatValue(rec) {
   if (!rec) return '';
   const unit = rec.unitCode;
-  const one = (n) => unit === 'pct' ? plain(n) + '%' : unit === 'pct_pa' ? plain(n) + '% p.a.' : unit === 'index_points' || unit === 'aud_cents_per_litre' ? plain(n) : money(n);
-  const suffix = unit === 'aud_per_hour' ? '/hour' : unit === 'aud_per_day' ? '/day' : unit === 'aud_per_item' ? ' each' : unit === 'index_points' ? ' index points' : unit === 'aud_cents_per_litre' ? ' c/L' : '';
+  const one = (n) => unit === 'pct' ? plain(n) + '%' : unit === 'pct_pa' ? plain(n) + '% p.a.' : unit === 'index_points' || unit === 'aud_cents_per_litre' ? plain(n) : money(n, unit);
+  const suffix = unit === 'aud_per_hour' ? '/hour' : unit === 'aud_per_day' || unit === 'php_per_day' ? '/day' : unit === 'aud_per_item' ? ' each' : unit === 'index_points' ? ' index points' : unit === 'aud_cents_per_litre' ? ' c/L' : '';
   if (rec.range) return one(rec.range.min) + '–' + one(rec.range.max) + suffix;
   return rec.value == null ? '' : one(rec.value) + suffix;
 }

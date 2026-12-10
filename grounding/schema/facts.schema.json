@@ -127,9 +127,10 @@
             "aud_per_day",
             "aud_per_item",
             "index_points",
-            "aud_cents_per_litre"
+            "aud_cents_per_litre",
+            "php_per_day"
           ],
-          "description": "Known in this contract version: pct, pct_pa, aud_per_hour, aud_per_day, aud_per_item, index_points, aud_cents_per_litre. A validator that does not know a value treats the record as unsupported (not eligible), not the file as invalid."
+          "description": "Known in this contract version: pct, pct_pa, aud_per_hour, aud_per_day, aud_per_item, index_points, aud_cents_per_litre, php_per_day. A validator that does not know a value treats the record as unsupported (not eligible), not the file as invalid."
         },
         "basisCode": {
           "type": "string",

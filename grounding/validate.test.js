@@ -402,6 +402,14 @@ test('cents per litre is in this version\'s vocabulary', () => {
   assert.deepEqual(r.unsupported, []); assert.equal(r.eligible, true);
   assert.ok(V.ENUMS.unitCode.includes('aud_cents_per_litre'));
 });
+test('pesos per day is in this version\'s vocabulary, for a Philippine record', () => {
+  const r = byId(factsWith((records) => {
+    const rec = records.find((x) => x.recordId === STORAGE);
+    rec.unitCode = 'php_per_day'; rec.scope.jurisdiction = 'PH';
+  }), STORAGE);
+  assert.deepEqual(r.unsupported, []); assert.equal(r.eligible, true);
+  assert.ok(V.ENUMS.unitCode.includes('php_per_day'));
+});
 test('the same release again is a no-op; a reused sequence or an older release is refused', () => {
   const r1 = validated(1);
   const first = V.planImport(null, r1, POLICY, NOW);

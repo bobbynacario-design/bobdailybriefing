@@ -255,4 +255,5 @@ test('values display in their units', () => {
   assert.equal(formatValue({ unitCode: 'aud_per_item', value: 272.8 }), '$272.80 each');
   assert.equal(formatValue({ unitCode: 'aud_cents_per_litre', value: 271.5 }), '271.5 c/L');
   assert.equal(formatValue({ unitCode: 'aud_cents_per_litre', value: 270 }), '270 c/L');
+  assert.equal(formatValue({ unitCode: 'php_per_day', value: 755 }), '₱755.00/day');
 });
