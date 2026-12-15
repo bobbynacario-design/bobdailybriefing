@@ -5440,9 +5440,9 @@ async function handleAuth() {
 
 var TODAY_EMPTY_HTML = '<div class="empty-state">Awaiting briefing input</div><p class="member-only member-note">Daily briefings are written for Daybook&rsquo;s owner, so Today has none on your account. The Morning 5, Radar, Markets (with PSE stocks), Sports and Your numbers are shared with you and refresh every day.</p>';
 function clearPrivateSession() {
-  window.TodayDashboard?.start(true);
   window.daybookMember = false;
   document.documentElement.removeAttribute('data-daybook-role');
+  window.TodayDashboard?.start(true);
   if (window.resetDailyBoost) window.resetDailyBoost();
   var key = briefingCacheKey();
   if (key) { try { localStorage.removeItem(key); } catch (e) {} }
