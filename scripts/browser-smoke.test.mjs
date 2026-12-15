@@ -67,6 +67,45 @@ after(async () => {
   fixture && fixture.close(); release && release.close();
 });
 
+test('owner on mobile: personalise, review, reload and retry a partial feed', {timeout: 60000}, async () => {
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  await page.addInitScript(() => { window.fbIsDaybookOwner = () => true; });
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').click();
+  await page.locator('[data-move="changes"][data-delta="-1"]').click();
+  await page.locator('[data-section="opportunities"]').uncheck();
+  await page.locator('[data-pin="scout"]').check();
+  await page.locator('#dash-done').click();
+  await page.reload();
+  await page.locator('#dash-edit').waitFor();
+  assert.equal(await page.locator('#today-layout > :first-child').getAttribute('id'),'today-changes');
+  assert.ok(await page.locator('#today-opportunities.dash-off').count());
+  assert.ok(await page.locator('#dash-links [data-page-link="scout"]').isVisible());
+  await page.evaluate(() => {
+    window.mockSignals = [{id:'radar-TEST',source:'Radar',title:'Test stock',urgency:'monitor'}];
+    TodayDashboard.priorities(window.mockSignals);
+  });
+  await page.locator('#today-changes [data-read]').first().click();
+  await page.evaluate(() => TodayDashboard.priorities(window.mockSignals));
+  assert.doesNotMatch(await page.locator('#today-changes').innerText(), /Test stock/);
+  await page.evaluate(() => {
+    TodayDashboard.priorities([{...window.mockSignals[0],title:'Test stock confirmed'}]);
+    window.fbRetryNumbers = async () => ({count:1});
+    renderFeedHealth({feeds:{grounding:{status:'partial',lastOkAt:new Date().toISOString(),
+      checks:[{title:'Test gazette',error:'Connection timeout',failures:3}]}}});
+  });
+  assert.match(await page.locator('#today-changes').innerText(), /Test stock confirmed/);
+  assert.match(await page.locator('.feed-health-why').innerText(),/Numbers partially refreshed/);
+  await page.locator('#feed-details > summary').click();
+  await page.locator('#retry-numbers').click();
+  assert.match(await page.locator('#retry-status').innerText(),/Retry requested/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('signed in: Today renders and every page opens without an error', {timeout: 60000}, async () => {
   const context = await browser.newContext({viewport: {width: 1280, height: 900}});
   await localOnly(context, fixtureBase);

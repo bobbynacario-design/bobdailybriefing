@@ -119,7 +119,7 @@ function describeError(e) {
 
 // Run the automated series that are due. A refusal (401/403) is reported as
 // "blocked"; any other failure keeps the previous watch state for that series.
-async function runAutomated(registry, ops, now, fetchImpl, manualDir) {
+async function runAutomated(registry, ops, now, fetchImpl, manualDir, retryOnly) {
   const observations = [], status = {}, checked = {};
   for (const series of registry) {
     if (typeof series.fetch !== 'function') continue;
@@ -127,6 +127,7 @@ async function runAutomated(registry, ops, now, fetchImpl, manualDir) {
     const last = prior && Date.parse(prior.lastCheckedAt);
     // Retry errors on the next run, but respect explicit access refusals.
     const retry = prior && prior.lastError && !prior.blocked;
+    if (retryOnly && !retry) { status[series.seriesId] = { keep: true }; continue; }
     const every = (series.cadenceHours || 24) * 3600000;
     if (!retry && last && Date.parse(now) - last < every) { status[series.seriesId] = { keep: true }; continue; }
     try {
@@ -134,13 +135,15 @@ async function runAutomated(registry, ops, now, fetchImpl, manualDir) {
       const out = await series.fetch({ fetch: fetchImpl, userAgent: USER_AGENT, now, manualDir });
       (out && out.observations || []).forEach((o) => observations.push(o));
       if (out && out.status) status[series.seriesId] = out.status;
-      checked[series.seriesId] = { lastCheckedAt: now, lastError: null, blocked: false };
+      checked[series.seriesId] = { lastCheckedAt: now, lastOkAt: now, failures: 0, lastError: null, blocked: false };
     } catch (e) {
       const blocked = e.status === 401 || e.status === 403;
       status[series.seriesId] = blocked
         ? { state: 'blocked', detail: 'The source refused Daybook\'s reader (HTTP ' + e.status + '). Capture this series by hand instead.', url: e.url || null }
         : { keep: true };
-      checked[series.seriesId] = { lastCheckedAt: now, lastError: describeError(e).slice(0, 200), blocked };
+      checked[series.seriesId] = { lastCheckedAt: now, lastError: describeError(e).slice(0, 200), blocked,
+        lastOkAt: prior?.lastOkAt || (prior && !prior.lastError && prior.lastCheckedAt) || null,
+        failures: (prior?.failures || 0) + 1 };
     }
   }
   return { observations, status, checked };
@@ -220,7 +223,8 @@ async function run(opts) {
   }
   const manualDir = opts.manualDir || path.join(GROUNDING, 'manual');
   const manual = loadManual(manualDir);
-  const auto = await runAutomated(registry, ops, now, opts.fetchImpl || fetchWithIdentity, manualDir);
+  const auto = await runAutomated(registry, ops, now, opts.fetchImpl || fetchWithIdentity, manualDir, opts.retryOnly);
+  if (opts.retryOnly && !Object.keys(auto.checked).length) return { nothingToRetry: true };
   const result = produce({
     previous, registry, observations: manual.concat(auto.observations), seriesStatus: auto.status, now, producerCommit: producerCommit(),
   });
@@ -264,8 +268,15 @@ async function run(opts) {
     // Morning 5 says which site did not answer.
     // A retry may be the only request today. Include healthy checks still
     // within cadence when deciding whether the whole feed is down.
-    const automated = registry.filter((s) => typeof s.fetch === 'function');
+    const automated = registry.filter((s) => typeof s.fetch === 'function' && latestChecks[s.seriesId]);
     const failures = automated.filter((s) => latestChecks[s.seriesId].lastError);
+    pending.health.checks = automated.map(({ seriesId }) => {
+      const check = latestChecks[seriesId];
+      return { seriesId, title: titles[seriesId], lastCheckedAt: check.lastCheckedAt,
+        lastOkAt: check.lastOkAt || (!check.lastError && check.lastCheckedAt) || null,
+        failures: check.failures || (check.lastError ? 1 : 0), blocked: !!check.blocked,
+        error: check.lastError || null };
+    });
     if (failures.length) {
       pending.health.status = failures.length === automated.length ? 'failed' : 'partial';
       for (const s of failures) console.warn('grounding: ' + s.seriesId + ': ' + latestChecks[s.seriesId].lastError);
@@ -296,8 +307,13 @@ async function main() {
   let db = null;
   try {
     if (useFirestore) db = firestore();
-    const out = await run({ dataDir, dryRun, firestore: useFirestore, db,
+    const out = await run({ dataDir, dryRun, firestore: useFirestore, db, retryOnly: process.env.RETRY_NUMBERS === 'true',
       deferMirror: argv.includes('--defer-mirror'), mirrorOnly: argv.includes('--mirror-only'), pendingFile: argValue(argv, '--pending-file') });
+    if (out.nothingToRetry) {
+      console.log('grounding: no transient errors left');
+      if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'empty=true\n');
+      return;
+    }
     if (out.mirrored) { console.log('grounding: mirrored release ' + out.sequence); return; }
     const r = out.result;
     console.log('grounding: ' + (r.changed ? (dryRun ? 'would release ' : 'released ') : 'unchanged at ') + String(out.sequence).padStart(6, '0') +

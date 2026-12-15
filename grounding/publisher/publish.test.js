@@ -219,6 +219,28 @@ test('partial refresh retries only the timeout until it recovers, then resumes c
   }
 });
 
+test('manual retry skips even overdue healthy sources and preserves verification dates', async () => {
+  const d = tempDirs(), mock = fakeDb();
+  let good = 0, slow = 0;
+  const registry = [
+    {seriesId:'test_good',fetch:async () => { good++; }},
+    {seriesId:'test_slow',fetch:async () => { if ([2,3].includes(++slow)) throw noAnswer(); }},
+  ];
+  const config = {firestore:true, db:mock.db, registry};
+  const first = '2026-10-01T04:15:00Z';
+  await run(opts(d, first, config));
+  await run(opts(d, '2026-10-02T05:15:00Z', config));
+  config.retryOnly = true;
+  await run(opts(d, '2026-10-04T05:15:00Z', config));
+  const check = mock.docs['feed-health'].feeds.grounding.checks[1];
+  assert.equal(check.lastOkAt,first);
+  assert.equal(check.failures,2);
+  await run(opts(d, '2026-10-04T05:30:00Z', config));
+  assert.equal(mock.docs['feed-health'].feeds.grounding.checks[1].failures,0);
+  assert.equal(good,2);
+  assert.equal((await run(opts(d, '2026-10-04T05:45:00Z', config))).nothingToRetry,true);
+});
+
 test('a failed run names the source that failed and the reason', async () => {
   const d = tempDirs(), mock = fakeDb();
   const registry = [{ seriesId: 'test_gazette', title: 'Test gazette watch', cadenceHours: 12, fetch: async () => { throw noAnswer(); } }];

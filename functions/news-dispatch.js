@@ -13,7 +13,7 @@
 const REPO = "bobbynacario-design/bobdailybriefing";
 const WORKFLOW = "refresh-intelligence.yml";
 // The workflow's own "feed" choices.
-const FEEDS = ["radar", "markets", "news", "grounding"];
+const FEEDS = ["radar", "markets", "news", "grounding", "grounding-retry"];
 
 function dispatchRequest(token, feed) {
   if (!token) throw new Error("GITHUB_DISPATCH_TOKEN is not set");

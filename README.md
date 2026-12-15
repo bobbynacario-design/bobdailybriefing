@@ -5,6 +5,18 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
 
 ## Features
 
+- **Personalise Today** lets the owner pin pages and reorder or hide Needs your
+  attention, What’s changed, Your day, Opportunities and Daily briefing.
+  This browser stores the layout and per-account fingerprints of reviewed items.
+  The first snapshot establishes a baseline. New and changed items stay in the
+  queue while present until opened or marked reviewed. Restore layout keeps reviews.
+- **Feed details** shows seven Manila days of refresh outcomes from the rollout
+  onwards. A dash means no recorded run. A partial Numbers refresh keeps the
+  last usable figures and lists unavailable checks with the last known verification.
+  Three consecutive errors prompt attention. The owner can retry transient errors
+  once every five minutes. The retry job skips healthy checks and explicit access
+  refusals. Scheduled refreshes continue independently.
+
 - **Scout** — a balanced weekly overview, retained opportunities with explicit Show all, and a folded work calendar from ANZIIF, AICLA and IIA. Shared Save/Interested/Hide controls and private notes/follow-up dates work on both weekly picks and calendar events; coming events and due follow-ups surface on Today. ICS downloads use actual UTC starts or labelled all-day dates when times are unknown. PHT dates govern overnight-event ordering, retention and CPE years. Generation remains limited to 12 picks, independently of reading retained/saved history. Date-text checks require a bound year and check event-title context; they do not establish availability. CIA CPE uses explicit planned/attended/confirmed states, actual eligible hours and evidence references, with annual CSV export. Older CPE entries require review; points from another body do not become CIA hours. Weekly and manual builds share eight metered attempts per month; direct calendar listings refresh daily at 05:40 PHT. The private scout documents and CPE record use the existing account-scoped Firestore rules.
 
 - **Your goals** — one to three goals on their own account doc

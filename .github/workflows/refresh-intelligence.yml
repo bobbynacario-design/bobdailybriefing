@@ -19,7 +19,7 @@ on:
         required: true
         default: radar
         type: choice
-        options: [radar, markets, news, grounding, flights, pse]
+        options: [radar, markets, news, grounding, grounding-retry, flights, pse]
       force:
         # Radar and Flights: bypass the saved-feed freshness check.
         # A radar run normally no-ops once today's radar doc exists;
@@ -80,7 +80,7 @@ jobs:
   # affected. Releases are immutable: the publisher refuses to overwrite one.
   # This is the only job with write access, and it uses it for that branch only.
   grounding:
-    if: github.event.schedule == '15 20 * * *' || github.event.inputs.feed == 'grounding'
+    if: github.event.schedule == '15 20 * * *' || github.event.inputs.feed == 'grounding' || github.event.inputs.feed == 'grounding-retry'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -112,6 +112,8 @@ jobs:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
       - run: npm --prefix grounding/publisher ci
       - id: publish
+        env:
+          RETRY_NUMBERS: ${{ github.event.inputs.feed == 'grounding-retry' }}
         run: node grounding/publisher/publish.js --data-dir gdata --defer-mirror --pending-file "$RUNNER_TEMP/grounding-pending.json"
       - name: Commit and push a new release
         if: steps.publish.outputs.released == 'true'
@@ -125,6 +127,7 @@ jobs:
           git commit --quiet -m "Grounding release ${SEQUENCE}"
           git push --quiet origin HEAD:grounding-data
       - name: Mirror the published release and record run health
+        if: steps.publish.outputs.empty != 'true'
         run: node grounding/publisher/publish.js --data-dir gdata --mirror-only --pending-file "$RUNNER_TEMP/grounding-pending.json"
 
   radar:

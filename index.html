@@ -63,6 +63,7 @@ Object.keys(window).filter(function(key) { return /^fbLoad/.test(key) && key !==
 <script src="./lib/checkup-core.js"></script>
 <script src="./lib/grooming-core.js"></script>
 <script src="./lib/glance-core.js"></script>
+<script src="./lib/today-dashboard.js"></script>
 <script src="./lib/story-runs-core.js"></script>
 <script src="./lib/calls-score-core.js"></script>
 <script src="./lib/lifestyle-core.js"></script>
@@ -949,6 +950,9 @@ window.fbLoadGrounding = async function(strict) {
 // Load the shared feed-health doc written by the local refresh scripts
 // (lib/feed-health.js). One small doc, no uid. Null on any failure — the strip
 // then falls back to reporting what it can and says so.
+window.fbRetryNumbers = async function() {
+  return (await httpsCallable(functions, 'retryNumberSources', {timeout: 50000})({})).data;
+};
 window.fbLoadFeedHealth = async function(strict) {
   try {
     var snap = await getDoc(doc(db, COLL, 'feed-health'));
@@ -2986,6 +2990,35 @@ a.pse-sym:hover{text-decoration:underline}
 .drift-open{margin-top:.8rem}
 
 /* ── FEED HEALTH STRIP ── */
+.dash-off{display:none!important}
+#today-custom{margin-bottom:.85rem;font:13px/1.5 var(--sans)}
+.dash-bar,#dash-links,.dash-option,.dash-pins,.dash-line,.feed-log,.feed-days{display:flex;align-items:center;gap:.45rem}
+.dash-bar,.feed-log{justify-content:space-between;flex-wrap:wrap}
+#dash-links,.dash-pins{flex-wrap:wrap}
+#dash-form,.feed-report{padding:1rem;background:var(--bg2);border:1px solid var(--rim);border-radius:var(--r-lg);margin:.65rem 0}
+.dash-option{padding:.25rem 0;border-bottom:1px solid var(--rim)}
+.dash-option label{flex:1}
+.dash-option button{min-width:38px;font-size:16px}
+.dash-pins{gap:.6rem 1.2rem;margin:.5rem 0 1rem}
+#dash-options .glance-head{margin-top:.65rem}
+#dash-options input{accent-color:var(--gold)}
+.dash-line .glance-row{min-width:0;grid-template-columns:82px minmax(0,1fr);overflow-wrap:anywhere}
+.dash-line+.dash-line{border-top:1px solid var(--rim)}
+#today-attention{border-left-color:var(--amber)}
+#today-changes{border-left-color:var(--green)}
+#today-changes .glance-head{margin:0}
+.dash-note,#dash-save{color:var(--txt2);font:13px/1.5 var(--sans)}
+#feed-details{color:var(--txt2);max-width:100%}
+#feed-details[open]{flex-basis:100%}
+#feed-details summary{color:var(--gold);cursor:pointer;padding:.3rem 0}
+.feed-report{max-width:760px;margin:.4rem auto;font:13px/1.5 var(--sans);overflow-wrap:anywhere}
+.feed-report b,.feed-report strong,.feed-report h3{color:var(--txt)}
+.feed-report h3{font-size:14px;margin:1rem 0 .2rem}
+.feed-log,.feed-check{padding:.45rem 0;border-top:1px solid var(--rim)}
+.feed-days{font:14px var(--mono);color:var(--txt2)}
+.feed-days span{min-width:1.1rem;text-align:center}
+.log-red{color:var(--red)}.log-warning,#retry-status{color:var(--amber)}
+@media(max-width:768px){#today-custom button,.dash-line button,#feed-details button{min-height:40px}.dash-pins label{padding:.35rem 0}.feed-report{padding:.75rem}}
 .feed-health{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.45rem 1.25rem;
   background:var(--bg2);border-bottom:1px solid var(--rim);font-family:var(--sans);font-size:11px}
 .feed-health-lab{color:var(--txt3);letter-spacing:.08em;text-transform:uppercase;margin-right:.15rem}
@@ -3899,7 +3932,12 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
   <p class="display-note">Kept on this device.</p>
 </div>
 <div class="page active" id="page-today">
+  <div id="today-custom" class="owner-only" hidden></div>
+  <div id="today-layout">
+  <section id="today-attention" class="today-glance owner-only" hidden aria-label="Needs your attention"></section>
+  <section id="today-changes" class="today-glance owner-only" hidden aria-label="What’s changed"></section>
   <section class="today-glance owner-only" id="today-glance" hidden aria-label="At a glance"></section>
+  <section id="today-opportunities" class="today-glance owner-only" hidden aria-label="Opportunities"></section>
   <!-- Cards with something live today. One with nothing live waits in "More on Today" at the
        bottom and comes back up by itself (arrangeTodayCards, 28 Nov 2026): the briefing is what
        he reads every morning, and it sat under Ask, an empty week and a stale Health line. -->
@@ -3912,6 +3950,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
   <section class="weekly-review" id="weekly-review" hidden aria-label="Weekly review"></section>
   </div>
 
+  <div id="today-briefing">
   <div class="hero" id="daily-intelligence" tabindex="-1">
     <div class="hero-eyebrow">Your wider world · Daily Intelligence Briefing</div>
     <div class="hero-date" id="hero-date">Paste briefing to begin</div>
@@ -4009,6 +4048,8 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
     <div class="empty-state">Awaiting briefing input</div><p class="member-only member-note">Daily briefings are written for Daybook&rsquo;s owner, so Today has none on your account. The Morning 5, Radar, Markets (with PSE stocks), Sports and Your numbers are shared with you and refresh every day.</p>
   </div>
 
+  </div>
+  </div>
   <!-- Below the briefing since 17 Oct 2026: the briefing is what gets read every morning, so it
        leads. A push still lands on Morning 5 (#command scrolls to it). -->
   <section class="research-card owner-only" id="today-research" hidden aria-labelledby="health-research-title"></section>
@@ -5309,6 +5350,7 @@ function applyDaybookRole() {
 
 function onSignedIn() {
   applyDaybookRole();  // first: Daily Boost reads it to decide on the weekly read
+  window.TodayDashboard?.start();
   if (window.renderDailyBoost) window.renderDailyBoost();
   if (window.renderWeeklyMirror) window.renderWeeklyMirror();
   if (window.renderWeeklyCard) Promise.resolve(window.renderWeeklyCard(true)).then(function () { if (window.renderCheckin) window.renderCheckin(); });
@@ -5398,6 +5440,7 @@ async function handleAuth() {
 
 var TODAY_EMPTY_HTML = '<div class="empty-state">Awaiting briefing input</div><p class="member-only member-note">Daily briefings are written for Daybook&rsquo;s owner, so Today has none on your account. The Morning 5, Radar, Markets (with PSE stocks), Sports and Your numbers are shared with you and refresh every day.</p>';
 function clearPrivateSession() {
+  window.TodayDashboard?.start(true);
   window.daybookMember = false;
   document.documentElement.removeAttribute('data-daybook-role');
   if (window.resetDailyBoost) window.resetDailyBoost();
@@ -5699,8 +5742,6 @@ function switchPage(id, el) {
   if (id==='evidence') pending = renderEvidencePage();
   if (id==='timeline') pending = renderEntityTimeline();
   if (id==='trends') pending = renderTrends(7, document.querySelector('.trend-period-btn.active'));
-  if (id==='today' && window.renderWeeklyCard) Promise.resolve(window.renderWeeklyCard()).then(function () { if (window.renderCheckin) window.renderCheckin(); });
-  if (id==='today') { renderTodayGlance(); renderTodayAsk(); renderTodayBody(); renderTodayCheckups(); renderTodayGrooming(); renderTodayResearch(); }
   if (id==='research') pending = renderResearchList();
   if (id==='radar') pending = renderRadar();
   if (id==='journal') pending = renderJournal();
@@ -7908,6 +7949,7 @@ async function renderTodayGlance() {
   rows[3] = money(later[3], later[4]);
   rows.push(G.sportsLine(later[0], Date.now()), later[1], later[2]);
   paint();
+  window.TodayDashboard?.glance(G.rows(rows), feeds, today);
   // Counted on each open that shows it, beside the taps on each line.
   if (!el.hidden && typeof trackUse === 'function') trackUse('glance_seen');
 }
@@ -10030,6 +10072,13 @@ function feedStatus(spec, rec) {
     why = spec.label + ' last run failed' + (rec.stage ? ' at ' + rec.stage : '') +
       (rec.message ? ' (' + rec.message + ')' : '') +
       '; last good data ' + feedAgeText(age) + ' old.';
+  } else if (rec.status === 'partial') {
+    var stale = cls === 'bad' || cls === 'warn';
+    var errors = (rec.checks || []).filter(function(c) { return c.error; });
+    var repeated = errors.filter(function(c) { return c.failures >= 3; }).length;
+    if (cls !== 'bad') cls = 'warn';
+    why = spec.label + ' partially refreshed · ' + (errors.length ? errors.length + ' checks unavailable' : rec.message || 'Some checks unavailable') +
+      (repeated ? ' · ' + repeated + ' unresolved after 3+ attempts' : '') + (stale ? ' · last update ' + feedAgeText(age) + ' ago' : '');
   } else if (cls === 'bad' || cls === 'warn') {
     why = spec.label + ' has not refreshed in ' + feedAgeText(age) + '; expects ' + spec.cadence + '.';
   }
@@ -10048,6 +10097,7 @@ function toggleFeedHealth(btn) {
 function renderFeedHealth(health) {
   var el = document.getElementById('feed-health');
   if (!el) return;
+  var expanded = el.querySelector?.('#feed-details')?.open;
   var feeds = (health && health.feeds) || {};
   var pills = [], whys = [], fine = 0;
   // A member has no briefings of their own, so a Briefing pill would only ever warn.
@@ -10070,6 +10120,7 @@ function renderFeedHealth(health) {
   el.innerHTML = '<span class="feed-health-lab">Feeds</span>' + pills.join('') + more +
     (whys.length ? '<div class="feed-health-why"><b>&#9888;</b> ' + esc(whys.join(' ')) + '</div>' : '');
   el.classList.toggle('show-all', _feedHealthOpen);
+  window.TodayDashboard?.health(el, FEED_SPEC, feeds, expanded);
   el.hidden = false;
 }
 window.loadFeedHealth = async function () {
@@ -10171,6 +10222,7 @@ function rebuildCommandCenter() {
     if (capture.changed) saveCommandPreferences('Today’s Morning 5 captured');
   }
   paintCommandCenter();
+  window.TodayDashboard?.priorities(commandCenterData.items);
 }
 
 function renderCommandControls() {

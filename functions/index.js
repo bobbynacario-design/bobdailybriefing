@@ -2318,12 +2318,30 @@ exports.dispatchMorningNews = onSchedule(
   }
 );
 
-// 05:20 Manila: start the Numbers (grounding) job on time, so the night's
-// changes are in the mirror before the 06:00 Morning 5. GitHub started its
-// 04:15 schedule 2-6 hours late on every day from 15 Oct to 4 Nov 2026, so an
-// RBA decision reached Numbers only after the next morning's push. The GitHub
-// cron stays as a catch-up; inside each series' 12-hour cadence it re-checks
-// nothing.
+// A manual retry never accepts a workflow or source name from the client.
+exports.retryNumberSources = onCall(
+  {region: "asia-southeast1", timeoutSeconds: 45, secrets: [GITHUB_DISPATCH_TOKEN]},
+  async request => {
+    const role = await requireDaybookMember(request.auth, "retrying Numbers");
+    if (role !== "owner") throw new HttpsError("permission-denied", "Only the owner can retry sources.");
+    const db = getFirestore(), ref = db.collection(BRIEFINGS_COLL).doc("grounding-ops");
+    const now = Date.now();
+    const count = await db.runTransaction(async tx => {
+      const ops = (await tx.get(ref)).data() || {};
+      const failed = Object.values(ops.series || {}).filter(s => s.lastError && !s.blocked);
+      if (!failed.length) return 0;
+      if (now - (ops.retryRequestedAt || 0) < 300000) {
+        throw new HttpsError("resource-exhausted", "Wait five minutes between retries.");
+      }
+      tx.update(ref, {retryRequestedAt: now});
+      return failed.length;
+    });
+    if (count) await dispatchFeed(fetch, GITHUB_DISPATCH_TOKEN.value(), "grounding-retry");
+    return {count};
+  }
+);
+
+// 05:20 Manila: run before Morning 5. The GitHub cron remains a catch-up.
 exports.dispatchMorningNumbers = onSchedule(
   {schedule: "20 5 * * *", timeZone: "Asia/Manila", region: "asia-southeast1", timeoutSeconds: 60, retryCount: 2, secrets: [GITHUB_DISPATCH_TOKEN]},
   async () => {
