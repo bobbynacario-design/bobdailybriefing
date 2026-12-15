@@ -17,6 +17,10 @@ function fakeDb(initial) {
     get: async () => ({ exists: !!docs[id], data: () => docs[id] }),
     set: async (value, options) => {
       writes.push(id);
+      // Firestore merge preserves unchecked series in the nested map.
+      if (options && options.merge && value.series) {
+        value = { ...value, series: { ...docs[id]?.series, ...value.series } };
+      }
       docs[id] = options && options.merge ? Object.assign({}, docs[id], value) : value;
     },
   }) }) };
@@ -154,7 +158,7 @@ test('deferred publication writes neither mirror nor health before the post-push
   await assert.rejects(run({ ...config, pendingFile: path.join(d.data, 'private.json'), deferMirror: true }), /outside/);
 });
 
-test('only due sources fetch; failures report unhealthy and persist until a new check', async () => {
+test('access refusals respect cadence and a total outage stays failed', async () => {
   const d = tempDirs(), mock = fakeDb();
   let calls = 0;
   const registry = [{ seriesId: 'test_auto', title: 'Test', cadenceHours: 48, fetch: async () => {
@@ -196,6 +200,25 @@ test('a source that answers with an HTTP error is not retried, and a second sile
   assert.equal(describeError(noAnswer()), 'fetch failed (ECONNRESET)');
   assert.equal(describeError(new Error('HTTP 500 from x')), 'HTTP 500 from x');
 });
+test('partial refresh retries only the timeout until it recovers, then resumes cadence', async () => {
+  const d = tempDirs(), mock = fakeDb();
+  let good = 0, attempts = 0;
+  const registry = [
+    { seriesId: 'test_ok', title: 'Healthy', fetch: async () => { good++; } },
+    { seriesId: 'test_slow', title: 'Slow', fetch: async () => { if (++attempts < 3) throw noAnswer(); } },
+  ];
+  for (let hour = 1; hour <= 4; hour++) {
+    const now = '2026-10-01T0' + hour + ':00:00Z';
+    await run(opts(d, now, { firestore: true, db: mock.db, registry }));
+    const h = mock.docs['feed-health'].feeds.grounding;
+    assert.equal(h.status, hour < 3 ? 'partial' : 'ok');
+    assert.equal(h.lastOkAt, h.lastRunAt);
+    assert.equal(h.message.includes('Slow'), hour < 3);
+    assert.equal(good, 1);
+    assert.equal(attempts, Math.min(hour, 3));
+  }
+});
+
 test('a failed run names the source that failed and the reason', async () => {
   const d = tempDirs(), mock = fakeDb();
   const registry = [{ seriesId: 'test_gazette', title: 'Test gazette watch', cadenceHours: 12, fetch: async () => { throw noAnswer(); } }];

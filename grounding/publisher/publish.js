@@ -123,20 +123,24 @@ async function runAutomated(registry, ops, now, fetchImpl, manualDir) {
   const observations = [], status = {}, checked = {};
   for (const series of registry) {
     if (typeof series.fetch !== 'function') continue;
-    const last = ops[series.seriesId] && Date.parse(ops[series.seriesId].lastCheckedAt);
+    const prior = ops[series.seriesId];
+    const last = prior && Date.parse(prior.lastCheckedAt);
+    // Retry errors on the next run, but respect explicit access refusals.
+    const retry = prior && prior.lastError && !prior.blocked;
     const every = (series.cadenceHours || 24) * 3600000;
-    if (last && Date.parse(now) - last < every) { status[series.seriesId] = { keep: true }; continue; }
+    if (!retry && last && Date.parse(now) - last < every) { status[series.seriesId] = { keep: true }; continue; }
     try {
       // manualDir lets a watch compare the source with its reviewed capture.
       const out = await series.fetch({ fetch: fetchImpl, userAgent: USER_AGENT, now, manualDir });
       (out && out.observations || []).forEach((o) => observations.push(o));
       if (out && out.status) status[series.seriesId] = out.status;
-      checked[series.seriesId] = { lastCheckedAt: now, lastError: null };
+      checked[series.seriesId] = { lastCheckedAt: now, lastError: null, blocked: false };
     } catch (e) {
-      status[series.seriesId] = e.status === 401 || e.status === 403
+      const blocked = e.status === 401 || e.status === 403;
+      status[series.seriesId] = blocked
         ? { state: 'blocked', detail: 'The source refused Daybook\'s reader (HTTP ' + e.status + '). Capture this series by hand instead.', url: e.url || null }
         : { keep: true };
-      checked[series.seriesId] = { lastCheckedAt: now, lastError: describeError(e).slice(0, 200) };
+      checked[series.seriesId] = { lastCheckedAt: now, lastError: describeError(e).slice(0, 200), blocked };
     }
   }
   return { observations, status, checked };
@@ -258,9 +262,13 @@ async function run(opts) {
     const latestChecks = Object.assign({}, ops, auto.checked);
     // The message names the first failed source, so "fetch failed" on the
     // Morning 5 says which site did not answer.
-    const failures = registry.filter((s) => latestChecks[s.seriesId] && latestChecks[s.seriesId].lastError);
+    // A retry may be the only request today. Include healthy checks still
+    // within cadence when deciding whether the whole feed is down.
+    const automated = registry.filter((s) => typeof s.fetch === 'function');
+    const failures = automated.filter((s) => latestChecks[s.seriesId].lastError);
     if (failures.length) {
-      pending.health.status = 'failed';
+      pending.health.status = failures.length === automated.length ? 'failed' : 'partial';
+      for (const s of failures) console.warn('grounding: ' + s.seriesId + ': ' + latestChecks[s.seriesId].lastError);
       pending.health.message = failures.length + ' source check(s) failed; ' + (titles[failures[0].seriesId] || failures[0].seriesId) + ': ' + latestChecks[failures[0].seriesId].lastError;
     }
     if (opts.deferMirror) fs.writeFileSync(opts.pendingFile, JSON.stringify(pending));
