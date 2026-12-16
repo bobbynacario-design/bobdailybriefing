@@ -106,6 +106,44 @@ test('owner on mobile: personalise, review, reload and retry a partial feed', {t
   await context.close();
 });
 
+test('owner: ✓ settles Needs your attention; What’s changed skips it, Markets moves and games, and taps count', {timeout: 60000}, async () => {
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  await page.addInitScript(() => { window.fbIsDaybookOwner = () => true; });
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  const text = id => page.locator('#'+id).innerText();
+  // The fixture's own Morning 5 is the baseline, so these arrive as new.
+  await page.evaluate(() => {
+    window._usage.counts = {};
+    window.mockItems = (setup, move) => [
+      {id:'radar-TEST', source:'Radar', title:'TEST / '+setup, urgency:'act'},
+      {id:'market-TEST', source:'Markets', title:'Test question', detail:move+' pts / 30% implied', urgency:'monitor'},
+      {id:'sports-TEST', source:'Sports', title:'Test game', urgency:'monitor'}];
+    TodayDashboard.priorities(mockItems('confirmed setup', '+0.5'));
+  });
+  assert.match(await text('today-attention'), /TEST \/ confirmed setup/);
+  const changes = await text('today-changes');
+  assert.match(changes, /Test question/);
+  assert.doesNotMatch(changes, /TEST \/ confirmed setup|Test game/);
+  await page.locator('#today-changes [data-all]').click();
+  await page.evaluate(() => TodayDashboard.priorities(mockItems('confirmed setup', '-2.0')));
+  assert.doesNotMatch(await text('today-changes'), /Test question/);
+  await page.locator('#today-attention [data-read]').click();
+  assert.equal(await page.locator('#today-attention').isHidden(), true);
+  await page.evaluate(() => TodayDashboard.priorities(mockItems('confirmed setup', '-2.0')));
+  assert.equal(await page.locator('#today-attention').isHidden(), true);
+  assert.doesNotMatch(await text('today-changes'), /TEST/);
+  await page.evaluate(() => TodayDashboard.priorities(mockItems('forming setup', '-2.0')));
+  assert.match(await text('today-attention'), /TEST \/ forming setup/);
+  await page.locator('#dash-links [data-page-link="sports"]').click();
+  const counts = await page.evaluate(() => window._usage.counts);
+  for (const key of ['dash_change_all', 'dash_attention_read', 'dash_pin_sports']) assert.equal(counts[key], 1, key);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('signed in: Today renders and every page opens without an error', {timeout: 60000}, async () => {
   const context = await browser.newContext({viewport: {width: 1280, height: 900}});
   await localOnly(context, fixtureBase);
