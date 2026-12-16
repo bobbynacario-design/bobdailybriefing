@@ -1,9 +1,9 @@
 {
   "schema": "daybook-grounding-latest/1",
-  "sequence": 36,
-  "generatedAt": "2026-12-15T14:58:22.937Z",
+  "sequence": 37,
+  "generatedAt": "2026-12-16T09:11:46.650Z",
   "manifest": {
-    "path": "releases/000036/manifest.json",
-    "sha256": "4aa78f9275d1dead459a90be2a89a5ca9bbfa5a9ca956ae2359aded7cc16e442"
+    "path": "releases/000037/manifest.json",
+    "sha256": "a547a489fd4d6e5ee4b55ee640486b64b77afdb4c89d6ec92bbc9fb3b918ad2f"
   }
 }
