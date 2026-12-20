@@ -65,6 +65,33 @@ test("core-tier stories are offered ahead of higher-scoring trade stories", () =
   assert.deepEqual(out.items.map((i) => i.title), ["Core", "Trade"]);
 });
 
+// 20 Dec 2026: 7 of the 14 places went to stories already run; 14 Dec: 8.
+test("stories recent briefings ran are left out before the places are filled", () => {
+  const items = [1, 2, 3, 4].map((i) => item({url: "https://www.news.example/story-" + i + "/?utm_source=rss", title: "Story " + i, score: 90 - i}));
+  const recent = {links: ["news.example/story-1"], titles: ["insurers lift power pole reserves"]};
+  items[2].title = "Insurers lift power-pole reserves";
+  const out = buildEvidence(newsDoc({items}), {now: NOW, maxItems: 2, recent});
+  assert.deepEqual(out.items.map((i) => i.title), ["Story 2", "Story 4"], "one by its link, one by its headline; the next fresh story takes the place");
+  assert.equal(out.givenCount, 2);
+  assert.equal(out.poolCount, 4, "the pool is still the whole feed");
+  assert.ok(!/Story 1|reserves/.test(out.block));
+});
+
+test("a given story does not hold one of the beat places", () => {
+  const beat = (n) => item({url: "https://ena.example/" + n, title: "Network " + n, tier: "context", lane: "beats", beat: "network", beatHit: true, score: 50 - n});
+  const trade = [1, 2, 3].map((i) => item({url: "https://news.example/t" + i, title: "Trade " + i, tier: "core", score: 90}));
+  const out = buildEvidence(newsDoc({items: trade.concat([1, 2, 3, 4].map(beat))}), {now: NOW, maxItems: 4, recent: {links: ["ena.example/1"], titles: []}});
+  assert.deepEqual(out.items.map((i) => i.title).filter((t) => /Network/.test(t)), ["Network 2", "Network 3", "Network 4"]);
+});
+
+test("a feed with nothing new is offered as it was, not left empty", () => {
+  const items = [1, 2].map((i) => item({url: "https://news.example/" + i, title: "Story " + i}));
+  const out = buildEvidence(newsDoc({items}), {now: NOW, recent: {links: ["news.example/1", "news.example/2"], titles: []}});
+  assert.equal(out.itemCount, 2);
+  assert.equal(out.givenCount, 2);
+  assert.equal(buildEvidence(newsDoc({items}), {now: NOW}).givenCount, 0, "no record, nothing left out");
+});
+
 test("the offer is capped and numbered from one", () => {
   const many = [];
   for (let i = 0; i < 30; i++) many.push(item({url: "https://news.example/" + i}));

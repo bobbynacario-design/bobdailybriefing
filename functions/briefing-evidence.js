@@ -50,6 +50,9 @@ const BEAT_ORDER = ["network", "trucking"];
 // so rather than quietly present old news as today's.
 const MAX_DOC_AGE_DAYS = 3;
 
+// The rule dropLinkReruns applies to the finished briefing, from the shared core.
+const {alreadyGiven} = require("./briefing-prompt-core");
+
 function text(value) {
   return String(value == null ? "" : value).trim();
 }
@@ -129,6 +132,14 @@ function groundingRank(item) {
 // Build the grounding payload from a news-<date> doc.
 // Returns null when there is nothing trustworthy to ground on; the caller then
 // falls back to the ungrounded prompt and records why.
+//
+// options.recent: buildRecentBriefings' record. Stories it ran are left out
+// before the places are filled. The feed lists a story for several days, so
+// over 7-20 Dec 2026 stories already given took 3 to 9 of the 14 places, most on
+// Sundays and Mondays (9, 7, 8 and 7), when the trade press adds little; those
+// briefings had 4 to 8 stories. Writing one up again wastes the place, since
+// dropLinkReruns takes it out. When everything was given, the list is offered as
+// before.
 function buildEvidence(newsDoc, options) {
   options = options || {};
   const nowMs = options.now == null ? Date.now() : Number(options.now);
@@ -141,8 +152,9 @@ function buildEvidence(newsDoc, options) {
     return {unavailable: "stale", ageDays: Math.round(age * 10) / 10, date: text(newsDoc.date)};
   }
 
-  const ranked = arr(newsDoc.items)
-    .filter((item) => text(item.title) && text(item.url))
+  const readable = arr(newsDoc.items).filter((item) => text(item.title) && text(item.url));
+  const fresh = readable.filter((item) => !alreadyGiven(item.url, item.title, options.recent));
+  const ranked = (fresh.length ? fresh : readable)
     .slice()
     .sort((a, b) => groundingRank(b) - groundingRank(a));
   // news/rank.js marks whether a beat story hit its own beat's terms; a doc
@@ -195,6 +207,7 @@ function buildEvidence(newsDoc, options) {
     ageDays: age == null ? null : Math.round(age * 10) / 10,
     itemCount: items.length,
     poolCount: arr(newsDoc.items).length,
+    givenCount: readable.length - fresh.length,
     feedsOk: feedsOk,
     feedsTotal: feedsTotal,
     sources: sources,

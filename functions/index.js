@@ -258,7 +258,9 @@ const {parseBriefing} = require("./briefing-parse");
 // them. NEVER throws: if the news feed is unreachable, stale or empty, the
 // briefing still generates on the pre-grounding prompt and records why, rather
 // than a news outage taking down briefing generation entirely.
-async function loadNewsEvidence(db) {
+// reading: the loadStandingContext read in progress. Its recent briefings keep
+// stories Bob was already given out of the offered list (buildEvidence).
+async function loadNewsEvidence(db, reading) {
   try {
     const pointer = await db.collection(BRIEFINGS_COLL).doc("news-latest").get();
     const value = pointer.exists && pointer.data() && pointer.data().value;
@@ -267,7 +269,8 @@ async function loadNewsEvidence(db) {
     const snap = await db.collection(BRIEFINGS_COLL).doc("news-" + value).get();
     if (!snap.exists) return {evidence: null, reason: "no-doc"};
 
-    const evidence = buildEvidence(snap.data());
+    const context = await reading;
+    const evidence = buildEvidence(snap.data(), {recent: context && context.recent});
     if (!evidence) return {evidence: null, reason: "no-doc"};
     if (evidence.unavailable) {
       return {evidence: null, reason: evidence.unavailable, ageDays: evidence.ageDays || null};
@@ -324,9 +327,9 @@ async function loadStandingContext(db, uid) {
       pointedDocument(db, "miro-latest", "miro-").catch(() => null),
       db.collection(JOURNAL_COLL).where("uid", "==", uid)
         .orderBy("saved", "desc").limit(100).get().catch(() => null),
-      // Fifteen: five days of headlines for the prompt, seven of links for
-      // dropLinkReruns, on a Monday all of last week, and fourteen days of ahas
-      // for dropAhaRepeat, each even after a same-day rebuild.
+      // Fifteen: five days of headlines for the prompt, fourteen of links for
+      // dropLinkReruns and buildEvidence, on a Monday all of last week, and
+      // fourteen days of ahas for dropAhaRepeat, each even after a same-day rebuild.
       recentBriefingDocs(db.collection(BRIEFINGS_COLL), uid, 15).catch(() => null),
       db.collection(BRIEFINGS_COLL).doc("accounts-" + uid).get().catch(() => null),
       // Numbers published last week, for Monday's look back (buildLastWeek).
@@ -356,7 +359,7 @@ async function loadStandingContext(db, uid) {
       watch: priorWatch(archive, phtDateKey()),
       // The last five briefings' headlines and watch lines, so a story only
       // comes back as an "Update:" that says what changed (briefing-prompt-core),
-      // and the last seven days' links.
+      // and the last fourteen days' links and headlines.
       recent: buildRecentBriefings(archive, phtDateKey()),
       // Mondays only: last week's stories and Numbers, sorted into his lines.
       week: buildLastWeek(archive, phtDateKey(), groundingChanges(groundingSnap)),
@@ -435,9 +438,10 @@ async function loadMarketFacts(db) {
 // One briefing for one account: the Generate button (generateBobDailyBriefing)
 // and the 05:40 build (buildMorningBriefing) both run this.
 async function buildBriefingFor(db, uid, dateLabel, model) {
+  const reading = loadStandingContext(db, uid);
   const [{evidence, reason: groundingReason}, context, facts, feedback, profile] = await Promise.all([
-    loadNewsEvidence(db),
-    loadStandingContext(db, uid),
+    loadNewsEvidence(db, reading),
+    reading,
     loadMarketFacts(db),
     loadReaderFeedback(db, uid),
     loadProfile(db, uid),
@@ -605,6 +609,8 @@ async function finishBriefing({model, dateLabel, briefing, searched, evidence, g
     snapshotAgeDays: evidence.ageDays,
     offered: evidence.itemCount,
     pool: evidence.poolCount,
+    // Feed stories left out of the offer because a recent briefing ran them.
+    given: evidence.givenCount,
     feedsOk: evidence.feedsOk,
     feedsTotal: evidence.feedsTotal,
     sources: evidence.sources,
@@ -673,12 +679,13 @@ async function finishBriefing({model, dateLabel, briefing, searched, evidence, g
     });
   }
 
-  // A story citing a page Bob was given in the last seven days is dropped
-  // unless it declares an "Update:" (18 Nov 2026: the AXIMA freight update and
-  // an APRA piece from 14 Nov came back word for word).
+  // A story on a page, or under a headline, Bob was given in the last fourteen
+  // days is dropped unless it declares an "Update:" (18 Nov 2026: the AXIMA
+  // freight update and an APRA piece from 14 Nov came back word for word; 19
+  // Dec: the 9 Dec high, under a new link).
   const linkRepeats = dropLinkReruns(briefing, context && context.recent);
   briefing.sections = linkRepeats.sections;
-  if (linkRepeats.dropped.length) logger.info("briefing stories dropped: link given in the last seven days", {count: linkRepeats.dropped.length});
+  if (linkRepeats.dropped.length) logger.info("briefing stories dropped: given in the last fourteen days", {count: linkRepeats.dropped.length});
   // The aha is checked last, after grounding and link checks may have dropped
   // stories, so its link chips only name stories the briefing still has.
   // Whether the model wrote one at all, so "none" (it wrote none: 1-8 Dec
