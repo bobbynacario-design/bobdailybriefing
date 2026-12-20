@@ -129,6 +129,15 @@ test('an automated series identifies as Daybook, and a refusal reads as blocked'
   assert.equal(w.state, 'blocked'); assert.match(w.detail, /refused Daybook's reader \(HTTP 403\)/);
 });
 
+test('an automated series is told the figure it last published', async () => {
+  const d = tempDirs(), seen = [];
+  const registry = [Object.assign({}, REGISTRY[0], { fetch: async ({ published }) => { seen.push(published && [published.observationKey, published.value]); return { observations: [] }; } })];
+  fs.writeFileSync(path.join(d.manual, 'award.json'), JSON.stringify(award(31.15)));
+  await run(opts(d, '2026-10-01T04:15:00Z', { registry }));
+  await run(opts(d, '2026-10-02T04:15:00Z', { registry }));
+  assert.deepEqual(seen, [null, ['2026-07-01', 31.15]]);
+});
+
 test('watch-only releases retain the exact facts bytes and digest', async () => {
   const d = tempDirs();
   fs.writeFileSync(path.join(d.manual, 'award.json'), JSON.stringify(award(31.15)));

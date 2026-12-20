@@ -165,6 +165,33 @@ test('a release Table 34 does not show yet is held quietly; a disagreement is bl
   await assert.rejects(bsp.fetchInflation({ fetch: source({ [bsp.TABLE34_URL]: 403 }).fetch, now: NOW }), /HTTP 403/);
 });
 
+// 15-20 Dec 2026: the publisher got a page without Table 34's heading, and a
+// figure published on 11 December read as "not published".
+test('an unreadable Table 34 does not unpublish the month already published, and still holds back a new one', async () => {
+  const first = runWith(inflationSeries, null, await bsp.fetchInflation({ fetch: source().fetch, now: NOW }), NOW);
+  const published = first.snapshot.facts[0];
+  const broken = { [bsp.TABLE34_URL]: '<html><table><tr><td>Maintenance</td></tr></table></html>' };
+  // The state it was in: the same figure, marked blocked by an earlier run.
+  const day1 = '2026-12-15T14:58:00Z', day2 = '2026-12-20T21:20:00Z';
+  const was = runWith(inflationSeries, asPrevious(first), await bsp.fetchInflation({ fetch: source(broken).fetch, now: day1 }), day1);
+  assert.equal(was.snapshot.watch[0].state, 'blocked', 'without the published figure it cannot tell');
+  const out = await bsp.fetchInflation({ fetch: source(broken).fetch, now: day2, published });
+  assert.deepEqual(out, { observations: [] });
+  const next = runWith(inflationSeries, asPrevious(was), out, day2);
+  assert.deepEqual([next.snapshot.watch[0].state, next.snapshot.watch[0].detail], ['published', 'Latest: 7.4% (2026-11), published 2026-12-04.']);
+  assert.equal(next.snapshot.facts.length, 1, 'the figure itself is untouched');
+  // December comes out and the table still cannot be read: not published, and said so.
+  const list = withRelease(8250, 'December inflation eases to 7.0 percent', '2027-01-04T16:00:00Z');
+  const held = await bsp.fetchInflation({ fetch: source({ ...broken, [bsp.RELEASES_URL]: list }).fetch, now: '2027-01-05T21:20:00Z', published });
+  assert.deepEqual([held.observations, held.status.state], [[], 'blocked']);
+  // The release now says another figure for the same month: not waved through.
+  const other = await bsp.fetchInflation({ fetch: source(broken).fetch, now: day2, published: { ...published, value: 7.3 } });
+  assert.equal(other.status.state, 'blocked');
+  // Read again, a table that disagrees is still reported.
+  const differs = await bsp.fetchInflation({ fetch: source({ [bsp.TABLE34_URL]: withTable34Cell('November', '7.5') }).fetch, now: day2, published });
+  assert.equal(differs.status.state, 'blocked');
+});
+
 test('the latest policy decision becomes a cross-checked record with the next meeting', async () => {
   const src = source();
   const out = await bsp.fetchPolicyRate({ fetch: src.fetch, now: NOW });

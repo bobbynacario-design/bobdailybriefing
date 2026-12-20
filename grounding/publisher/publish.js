@@ -119,7 +119,7 @@ function describeError(e) {
 
 // Run the automated series that are due. A refusal (401/403) is reported as
 // "blocked"; any other failure keeps the previous watch state for that series.
-async function runAutomated(registry, ops, now, fetchImpl, manualDir, retryOnly) {
+async function runAutomated(registry, ops, now, fetchImpl, manualDir, retryOnly, facts) {
   const observations = [], status = {}, checked = {};
   for (const series of registry) {
     if (typeof series.fetch !== 'function') continue;
@@ -131,8 +131,10 @@ async function runAutomated(registry, ops, now, fetchImpl, manualDir, retryOnly)
     const every = (series.cadenceHours || 24) * 3600000;
     if (!retry && last && Date.parse(now) - last < every) { status[series.seriesId] = { keep: true }; continue; }
     try {
-      // manualDir lets a watch compare the source with its reviewed capture.
-      const out = await series.fetch({ fetch: fetchImpl, userAgent: USER_AGENT, now, manualDir });
+      // manualDir lets a watch compare the source with its reviewed capture;
+      // published is the series' figure in the last release, or null.
+      const published = (facts || []).find((r) => r.seriesId === series.seriesId && (r.lifecycle === 'current' || r.lifecycle === 'corrected')) || null;
+      const out = await series.fetch({ fetch: fetchImpl, userAgent: USER_AGENT, now, manualDir, published });
       (out && out.observations || []).forEach((o) => observations.push(o));
       if (out && out.status) status[series.seriesId] = out.status;
       checked[series.seriesId] = { lastCheckedAt: now, lastOkAt: now, failures: 0, lastError: null, blocked: false };
@@ -223,7 +225,7 @@ async function run(opts) {
   }
   const manualDir = opts.manualDir || path.join(GROUNDING, 'manual');
   const manual = loadManual(manualDir);
-  const auto = await runAutomated(registry, ops, now, opts.fetchImpl || fetchWithIdentity, manualDir, opts.retryOnly);
+  const auto = await runAutomated(registry, ops, now, opts.fetchImpl || fetchWithIdentity, manualDir, opts.retryOnly, previous ? previous.facts : []);
   if (opts.retryOnly && !Object.keys(auto.checked).length) return { nothingToRetry: true };
   const result = produce({
     previous, registry, observations: manual.concat(auto.observations), seriesStatus: auto.status, now, producerCommit: producerCommit(),

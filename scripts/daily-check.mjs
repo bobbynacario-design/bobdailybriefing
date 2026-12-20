@@ -278,7 +278,17 @@ section('Backups');
   const newest = files && files.map((f) => Date.parse(String(f.update_time || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2'))).filter(Boolean).sort((a, b) => b - a)[0];
   if (!files) info('PokerHQ backup file not read.');
   else if (fresh(newest)) info('PokerHQ: newest backup ' + phtTime(newest) + ', ' + files.length + ' kept');
-  else warn('backup:pokerhq', 'No PokerHQ backup file in the last 8 days' + (newest ? ' (newest ' + phtTime(newest) + ')' : '') + '.');
+  else {
+    // The job writes no file in a week nothing changed, and says so in its log.
+    // That is a working backup when the file it names is there (20 Dec 2026: two
+    // quiet Sundays after the 6 Dec file read as a missed backup).
+    const from = new Date(Date.now() - 8.5 * 86400000).toISOString();
+    const logs = gcloud('logging read "resource.type=cloud_run_revision AND resource.labels.service_name=pokerhqweeklybackup AND textPayload:unchanged AND timestamp>=\\"' + from + '\\"" --limit 5');
+    const quiet = (logs || []).map((x) => ({at: Date.parse(x.timestamp), file: (/^Data unchanged since (\S+\.json);/.exec(String(x.textPayload || '')) || [])[1]}))
+      .filter((x) => x.file && files.some((f) => f.name === x.file)).sort((a, b) => b.at - a.at)[0];
+    if (quiet) info('PokerHQ: checked ' + phtTime(quiet.at) + ', nothing changed since the ' + phtTime(newest) + ' backup, ' + files.length + ' kept');
+    else warn('backup:pokerhq', 'No PokerHQ backup file in the last 8 days' + (newest ? ' (newest ' + phtTime(newest) + ')' : '') + (logs ? ', and no run said the data was unchanged' : '; its log could not be read') + '.');
+  }
 }
 
 // 6. GitHub: CI, publish and feed workflows over the last day.

@@ -306,7 +306,12 @@ function readReleaseList(ctx) {
 }
 const blocked = (detail, url) => ({ observations: [], status: { state: 'blocked', url: url || RELEASES_URL, detail } });
 
-// Headline inflation: ({ fetch, now }) -> { observations, status }.
+// Headline inflation: ({ fetch, now, published }) -> { observations, status }.
+// published: the figure in the last release, if any. A table that cannot be read
+// only matters while there is a figure to cross-check: from 15 to 20 Dec 2026
+// Daybook said November's 7.4% was "not published" though it had been in the app
+// since 11 December. Once the newest release's month and figure are published,
+// the series keeps reading as published, and a new month is still held back.
 async function fetchInflation(ctx) {
   const list = await readReleaseList(ctx);
   if (list.blocked) return blocked(list.blocked);
@@ -316,6 +321,8 @@ async function fetchInflation(ctx) {
   let table;
   try { table = parseTable34(tableBytes.toString('utf8')); } catch (e) {
     if (!(e instanceof SourceChanged)) throw e;
+    const have = ctx.published;
+    if (have && have.observationKey === rel.year + '-' + pad2(rel.month) && have.value === Number(rel.valueText)) return { observations: [] };
     return blocked('Not published: the BSP\'s Table 34 did not read as expected: ' + e.message + '.', TABLE34_URL);
   }
   const cell = table34Cell(table, rel.year, rel.month);
