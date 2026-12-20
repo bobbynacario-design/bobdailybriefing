@@ -4300,7 +4300,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
   </div>
 
   <div class="decision-actions">
-    <div class="decision-kicker">Capture from Radar in one tap. Use this tab to review what happened and what it says about your process.</div>
+    <div class="decision-kicker">Capture from Radar in one tap; each call comes back for review in two weeks. Use this tab to review what happened and what it says about your process.</div>
     <button class="btn-primary" onclick="openDecisionFormManual()">+ Manual note</button>
   </div>
 
@@ -4884,7 +4884,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
     <div class="help-card">
       <div class="help-h"><svg class="ico" aria-hidden="true"><use href="#i-decisions"/></svg> Called it? &amp; the meeting brief</div>
       <ul>
-        <li><b>Called it?</b> — every decision keeps the conviction (1–5) you gave it. When its <b>Review on</b> date comes, the row asks whether the read <b>Held</b>, <b>Broke</b> or stayed <b>Unclear</b> (or <b>Check in a week</b>). A question opened from an insight is settled by its answer; a market call keeps its status.</li>
+        <li><b>Called it?</b> — every decision keeps the conviction (1–5) you gave it. When its <b>Review on</b> date comes, the row asks whether the read <b>Held</b>, <b>Broke</b> or stayed <b>Unclear</b> (or <b>Check in a week</b>). A call logged from Radar gets that date by itself, two weeks on; change it with <b>Edit</b>. A question opened from an insight is settled by its answer; a market call keeps its status.</li>
         <li>The <b>Called it?</b> panel on Decisions compares how your very-sure, fairly-sure and tentative reads turned out, and says plainly whether being sure has meant being right. Conviction is compared band against band, never treated as a probability. Your weekly read sees the verdicts you gave that week.</li>
         <li><b>Meeting brief</b> — on Evidence, name a client, insurer or topic and tap <b>Build brief</b>. It gathers your last six weeks on it (briefing stories, dossiers, saved evidence, notes, decisions; at most six of any one kind), says what it used, searches the web for what is new, and gives where things stand, what happened lately (each with its source), your threads, three questions to ask and one thing to watch afterwards.</li>
         <li><b>Your threads</b> keep straight whose words are whose: <b>you noted</b> is only for your own notes and journal, a dossier or page is <b>you saved…</b>, and a briefing story is at most <b>your briefing flagged…</b>. The watch item only gives a date a source states.</li>
@@ -11199,6 +11199,10 @@ function radarDecisionSnapshot(s) {
     stop: s.stop == null ? null : s.stop
   };
 }
+// A call logged from Radar comes back for review two weeks on. Until 20 Dec 2026
+// it had no date, so nothing ever asked: four calls from 2 Oct to 17 Dec were
+// still open, none with a verdict. Counted from the day it is logged, since the
+// scan (Mon, Wed, Fri) can be days old.
 function radarDecisionDraft(s, action) {
   return {
     id: 'dec-radar-' + (radarAsOf || manilaDateKey()) + '-' + s.symbol,
@@ -11211,6 +11215,7 @@ function radarDecisionDraft(s, action) {
     reason: '',
     invalidator: '',
     createdDate: radarAsOf || manilaDateKey(),
+    reviewDate: new Date(Date.parse(manilaDateKey() + 'T00:00:00Z') + 14 * 86400000).toISOString().slice(0, 10),
     linkedSignal: radarDecisionSnapshot(s)
   };
 }
@@ -11219,9 +11224,10 @@ async function quickLogDecisionFromRadar(symbol, action) {
   if (!s) { showToast('Radar signal not found', 'warn'); return; }
   if (!window.fbSaveDecision) { showToast('Decision journal is not ready', 'error'); return; }
   try {
-    await window.fbSaveDecision(radarDecisionDraft(s, action));
+    var draft = radarDecisionDraft(s, action);
+    await window.fbSaveDecision(draft);
     var label = action === 'took' ? 'Took' : (action === 'skipped' ? 'Skipped' : 'Watched');
-    showToast(label + ' logged for ' + s.symbol, 'ok');
+    showToast(label + ' logged for ' + s.symbol + '. Back for review ' + shortDayLabel(draft.reviewDate), 'ok');
   } catch (e) {
     showToast('Decision save failed: ' + (e && e.message ? e.message : 'check rules'), 'error');
   }

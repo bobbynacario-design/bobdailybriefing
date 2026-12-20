@@ -1012,6 +1012,22 @@ test('a read due for review gets one-tap verdicts; an insight is settled by its 
   await context.setDecisionVerdict('q1','nonsense');
   assert.equal(saved.length,3); assert.equal(rendered,3);
 });
+// 20 Dec 2026: four calls logged from Radar since October were open, with no
+// review date and so no verdict.
+test('a call logged from Radar comes back for review in two weeks',async()=>{
+  const saved=[],toasts=[]; let form=null;
+  const {context}=environment(['radarDecisionSnapshot','radarDecisionDraft','quickLogDecisionFromRadar','openDecisionFormFromRadar'],{
+    radarAsOf:'2026-12-18',radarRegimeState:null,radarTakerRank:()=>71,manilaDateKey:()=> '2026-12-20',findRadarSignal:symbol=>symbol==='AVGO'?{symbol,name:'Broadcom',status:'confirmed',score:71,close:400,stop:380,why:'Leads its group',invalidation:'Closes below 380'}:null,
+    fbSaveDecision:async entry=>{saved.push(entry);},showToast:(text,kind)=>{toasts.push(kind+': '+text);},switchPage:()=>{},openDecisionForm:entry=>{form=entry;}});
+  context.document.querySelector=()=>({});
+  for(const action of ['watched','skipped','took']) await context.quickLogDecisionFromRadar('AVGO',action);
+  assert.deepEqual(saved.map(e=>e.action+' '+e.createdDate+' '+e.reviewDate),['watched 2026-12-18 2027-01-03','skipped 2026-12-18 2027-01-03','took 2026-12-18 2027-01-03'],'two weeks from the tap, not from the scan');
+  assert.match(toasts[0],/^ok: Watched logged for AVGO\. Back for review Sun 3 Jan/);
+  context.openDecisionFormFromRadar('AVGO');
+  assert.equal(form.reviewDate,'2027-01-03','the Note form starts with the same date, to change or clear');
+  await context.quickLogDecisionFromRadar('NOPE','watched');
+  assert.equal(saved.length,3);
+});
 test('an insight opens a reviewable decision form without saving it',()=>{
   let page, draft, saved=0, scrolled=0;
   const {context}=environment(['openDecisionFromInsight'],{document:{getElementById:()=>null,querySelector:()=>({})},switchPage:name=>{page=name;},openDecisionForm:value=>{draft=value;},manilaDateKey:()=> '2026-09-26',scrollTo:()=>{scrolled++;},fbSaveDecision:()=>{saved++;}});
