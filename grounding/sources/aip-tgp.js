@@ -70,7 +70,9 @@ function headingDay(text) {
 // Throws SourceChanged when it does not read as AIP's diesel table.
 function parsePage(html) {
   const title = (/<title>([^<]*)<\/title>/.exec(html) || [])[1];
-  if (!title || cellText(title) !== PAGE_TITLE) throw new SourceChanged('the page title is not "' + PAGE_TITLE + '"');
+  // Saying what came back tells a changed page from one that is not AIP's at all
+  // (on 16 and 21 Dec 2026 GitHub's runner got such a page; the laptop did not).
+  if (!title || cellText(title) !== PAGE_TITLE) throw new SourceChanged('the page title is ' + (title ? '"' + cellText(title).slice(0, 60) + '"' : 'missing') + ', not "' + PAGE_TITLE + '"');
   const at = html.indexOf('<h2>' + HEADING + '</h2>');
   if (at < 0) throw new SourceChanged('no "' + HEADING + '" heading');
   const end = html.indexOf('</table>', at);

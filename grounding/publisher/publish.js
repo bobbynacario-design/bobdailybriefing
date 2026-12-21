@@ -81,11 +81,15 @@ function loadManual(manualDir) {
   });
 }
 
+// A refusal names the server that sent it: Fair Work refused GitHub's runner on
+// 16 and 21 Dec 2026 but not the laptop, and the log could not say whether a
+// bot shield in front of the site was the one saying no.
 async function fetchOnce(url, init) {
   const res = await fetch(url, Object.assign({ signal: AbortSignal.timeout(20000) }, init || {}, {
     headers: Object.assign({ 'user-agent': USER_AGENT }, (init && init.headers) || {}),
   }));
-  if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status + ' from ' + url), { status: res.status, url });
+  const server = String((res.headers && res.headers.get && res.headers.get('server')) || '').replace(/[^\x20-\x7e]/g, '').slice(0, 40);
+  if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status + ' from ' + url + (server ? ' (server: ' + server + ')' : '')), { status: res.status, url, server });
   return res;
 }
 
@@ -337,4 +341,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { run, readPrevious, loadManual, writeRelease, retryingFetch, describeError, RELEASE_URL, USER_AGENT };
+module.exports = { run, readPrevious, loadManual, writeRelease, retryingFetch, fetchOnce, describeError, RELEASE_URL, USER_AGENT };

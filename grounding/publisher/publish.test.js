@@ -8,7 +8,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const V = require('../validate');
-const { run, retryingFetch, describeError } = require('./publish');
+const { run, retryingFetch, fetchOnce, describeError } = require('./publish');
 
 function fakeDb(initial) {
   const docs = Object.assign({}, initial);
@@ -196,6 +196,15 @@ test('a source that does not answer is asked once more, and answers count', asyn
   const res = await retryingFetch(flaky, 0)('https://example.org/search', { method: 'POST', body: 'q=212H' });
   assert.equal(res.status, 200);
   assert.deepEqual(urls, [['https://example.org/search', 'q=212H'], ['https://example.org/search', 'q=212H']]);
+});
+test('a refusal names the server that sent it', async () => {
+  const real = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({ ok: false, status: 403, headers: new Headers({ server: 'volt-adc' }) });
+    await assert.rejects(fetchOnce('https://example.org/x'), (e) => e.status === 403 && e.server === 'volt-adc' && e.message === 'HTTP 403 from https://example.org/x (server: volt-adc)');
+    globalThis.fetch = async () => ({ ok: false, status: 500, headers: new Headers() });
+    await assert.rejects(fetchOnce('https://example.org/x'), { message: 'HTTP 500 from https://example.org/x' });
+  } finally { globalThis.fetch = real; }
 });
 test('a source that answers with an HTTP error is not retried, and a second silence fails', async () => {
   let calls = 0;

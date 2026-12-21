@@ -115,7 +115,8 @@ test('it fails closed on anything it does not recognise', async () => {
     [PAGE.replace('Friday, 25th September 2026', 'Friday, 24th September 2026'), /is not a weekday date/],
     [PAGE.replace('<th>Thursday, 24th September 2026</th><th>Friday, 25th September 2026</th>', '<th>Friday, 25th September 2026</th><th>Thursday, 24th September 2026</th>'), /not in order/],
     [PAGE.replace('Prices are generally collated each weekday morning.', ''), /description no longer says "Prices are generally collated/],
-    [PAGE.replace('<title>Terminal Gate Prices', '<title>Page not found'), /page title/],
+    [PAGE.replace('<title>Terminal Gate Prices', '<title>Page not found'), /the page title is "Page not found \| Australian Institute of Petroleum", not "Terminal Gate Prices/],
+    [PAGE.replace(/<title>[^<]*<\/title>/, ''), /the page title is missing, not "Terminal Gate Prices/],
   ];
   for (const [page, pattern] of cases) {
     const { outs } = await runAll(page, THU);
