@@ -13,6 +13,9 @@ const bsp = require('./bsp');
 const fixture = (name) => fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
 const LIST = fixture('bsp-media-releases-2026-12-10.json');
 const TABLE34 = fixture('bsp-tab34-inf-2018-data-2026-12-10.html');
+// Table 34 as the BSP rebuilt it about 15 Dec 2026, fetched 2026-12-21 with
+// Daybook's user agent: the same figures in a new layout.
+const TABLE34_REBUILT = fixture('bsp-tab34-inf-2018-data-2026-12-21.html');
 const RRP = fixture('bsp-rrp-data-2026-12-10.html');
 const CALENDAR = fixture('bsp-events-calendar-2026-12-10.json');
 const RELEASES = [8168, 8133, 8115, 8120, 7853, 7424, 7767];
@@ -163,6 +166,20 @@ test('a release Table 34 does not show yet is held quietly; a disagreement is bl
   assert.deepEqual([noList.status.state, noList.status.detail], ['blocked', 'Not published: the BSP\'s media release list did not read as expected: the release list was not JSON.']);
   // A refusal is the publisher's to report: the fetch throws.
   await assert.rejects(bsp.fetchInflation({ fetch: source({ [bsp.TABLE34_URL]: 403 }).fetch, now: NOW }), /HTTP 403/);
+});
+
+test('Table 34 as the BSP rebuilt it in December reads the same figures as before', async () => {
+  const before = bsp.parseTable34(TABLE34), after = bsp.parseTable34(TABLE34_REBUILT);
+  for (const year of [2022, 2023, 2024, 2025]) for (let month = 1; month <= 12; month++) {
+    assert.equal(bsp.table34Cell(after, year, month), bsp.table34Cell(before, year, month), year + '-' + month);
+  }
+  assert.equal(bsp.table34Cell(after, 2026, 11), '7.4');
+  assert.equal(bsp.table34Cell(after, 2026, 12), '', 'December not out yet');
+  const out = await bsp.fetchInflation({ fetch: source({ [bsp.TABLE34_URL]: TABLE34_REBUILT }).fetch, now: '2026-12-20T21:20:00Z' });
+  assert.deepEqual([out.status, out.observations[0].observationKey, out.observations[0].value], [undefined, '2026-11', 7.4]);
+  // Still fails closed: another base year, or no source line.
+  assert.throws(() => bsp.parseTable34(TABLE34_REBUILT.replace('2018=100', '2025=100')), /not "Inflation Rates, 2018 = 100"/);
+  assert.throws(() => bsp.parseTable34(TABLE34_REBUILT.replace(/Source:\s+Philippine Statistics Authority/, 'Source: BSP')), /Philippine Statistics Authority/);
 });
 
 // 15-20 Dec 2026: the publisher got a page without Table 34's heading, and a

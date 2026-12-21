@@ -151,14 +151,18 @@ function parseTable34(html) {
   if (!t) throw changed('Table 34 has no table');
   const rows = [...t[0].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((r) => [...r[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((c) => textOf(c[1])));
   const all = rows.map((r) => r.join(' ')).join(' ');
-  if (!/Table 34 Inflation Rates/.test(all) || !/2018 = 100/.test(all)) throw changed('Table 34 is not "Inflation Rates, 2018 = 100"');
+  // About 15 Dec 2026 the BSP rebuilt the page: "2018=100" lost its spaces and
+  // the month names moved to the second column, with the same figures.
+  if (!/Table 34 Inflation Rates/.test(all) || !/2018 ?= ?100/.test(all)) throw changed('Table 34 is not "Inflation Rates, 2018 = 100"');
   if (!/Source: Philippine Statistics Authority/.test(textOf(html))) throw changed('Table 34 no longer names the Philippine Statistics Authority as its source');
   const head = rows.find((r) => !r[0] && r.filter(Boolean).length >= 2 && r.filter(Boolean).every((c) => /^\d{4}$/.test(c)));
   if (!head) throw changed('Table 34 has no row of years');
   const years = {};
   head.forEach((c, i) => { if (c) years[c] = i; });
   const out = {};
-  rows.forEach((r) => { if (MONTHS.indexOf(r[0]) >= 0) out[r[0]] = r; });
+  // A month's row: its first filled cell is the month's name. Its figures stay
+  // under the year heading's columns.
+  rows.forEach((r) => { const label = r.find(Boolean); if (MONTHS.indexOf(label) >= 0 && r.indexOf(label) <= 1) out[label] = r; });
   if (Object.keys(out).length !== 12) throw changed('Table 34 has ' + Object.keys(out).length + ' month rows');
   return { years, rows: out };
 }
