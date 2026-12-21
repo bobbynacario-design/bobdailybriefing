@@ -104,7 +104,16 @@ Object.entries(health.feeds || {}).sort().forEach(([name, f]) => {
 {
   const g = await get('grounding-latest');
   const stuck = ((g && g.watch) || []).filter((w) => w.state === 'blocked' || w.state === 'conflict');
-  if (stuck.length) warn('grounding:watch', 'Numbers not published (' + stuck.length + '): ' + stuck.map((w) => w.seriesId + ' ' + w.state).join(', ') + '. ' + String(stuck[0].detail || '').slice(0, 160));
+  // One reason per group: on 21 Dec 2026 the line gave Fair Work's 403 for all
+  // nine, though the diesel and BSP pages were read and did not parse.
+  const why = {};
+  stuck.forEach((w) => { const k = w.state + ': ' + String(w.detail || 'no detail').replace(/^Not published: /, '').slice(0, 150); (why[k] = why[k] || []).push(w.seriesId); });
+  const names = (ids) => {
+    const p = ids.reduce((a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(0, i); });
+    const stem = p.slice(0, p.lastIndexOf('_') + 1);
+    return ids.length > 2 && stem.length > 4 ? stem + '* (' + ids.length + ')' : ids.join(', ');
+  };
+  if (stuck.length) warn('grounding:watch', 'Numbers not published (' + stuck.length + '): ' + Object.entries(why).map(([k, ids]) => names(ids) + ' ' + k).join(' · '));
 }
 
 // 3. Radar: the 06:00 laptop task writes first and has no Claude key, and the
