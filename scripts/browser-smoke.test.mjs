@@ -144,6 +144,48 @@ test('owner: ✓ settles Needs your attention; What’s changed skips it, Market
   await context.close();
 });
 
+test('owner: Needs your attention counts what it folds, leaves games out, and hiding it keeps the live cards', {timeout: 60000}, async () => {
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  await page.addInitScript(() => { window.fbIsDaybookOwner = () => true; });
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  const box = page.locator('#today-attention'), changes = page.locator('#today-changes');
+  await page.evaluate(() => {
+    window._usage.counts = {};
+    window.mockUrgent = n => [{id:'sports-TEST', source:'Sports', title:'Test game', urgency:'act'}].concat(
+      Array.from({length:n}, (_, i) => ({id:'radar-T'+(i+1), source:'Radar', title:'T'+(i+1)+' / confirmed setup', urgency:'act'})));
+    TodayDashboard.priorities(mockUrgent(5));
+    const trip = document.getElementById('today-packing');
+    trip.hidden = false; trip.textContent = 'Test trip preparation';
+  });
+  assert.match(await box.innerText(), /Needs your attention · 5/i);
+  assert.doesNotMatch(await box.innerText(), /Test game/);
+  assert.equal(await box.locator('.dash-line').count(), 3);
+  assert.doesNotMatch(await changes.innerText(), /confirmed setup/);
+  await box.locator('[data-expand]', {hasText:'Show 2 more'}).click();
+  assert.equal(await box.locator('.dash-line').count(), 5);
+  // ✓ on a row past the third settles that row, not one of the first three.
+  await box.locator('[data-read]').nth(4).click();
+  assert.match(await box.innerText(), /Needs your attention · 4/i);
+  assert.doesNotMatch(await box.innerText(), /T5 \/ confirmed setup/);
+  await box.locator('[data-expand]', {hasText:'Show less'}).click();
+  assert.equal(await box.locator('.dash-line').count(), 3);
+  assert.equal(await page.evaluate(() => window._usage.counts.dash_attention_more), 2);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.locator('#dash-edit').click();
+  await page.locator('[data-section="attention"]').uncheck();
+  assert.equal(await box.isHidden(), true);
+  assert.equal(await page.locator('#today-packing').isVisible(), true);
+  assert.match(await changes.innerText(), /What’s changed · 4/i);
+  await page.locator('[data-section="attention"]').check();
+  assert.equal(await box.isVisible(), true);
+  assert.doesNotMatch(await changes.innerText(), /confirmed setup/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('signed in: Today renders and every page opens without an error', {timeout: 60000}, async () => {
   const context = await browser.newContext({viewport: {width: 1280, height: 900}});
   await localOnly(context, fixtureBase);
