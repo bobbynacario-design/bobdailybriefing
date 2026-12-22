@@ -14,6 +14,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {auditServer} from './preview-audit.js';
@@ -182,6 +183,71 @@ test('owner: Needs your attention counts what it folds, leaves games out, and hi
   await page.locator('[data-section="attention"]').check();
   assert.equal(await box.isVisible(), true);
   assert.doesNotMatch(await changes.innerText(), /confirmed setup/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('signed in, phone width: the loss-date lookup reads the release, checks a billed rate and copies', {timeout: 60000}, async () => {
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  const sha = text => createHash('sha256').update(text).digest('hex');
+  const rate = (key, value, to) => ({recordId:'ausgrid@'+key+'#r1', seriesId:'ausgrid', observationKey:key, revision:1, lifecycle:'superseded', value, range:null,
+    effectiveFrom:key, effectiveTo:to, kind:'regulated_fee', title:'Ausgrid field worker labour rate', unitCode:'aud_per_hour', basisCode:'x', scope:{jurisdiction:'NSW'},
+    publishedAt:key, evidence:[{role:'release', url:'https://example.org/rates', publisher:'Ausgrid'}]});
+  const facts = JSON.stringify([rate('2025-07-01', 204.17, '2026-06-30'), rate('2026-07-01', 213.5, '2027-06-30')]);
+  const manifest = JSON.stringify({files:[{name:'facts.json', sha256:sha(facts)}]});
+  let served = facts;
+  const asked = [];
+  await page.route('https://raw.githubusercontent.com/**', route => {
+    asked.push(route.request().url());
+    return route.fulfill({headers:{'access-control-allow-origin':'*'}, contentType:'application/json', body:route.request().url().endsWith('manifest.json') ? manifest : served});
+  });
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  const setUp = digest => page.evaluate(digest => {
+    window._usage.counts = {};
+    window._firebaseUid = window._firebaseUid || 'audit-fixture';
+    window.fbLoadGrounding = async () => ({schema:'daybook-grounding-mirror/1', sequence:7, manifestSha256:digest, releaseUrl:'https://raw.githubusercontent.com/x/y/grounding-data/grounding/latest.json', facts:[], watch:[]});
+    window.fbLoadBriefingsBetween = async () => [{saved:1, data:{date:'Sunday, June 21, 2026', sections:{interruptions:[{headline:'Sydney storm cuts power <b>', body:'', source:'ABC', url:'https://example.org/storm', grounded:true}]}}}];
+    window.copyCardText = text => { window.copiedText = text; };
+    switchPage('evidence', document.querySelector('.ntab[data-page="evidence"]'));
+  }, digest);
+  const look = async day => {
+    await page.locator('#loss-date').fill(day);
+    await page.locator('#loss-state').selectOption('NSW');
+    await page.locator('#lossdate-panel button[type=submit]').click();
+    await page.locator('#loss-out .gn-group').last().waitFor();
+    return page.locator('#loss-out').innerText();
+  };
+  await setUp(sha(manifest));
+  const june = await look('2026-06-20');
+  assert.match(june, /\$204\.17\/hour/);
+  assert.doesNotMatch(june, /213\.50/);
+  assert.match(june, /Sydney storm cuts power <b>/);
+  await page.locator('#loss-billed').fill('213.50');
+  assert.match(await page.locator('#loss-verdict').innerText(), /\$9\.33 above the published \$204\.17 \(4\.6%\)\. It equals the later rate/);
+  await page.locator('#loss-out .loss-head button').click();
+  const copied = await page.evaluate(() => window.copiedText);
+  for (const part of [/^Published figures for New South Wales on /, /204\.17/, /Billed rate check:/, /4\.6%/, /Source: https:\/\/example\.org\/storm/]) assert.match(copied, part);
+  assert.doesNotMatch(copied, /[–—’]/);
+  assert.match(await look('2026-07-01'), /\$213\.50\/hour/);
+  assert.equal(await page.locator('#loss-verdict').innerText(), '');
+  const counts = await page.evaluate(() => window._usage.counts);
+  assert.deepEqual([counts.loss_lookup, counts.loss_rate_check, counts.loss_copy_all], [2, 1, 1]);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  // The date and state stay on the device: only the two published files are asked for, once.
+  assert.deepEqual(asked.map(url => url.split('/releases/')[1]), ['000007/manifest.json', '000007/facts.json']);
+  // A file that does not match its digest is not used.
+  served = facts.replace('204.17', '999.99');
+  await page.evaluate(() => resetLossDate());
+  assert.equal(await page.locator('#loss-out').innerText(), '');
+  const bad = await look('2026-06-20');
+  assert.match(bad, /Only the latest figures could be read/);
+  assert.doesNotMatch(bad, /999\.99/);
+  await page.locator('#loss-date').fill('2099-01-01');
+  await page.locator('#lossdate-panel button[type=submit]').click();
+  assert.match(await page.locator('#loss-status').innerText(), /has not happened yet/);
   assert.deepEqual(errors, []);
   await context.close();
 });
