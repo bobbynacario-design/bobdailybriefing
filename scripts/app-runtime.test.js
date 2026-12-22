@@ -347,7 +347,7 @@ test('a member gets the member view: the AI controls hide, the notes show, nothi
   // Every control the server refuses for a member is marked owner-only.
   ['btn-sec owner-only" id="openai-generate-btn"','tool-chip owner-only" id="boost-compact-week"','boost-mirror owner-only" id="boost-mirror-panel"',
     'meeting-panel owner-only" id="meeting-panel"','paste-zone owner-only" id="research-gen"','btn-primary owner-only" onclick="toggleResearchGen()"',
-    'help-card help-wide owner-only">\n      <div class="help-h"><svg class="ico" aria-hidden="true"><use href="#i-coins"/></svg> LLM usage'].forEach(s=>assert.ok(html.includes(s),s));
+    'help-card help-wide owner-only">\n      <summary class="help-h"><svg class="ico" aria-hidden="true"><use href="#i-coins"/></svg> LLM usage'].forEach(s=>assert.ok(html.includes(s),s));
   assert.ok(html.includes('html[data-daybook-role="member"] .owner-only,html[data-daybook-role="member"] [data-card-act="deeper"],html[data-daybook-role="member"] .acct-row [data-account]{display:none!important}'));
   assert.ok(html.includes('html:not([data-daybook-role="member"]) .member-only{display:none!important}'));
   assert.ok(html.includes('class="help-card help-wide member-only" id="member-access-card"'));
@@ -488,7 +488,7 @@ test('Ask Daybook: errors are plain, and a saved answer keeps its sources but no
   assert.equal(saved.id,'ask:a1:answer','an :answer id keeps its long text in Evidence'); assert.equal(saved.source,'Ask'); assert.equal(saved.title,'Ask: Why ETH?');
   assert.equal(saved.detail,'Staking yield, up since.\nSources:\nS1 Decisions · ETH · 2026-07-21\nW1 CoinDesk https://coindesk.com/eth');
   // Members never see it: the bar, the answer and the key hint are owner-only.
-  ['<div class="ask-bar owner-only" id="ask-bar">','<div class="ask-out owner-only" id="ask-out" hidden','<span class="owner-only"> · a question + Enter asks</span>','<div class="help-card owner-only">\n      <div class="help-h"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg> Ask Daybook']
+  ['<div class="ask-bar owner-only" id="ask-bar">','<div class="ask-out owner-only" id="ask-out" hidden','<span class="owner-only"> · a question + Enter asks</span>','<details class="help-card owner-only">\n      <summary class="help-h"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg> Ask Daybook']
     .forEach(s=>assert.ok(html.includes(s),s));
 });
 // Send to… (October 2026): an answer goes to Evidence, a decision draft, To check, your take or the clipboard.
@@ -2219,7 +2219,7 @@ test('PSE watchlist: rows from the board or the list, a buy-below line, missing 
     alerts:[{symbol:'BDO',kind:'target',text:'BDO ₱112.00, at or below your ₱115.00'}],alertsAsOf:'2026-10-12'};
   const out=c.pseWatchHtml(d,w,null);
   assert.match(out,/Your watchlist · 3/);
-  assert.match(out,/After the 2026-10-12 close:<\/b> BDO ₱112\.00, at or below your ₱115\.00/);
+  assert.match(out,/After the Mon 12 Oct close:<\/b> BDO ₱112\.00, at or below your ₱115\.00/);
   assert.match(out,/Buy-below ₱115\.00 · <span style="color:var\(--green\)">at or below it at this close/);
   assert.match(out,/MREIT, Inc\./);assert.match(out,/Not found on PSE Edge: check the code/);
   assert.equal((out.match(/class="pse-star on"/g)||[]).length,3,'each watched code has a filled star');
@@ -2268,7 +2268,7 @@ test('PSE dividends, IPOs and company news: linked documents, honest empty state
     div12mPayouts:[{kind:'special',amount:1,exDate:'2026-07-01',payDate:'2026-07-20',edgeNo:edge}]});
   assert.match(detail,/gross trailing yield/);assert.match(detail,/History coverage incomplete/);
   assert.match(detail,/Special · ₱1\.00 per share/);assert.match(detail,/ex 2026-07-01 · payment 2026-07-20/);
-  assert.match(detail,/close 2026-10-12/);assert.match(detail,/Declaration ↗/);
+  assert.match(detail,/close Mon 12 Oct/);assert.match(detail,/Declaration ↗/);
   const ipo=c.pseIposHtml(d.events.ipos);
   assert.match(ipo,/<b>Mynt, Inc\.<\/b>/);assert.match(ipo,/latest notice 5 Oct/);
   assert.match(ipo,/openDiscViewer\.do\?edge_no=b{32}" target="_blank" rel="noopener noreferrer">How small investors apply ↗/);
@@ -2302,7 +2302,7 @@ test('PSE radar: honest verdict from the walk-back, top five as cards, everythin
     sectors:[{sector:'Property',regimeScore:25},{sector:'Holding firms',regimeScore:72}],signals},journal:j};
   const out=c.pseRadarHtml(pr,{AEV:{}},[{symbol:'AEV',cmpyId:'188'}]);
   assert.match(out,/Scored after the 12 Oct close/);
-  assert.match(out,/close 2026-10-09/,'older radar inputs display their own date');
+  assert.match(out,/close Fri 9 Oct/,'older radar inputs display their own date');
   assert.match(out,/PSE30 <b style="color:var\(--red\)">below<\/b> its 20-day/);
   assert.ok(out.indexOf('Holding firms <b>72')<out.indexOf('Property <b>25'),'strongest sector first');
   assert.equal((out.match(/class="card pse-rcard"/g)||[]).length,5,'top five as cards');
