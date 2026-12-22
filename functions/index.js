@@ -76,7 +76,7 @@ const {missingReportAction} = require("./webhook-event");
 const {buildCommandCenter} = require("./command-center-core");
 const {buildEvidence, verifyGrounding, searchUrls, urlKey} = require("./briefing-evidence");
 const {buildStandingContext, priorWatch, buildReaderFeedback, recentBriefingDocs} = require("./briefing-context");
-const {buildBriefingPrompt, CLAUDE_BRIEFING_SYSTEM, unnameRelevance, dropAiRoundups, cleanAha, cleanWildcard, cleanAiPick, aiPickDay, buildRecentBriefings, buildLastWeek, cleanWeek, countReruns, dropLinkReruns, dropAhaRepeat, storyDossierKey, cleanAccounts, DEFAULT_ACCOUNTS, profileBrief} = require("./briefing-prompt-core");
+const {buildBriefingPrompt, CLAUDE_BRIEFING_SYSTEM, unnameRelevance, dropAiRoundups, cleanAha, cleanWildcard, cleanAiPick, aiPickDay, buildRecentBriefings, buildLastWeek, cleanWeek, countReruns, dropLinkReruns, dropAhaRepeat, storyDossierKey, cleanAccounts, cleanFollows, DEFAULT_ACCOUNTS, profileBrief} = require("./briefing-prompt-core");
 const {morningBriefingPlan, morningBriefingDoc, morningBriefingKey} = require("./morning-briefing");
 const ClaudeBriefing = require("./claude-briefing");
 const {cleanStory, buildDossierPrompt, cleanDossier, keepDossiers, SYSTEM: DOSSIER_SYSTEM} = require("./story-dossier");
@@ -330,7 +330,7 @@ function groundingChanges(snap) {
 async function loadStandingContext(db, uid) {
   if (!uid) return {standing: null, watch: null, reason: "no-uid"};
   try {
-    const [radar, markets, decisionsSnap, briefingSnap, accountsSnap, groundingSnap] = await Promise.all([
+    const [radar, markets, decisionsSnap, briefingSnap, accountsSnap, groundingSnap, followsSnap] = await Promise.all([
       pointedDocument(db, "radar-latest", "radar-").catch(() => null),
       pointedDocument(db, "miro-latest", "miro-").catch(() => null),
       db.collection(JOURNAL_COLL).where("uid", "==", uid)
@@ -342,6 +342,8 @@ async function loadStandingContext(db, uid) {
       db.collection(BRIEFINGS_COLL).doc("accounts-" + uid).get().catch(() => null),
       // Numbers published last week, for Monday's look back (buildLastWeek).
       db.collection(BRIEFINGS_COLL).doc("grounding-latest").get().catch(() => null),
+      // The stories he follows (lib/story-follow.js); unreadable means none.
+      db.collection(BRIEFINGS_COLL).doc("follows-" + uid).get().catch(() => null),
     ]);
     // His accounts (Evidence, Your accounts), or the starter list until he keeps his own.
     const kept = accountsSnap && accountsSnap.exists ? cleanAccounts((accountsSnap.data() || {}).accounts) : [];
@@ -373,6 +375,7 @@ async function loadStandingContext(db, uid) {
       week: buildLastWeek(archive, phtDateKey(), groundingChanges(groundingSnap)),
       accounts: kept.length ? kept : DEFAULT_ACCOUNTS,
       accountsSource: kept.length ? "his" : "starter",
+      follows: followsSnap && followsSnap.exists ? (followsSnap.data() || {}).items || {} : {},
       reason: null,
     };
   } catch (error) {
@@ -643,6 +646,8 @@ async function finishBriefing({model, dateLabel, briefing, searched, evidence, g
     // How much of Bob's feedback shaped this briefing (null when none).
     feedback: feedback ? feedback.stats : null,
     accounts: context && context.accounts ? {count: context.accounts.length, source: context.accountsSource || ""} : null,
+    // How many followed stories the prompt named.
+    follows: cleanFollows(context && context.follows).length,
     // Which model wrote it; when Claude gave none, why gpt-5.5 did instead.
     model,
     fallback: fallback || null,
