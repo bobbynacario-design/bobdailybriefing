@@ -65,6 +65,7 @@ Object.keys(window).filter(function(key) { return /^fbLoad/.test(key) && key !==
 <script src="./lib/glance-core.js"></script>
 <script src="./lib/today-dashboard.js"></script>
 <script src="./lib/story-runs-core.js"></script>
+<script src="./lib/story-follow.js"></script>
 <script src="./lib/calls-score-core.js"></script>
 <script src="./lib/lifestyle-core.js"></script>
 <script src="./lib/life-records-core.js"></script>
@@ -418,6 +419,40 @@ window.fbLoadGoals = async function(uid) {
 window.fbSaveGoals = async function(uid, goals) {
   if (!uid || uid !== getUid()) throw new Error('Account changed');
   await setDoc(doc(db, COLL, 'goals-' + uid), {uid: uid, kind: 'goals', goals: goals, updatedAt: new Date().toISOString()}, {merge: true});
+};
+// Stories he follows (lib/story-follow.js): follows-<uid>, {uid, kind, items}.
+// It has no "saved" field: that is what marks a briefing in this collection.
+window.fbLoadFollows = async function(uid) {
+  if (!uid || uid !== getUid()) throw new Error('Account changed');
+  try {
+    var snap = await getDoc(doc(db, COLL, 'follows-' + uid));
+    return snap.exists() ? (snap.data().items || {}) : {};
+  } catch (e) {
+    if (e && e.code === 'permission-denied') return {};
+    throw e;
+  }
+};
+// change(items) returns the new items. It runs on what is saved now, so a
+// follow made on another device is kept.
+window.fbUpdateFollows = async function(change) {
+  var uid = getUid();
+  if (!uid) throw new Error('Sign in first');
+  var ref = doc(db, COLL, 'follows-' + uid);
+  var run = function() {
+    return runTransaction(db, async function(tx) {
+      var snap = await tx.get(ref), items = change(snap.exists() ? snap.data().items || {} : {});
+      if (uid !== getUid()) throw new Error('Account changed');
+      tx.set(ref, {uid: uid, kind: 'follows', items: items, updatedAt: new Date().toISOString()});
+      return items;
+    });
+  };
+  // A missing doc reads as denied under the shared rules: create our own, then retry.
+  try { return await run(); }
+  catch (e) {
+    if (!e || e.code !== 'permission-denied') throw e;
+    await setDoc(ref, {uid: uid, kind: 'follows'}, {merge: true});
+    return run();
+  }
 };
 // Health basics (lib/checkup-core.js): birth year, which screenings, and the
 // month he last had each check. Written whole, so a cleared month really goes.
@@ -3372,7 +3407,7 @@ body.light .hero-eyebrow,body.light .boost-kicker,body.light .boost-why,body.lig
 .boost-copy{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem;margin-top:1rem}#boost-export{width:100%;box-sizing:border-box;margin-top:.7rem;background:var(--bg);color:var(--txt);border:1px solid var(--rim);border-radius:var(--r-md);padding:.7rem;font-family:var(--sans);font-size:12px;line-height:1.6}#boost-export[hidden]{display:none}
 .boost-history article.is-found{border-left:2px solid var(--gold);padding-left:.7rem;background:var(--gold-dim)}.boost-history article.is-found:focus{outline:none}
 .boost-perspective .boost-why{margin:-.35rem 0 .7rem;font-family:var(--sans);font-size:11px;line-height:1.6;color:var(--txt3)}.boost-practice .boost-keys{margin:.35rem 0 0;font-family:var(--mono);font-size:11px;color:var(--txt3)}.boost-keys kbd{font-family:var(--mono);font-size:11px;padding:0 .3rem;border:1px solid var(--rim2);border-radius:var(--r-sm);background:var(--bg)}@media (hover:none),(pointer:coarse){.boost-practice .boost-keys{display:none}}
-.card-actions{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.55rem}.card-act{font-family:var(--sans);font-size:12px;padding:.25rem .55rem;border:1px solid var(--rim);border-radius:var(--r-md);background:transparent;color:var(--txt3);cursor:pointer;transition:all .15s;font-weight:500}.card-act:hover{color:var(--txt);border-color:var(--rim2)}.card-act:focus-visible{outline:2px solid var(--gold);outline-offset:2px}body.compact .card-actions{display:none}.run-badge{flex-shrink:0;margin-top:3px;margin-left:auto;padding:2px 7px;border:1px solid var(--line);border-radius:999px;font-family:var(--sans);font-size:11px;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;color:var(--txt3);font-weight:600}.run-badge.is-new{color:var(--blue);background:var(--blue-dim);border-color:transparent}.run-badge.is-seen{color:var(--gold);background:var(--gold-dim);border-color:transparent}.run-line{margin-top:.45rem;padding-left:.6rem;border-left:2px solid var(--line);font-size:12.5px;line-height:1.5;color:var(--txt3)}.run-line-then{font-style:italic;color:var(--txt2)}.run-line-figures.has-new{color:var(--txt2);font-weight:600}
+.card-actions{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.55rem}.card-act{font-family:var(--sans);font-size:12px;padding:.25rem .55rem;border:1px solid var(--rim);border-radius:var(--r-md);background:transparent;color:var(--txt3);cursor:pointer;transition:all .15s;font-weight:500}.card-act:hover{color:var(--txt);border-color:var(--rim2)}.card-act:focus-visible{outline:2px solid var(--gold);outline-offset:2px}body.compact .card-actions{display:none}.run-badge{flex-shrink:0;margin-top:3px;margin-left:auto;padding:2px 7px;border:1px solid var(--line);border-radius:999px;font-family:var(--sans);font-size:11px;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;color:var(--txt3);font-weight:600}.run-badge.is-new{color:var(--blue);background:var(--blue-dim);border-color:transparent}.run-badge.is-seen{color:var(--gold);background:var(--gold-dim);border-color:transparent}.run-line{margin-top:.45rem;padding-left:.6rem;border-left:2px solid var(--line);font-size:12.5px;line-height:1.5;color:var(--txt3)}.run-line-then{font-style:italic;color:var(--txt2)}.run-line-figures.has-new{color:var(--txt2);font-weight:600}.follow-line{margin-top:.55rem;padding:.5rem .7rem;border-left:2px solid var(--gold);background:var(--gold-dim);border-radius:0 var(--r-md) var(--r-md) 0;font-size:13px;line-height:1.5;color:var(--txt2);display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:center;justify-content:space-between}.follow-line q{font-style:italic}.follow-acts{display:flex;flex-wrap:wrap;gap:.4rem}.card-act[data-card-act="follow"][aria-pressed="true"]{color:var(--gold);border-color:var(--gold)}.follow-panel{margin-bottom:1.75rem;background:var(--bg2);border:1px solid var(--rim);border-radius:var(--r-lg);padding:.35rem 1.1rem}.follow-panel summary{cursor:pointer;padding:.6rem 0}.follow-name{font-weight:600;color:var(--txt)}.follow-note{font-size:12px;color:var(--txt3)}.follow-row{border-top:1px solid var(--rim);padding:.75rem 0}.follow-title{font-weight:600;font-size:15px;line-height:1.4;color:var(--txt)}.follow-last{font-size:13.5px;line-height:1.5;color:var(--txt2);margin-top:.2rem}.follow-time{font-size:13px;color:var(--txt2)}.follow-time ol{list-style:none;margin:.1rem 0 .5rem;padding:0}.follow-time li{display:grid;grid-template-columns:3.6rem minmax(0,1fr) auto;align-items:start;gap:.5rem;padding:.35rem 0;line-height:1.5;overflow-wrap:anywhere}.follow-time a{color:var(--blue)}.follow-jump{appearance:none;background:none;border:0;padding:0;font:inherit;color:var(--blue);text-align:left;cursor:pointer}.follow-jump:hover{text-decoration:underline}.follow-jump:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.follow-time .follow-acts{padding-bottom:.4rem}.follow-quiet{padding:.2rem 0}.follow-day{color:var(--txt3);white-space:nowrap}@media(max-width:620px){.follow-line .card-act,.follow-panel .card-act{min-height:40px;min-width:40px}.follow-jump{padding:.35rem 0}}
 .boost-past{margin:1.2rem 0 .4rem;padding:.9rem 1.1rem;border:1px dashed var(--line);border-radius:var(--r-lg);background:var(--bg)}.boost-past[hidden]{display:none}.boost-past-text{font-family:var(--serif);font-size:17px;line-height:1.45;color:var(--txt);margin:.35rem 0 .3rem;padding:0;border:0;overflow-wrap:anywhere}.boost-past-sub{font-size:12px;line-height:1.55;color:var(--txt3);margin:0 0 .55rem}.boost-past-actions{display:flex;flex-wrap:wrap;gap:.45rem}.boost-past-actions[hidden]{display:none}.boost-past #boost-past-status:empty{display:none}
 .start-here{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.7rem 1rem;margin:0 0 1rem;padding:.85rem clamp(1rem,2.5vw,1.4rem);border:1px solid var(--line);border-radius:var(--r-lg);background:var(--bg2)}.start-here[hidden]{display:none}.start-here-text{min-width:0;flex:1 1 260px}.start-here-main{font-family:var(--serif);font-size:18px;line-height:1.35;color:var(--txt);margin:.15rem 0;overflow-wrap:anywhere}.start-here-then{font-size:12px;line-height:1.5;color:var(--txt3)}.start-here-then:empty{display:none}.start-here-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}.start-here-actions [hidden]{display:none}
 .watch-reminders{margin:0 0 1.6rem;padding:1rem clamp(1rem,2.5vw,1.4rem);border:1px solid var(--rim);border-radius:var(--r-lg);background:var(--bg2)}.watch-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem 1rem;margin-bottom:.6rem}.watch-head h2{font-family:var(--serif);font-size:19px;font-weight:500;margin:0}.watch-head .boost-kicker{margin:0}.watch-reminder{padding:.7rem 0;border-top:1px solid var(--rim)}.watch-reminder:first-child{border-top:0}.watch-reminder-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.2rem .8rem}.watch-reminder-head strong{font-size:14px;font-weight:600;color:var(--txt)}.watch-reminder.is-overdue .watch-reminder-head .boost-kicker{color:var(--amber)}.watch-reminder-from{margin:.25rem 0 .5rem;font-size:13px;line-height:1.5;color:var(--txt2);overflow-wrap:anywhere}.watch-reminder-from a{color:var(--gold);text-decoration:none}.watch-reminder-actions{display:flex;flex-wrap:wrap;gap:.4rem}#boost-reminder-upcoming-wrap{margin-top:.6rem;font-size:12px;color:var(--txt2)}#boost-reminder-upcoming-wrap summary{cursor:pointer;font-family:var(--sans);font-size:12px;font-weight:500}#boost-reminder-upcoming-wrap[hidden],.watch-reminders[hidden]{display:none}.card-act[data-card-act="remind"][aria-pressed="true"]{color:var(--amber);border-color:var(--amber)}
@@ -4869,6 +4904,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
       <summary class="help-h"><svg class="ico" aria-hidden="true"><use href="#i-news"/></svg> Reading the briefing</summary>
       <ul>
         <li><b>Draft a note</b> — under a dossier, pick who it is for (your accounts, or a colleague) and, if you like, your angle. You get a short email written only from that dossier, with its links added at the end: edit it there, then <b>Open in Gmail</b>, <b>Open in Outlook</b> or <b>Copy</b>. Daybook sends nothing. Its figures and dates are checked against the dossier, and any it cannot find are listed in amber. To show whether it saves you time, Daybook keeps how much you edited each draft here before opening it in your mail, and asks afterwards how much you changed it there (it cannot see edits in Gmail or Outlook).</li>
+        <li><b>Follow</b> — on any story, keeps an eye on it for you. When a later briefing carries something new on it, the card says which story it belongs to and which figures are new, and <b>Stories you follow</b> at the top of the briefing lists it with a dated timeline, where <b>✕</b> takes out a report and <b>Stop following</b> ends it. Matching is by the words the reports share, with no AI: a clear match joins by itself, and a doubtful one asks you first. A report you take out stays out. The morning build is also told what you follow, so it looks for news on it, and leaves it out when there is none. Up to 12 stories.</li>
         <li><b>Go deeper</b> — on any story, a short dossier opens under the card: what happened, how it came about, the key numbers, the BI and claims angle, who is exposed, three questions to ask a client, what would change the read, and its sources (only pages the search really returned). It is kept, so opening it again costs nothing; <b>Save to Evidence</b> files it with its sources, <b>Share</b> sends the story, its link and the dossier as plain text, and <b>Open as decision</b> starts a journal draft from it. <b>Rebuild</b> (tap twice) searches again and replaces it. What would change the read only gives a date when a source states one. Up to ten new ones a day.</li>
         <li><b>Share briefing</b> — beside Copy briefing: every story with its link and why it matters, plus each Go deeper already built on the day's stories, as plain text for an email, WhatsApp or Teams. On a phone it opens the share sheet; on a computer it copies, ready to paste. It never builds a dossier, so it costs nothing, and whoever gets it needs no Daybook account.</li>
         <li><b>How stories are ranked</b> — <span class="help-pill" style="color:var(--green)">HIGH</span> means you would act on it or raise it this week; being about insurance or BI earns a story its place, not the label. The link to your files has to be in the story itself, not reasoned into it, and a story about other people's losses or the wider market stays medium unless it changes one of your files. A running story stays high only when what changed asks something new of you. So some days have one or two highs, and some none. A market close (PSEi, ASX, the peso) is not a story on its own: those numbers are in the strip at the top, and a move only earns a card through its cause. The <b>→ Why it matters</b> line starts with the substance, never a stock opener.</li>
@@ -5512,6 +5548,7 @@ function clearPrivateSession() {
   if (window.resetPseResearch) window.resetPseResearch();
   if (window.resetClientNotes) window.resetClientNotes();
   if (window.resetLossDate) window.resetLossDate();
+  if (window.resetStoryFollows) window.resetStoryFollows();
   if (window.resetScout) window.resetScout();
   if (window.resetDaybookCalendar) window.resetDaybookCalendar();
   if (window.resetWeeklyReview) window.resetWeeklyReview();
@@ -6925,7 +6962,7 @@ var USAGE_LABELS = {
   page_today:'Today', page_command:'Morning 5', page_evidence:'Evidence', page_decisions:'Decisions', page_research:'Research', page_timeline:'Timeline',
   page_history:'History', page_help:'Help', page_radar:'Radar', page_journal:'Journal', page_miro:'Markets', page_sports:'Sports', page_flights:'Trips', page_shopping:'Clothing', page_rentals:'Rentals', page_calendar:'Calendar', page_pse:'PSE', page_trends:'Trends',
   grooming_done:'Grooming: done', grooming_plan:'Grooming: plan a session', grooming_add:'Grooming: add an item',
-  card_deeper:'Go deeper', card_note:'Note this (story)', card_cite:'Copy citation', fn_copygroundingcitation:'Numbers: copy for report', paid_open:'Scout: opened a paid-work ad', paid_applied:'Scout: marked a paid job applied', paid_hide:'Scout: paid job not for me', loss_lookup:'Loss-date lookup', loss_rate_check:'Loss-date lookup: checked a billed rate', loss_copy:'Loss-date lookup: copied a figure', loss_copy_all:'Loss-date lookup: copied all', card_read:'Mark read', card_evidence:'Save story to Evidence',
+  card_deeper:'Go deeper', card_follow:'Follow a story', follow_stop:'Followed story: stop', follow_add:'Followed story: added a report', follow_not:'Followed story: not this one', follow_jump:'Followed story: went to the new report', follow_open:'Followed story: opened a report', follow_timeline:'Followed story: timeline', card_note:'Note this (story)', card_cite:'Copy citation', fn_copygroundingcitation:'Numbers: copy for report', paid_open:'Scout: opened a paid-work ad', paid_applied:'Scout: marked a paid job applied', paid_hide:'Scout: paid job not for me', loss_lookup:'Loss-date lookup', loss_rate_check:'Loss-date lookup: checked a billed rate', loss_copy:'Loss-date lookup: copied a figure', loss_copy_all:'Loss-date lookup: copied all', card_read:'Mark read', card_evidence:'Save story to Evidence',
   card_more:'More like this', card_less:'Less like this', card_remind:'Remind me',
   aha_save:'Aha: save insight', aha_decision:'Aha: open as decision', aha_note:'Aha: write my take', aha_check:'Aha: check later', aha_link:'Aha: jump to a story',
   dossier_save:'Dossier: save to Evidence', dossier_share:'Dossier: share', fn_sharebriefing:'Share briefing', dossier_decision:'Dossier: open as decision', dossier_note:'Dossier: draft a note', dossier_rebuild:'Dossier: rebuild', dossier_close:'Dossier: close',
@@ -6962,7 +6999,7 @@ var USAGE_LABELS = {
   checkin_pick:'Check-in: picked this week’s commitment', checkin_later:'Check-in: not now', checkin_yes:'Check-in: yes, moved it forward', checkin_no:'Check-in: no'
 };
 // The features worth knowing about when unused: shown under "Not used lately".
-var USAGE_WATCH = ['card_deeper', 'aha_save', 'aha_decision', 'aha_check', 'account_brief', 'call_badge', 'btn_meeting-run', 'fn_setdecisionverdict',
+var USAGE_WATCH = ['card_deeper', 'card_follow', 'aha_save', 'aha_decision', 'aha_check', 'account_brief', 'call_badge', 'btn_meeting-run', 'fn_setdecisionverdict',
   'btn_boost-mirror-run', 'btn_boost-goals-edit', 'btn_boost-trial-save', 'card_remind', 'card_more', 'dossier_decision', 'page_command', 'page_timeline', 'mirror_try',
   'fn_savecommandevidence', 'fn_commandtogglepin', 'fn_commanddismiss', 'command_why', 'push_open', 'checkin_pick', 'checkin_yes', 'today_ask', 'today_ask_chip',
   'dash_change_open', 'dash_change_read', 'dash_change_all', 'dash_attention_open', 'dash_attention_read', 'btn_dash-edit', 'glance_clothing'];
@@ -15487,7 +15524,7 @@ function renderBriefing(options) {
       secHTML += '<div class="card-top"><div class="card-hl">'+esc(st.headline)+'</div><span class="rel-badge '+bc+'">'+score.toUpperCase()+'</span></div>';
       secHTML += '<div class="card-body">'+esc(st.body)+'</div>';
       secHTML += srcHTML(st);
-      secHTML += '<div class="card-actions"><button type="button" class="card-act" data-card-act="note" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" title="Open today’s reflection on this story">✎ Note this</button><button type="button" class="card-act" data-card-act="cite" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" title="Copy headline, source, date and link">⧉ Copy citation</button><button type="button" class="card-act" data-card-act="read" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" aria-pressed="false" title="Count this story as read">Mark read</button><button type="button" class="card-act" data-card-act="evidence" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" title="Save this story, with its link, to an evidence set">＋ Evidence</button><button type="button" class="card-act" data-card-act="deeper" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" aria-expanded="false" title="A short dossier: background, the numbers, the BI angle, who is exposed and questions for a client">'+uiIcon('research')+' Go deeper</button>'+(String(st.watch_metric || '').trim() ? '<button type="button" class="card-act" data-card-act="remind" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" aria-pressed="false" title="Bring this watch metric back on Today when it is due">' + uiIcon('clock') + ' Remind me</button>' : '')+'</div>';
+      secHTML += '<div class="card-actions"><button type="button" class="card-act" data-card-act="note" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" title="Open today’s reflection on this story">✎ Note this</button><button type="button" class="card-act" data-card-act="follow" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" aria-pressed="false" title="Mark new reports on this story in later briefings">＋ Follow</button><button type="button" class="card-act" data-card-act="cite" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" title="Copy headline, source, date and link">⧉ Copy citation</button><button type="button" class="card-act" data-card-act="read" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" aria-pressed="false" title="Count this story as read">Mark read</button><button type="button" class="card-act" data-card-act="evidence" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" title="Save this story, with its link, to an evidence set">＋ Evidence</button><button type="button" class="card-act" data-card-act="deeper" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" aria-expanded="false" title="A short dossier: background, the numbers, the BI angle, who is exposed and questions for a client">'+uiIcon('research')+' Go deeper</button>'+(String(st.watch_metric || '').trim() ? '<button type="button" class="card-act" data-card-act="remind" data-sec="'+esc(id)+'" data-idx="'+storyIndex+'" aria-pressed="false" title="Bring this watch metric back on Today when it is due">' + uiIcon('clock') + ' Remind me</button>' : '')+'</div>';
       secHTML += '</div>';
       // Column 2: Bob's relevance note.
       secHTML += '<div class="card-aside">';
@@ -15632,6 +15669,7 @@ function copyCardText(text, button, message) {
 // Badges go in by a pass over the cards, so they appear whether the archive
 // arrives before or after the briefing is on screen.
 function applyStoryRuns() {
+  if (window.applyStoryFollows) window.applyStoryFollows();
   if (!_currentData || !window.StoryRunsCore) return;
   var runs = window.StoryRunsCore.storyRuns(_currentData, window._briefingHistory || []);
   document.querySelectorAll('#today-out .card-actions [data-card-act="note"]').forEach(function(button) {
@@ -15807,6 +15845,8 @@ document.addEventListener('click', function(event) {
   var url = /^https?:\/\//i.test(String(st.url || '')) ? String(st.url) : '';
   if (button.dataset.cardAct === 'note') {
     if (!window.noteBriefingStory || !window.noteBriefingStory({headline:st.headline, source:st.source || '', url:url})) showToast('Sign in to keep notes on a story', 'warn');
+  } else if (button.dataset.cardAct === 'follow') {
+    if (window.toggleStoryFollow) window.toggleStoryFollow(st, button.dataset.sec);
   } else if (button.dataset.cardAct === 'remind') {
     var set = window.toggleBriefingReminder ? window.toggleBriefingReminder({headline:st.headline, source:st.source || '', url:url, metric:st.watch_metric || '', horizon:st.horizon || ''}) : false;
     if (set === false) showToast('Sign in to set reminders', 'warn');

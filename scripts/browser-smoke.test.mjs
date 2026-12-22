@@ -347,6 +347,69 @@ test('signed in: Note this on a briefing card takes you to the note on About you
   await context.close();
 });
 
+test('signed in, phone width: following a story marks its next report, asks about a doubtful one, and stops', {timeout: 60000}, async () => {
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  // Two briefings: 9 December with the story, 17 December with what came next.
+  await page.evaluate(() => {
+    const words = i => 'q'+String.fromCharCode(97+i%26)+String.fromCharCode(97+Math.floor(i/26)), story = (headline, body, url) => ({headline, body, source:'ABC', url:url || '', grounded:true, relevance:'r', relevance_level:'med'});
+    const day = (date, insurance) => ({date, markets:{}, sections:{insurance}});
+    const filler = Array.from({length:70}, (_, i) => story('Report '+words(i)+'one '+words(i)+'two', 'Analysts at '+words(i)+'three expect higher prices.'));
+    window.days = {old:day('2026-12-01', filler), first:day('2026-12-09', [story('Woolworths shuts online shopping after further cyber incident', 'The retailer took its website down. A spokesperson for Woolworths said orders would be refunded.')]),
+      next:day('2026-12-17', [story('Update: Woolworths says online shopping stays shut until 2027 <b>', 'The outage at Woolworths has cost $180 million, and online orders stay off.', 'https://example.org/2027'),
+        story('Directors face cover questions once Woolworths reopens', 'Lawyers expect shareholder suits against the retailer over refunded orders. Policies written before June may exclude governance failures, and brokers want wording tested. Premiums for large companies could climb again next renewal season.'),
+        story('Perth storm cuts power to thousands', 'Crews worked overnight to repair lines after lightning.')])};
+    window._usage.counts = {}; window.saved = {}; window.writes = 0;
+    window.fbLoadFollows = async () => structuredClone(window.saved);
+    window.fbUpdateFollows = async change => { window.writes++; window.saved = structuredClone(change(structuredClone(window.saved))); return structuredClone(window.saved); };
+    window.open_ = (key, history) => { window._briefingHistory = history.map(k => ({key:k, saved:1, data:window.days[k]})); document.getElementById('raw-input').value = JSON.stringify(window.days[key]); renderBriefing({readOnly:true}); };
+    resetStoryFollows();
+    open_('first', ['old', 'first']);
+  });
+  const card = text => page.locator('#today-out .card', {hasText:text}), follow = text => card(text).locator('[data-card-act="follow"]');
+  await page.waitForFunction(() => document.querySelector('#today-out [data-card-act="follow"]'));
+  assert.equal(await page.locator('#follow-panel').count(), 0);
+  await follow('Woolworths shuts').click();
+  await page.locator('#follow-panel').waitFor();
+  assert.equal(await follow('Woolworths shuts').getAttribute('aria-pressed'), 'true');
+  assert.match(await page.locator('#follow-panel summary').first().innerText(), /1 · nothing new in this briefing/);
+  // The next briefing: the clear one joins, the doubtful one asks, the storm is left alone.
+  await page.evaluate(() => open_('next', ['old', 'first', 'next']));
+  await card('stays shut until 2027').locator('.follow-line').waitFor();
+  assert.match(await card('stays shut until 2027').locator('.follow-line').innerText(), /From a story you follow: .*Woolworths shuts online shopping[^]*New figures since 9 Dec: \$180 million/);
+  assert.match(await card('Directors face').locator('.follow-line').innerText(), /Part of a story you follow\?/);
+  assert.equal(await card('Perth storm').locator('.follow-line').count(), 0);
+  assert.match(await page.locator('#follow-list > summary').innerText(), /1 new report in this briefing/);
+  assert.match(await page.locator('#follow-panel .follow-last').innerText(), /New: Woolworths says online shopping stays shut until 2027 <b> ↓/);
+  await card('Directors face').getByRole('button', {name:'Yes, add it'}).click();
+  await page.waitForFunction(() => /2 new reports/.test(document.querySelector('#follow-list > summary').textContent));
+  await card('Directors face').getByRole('button', {name:'Not this story'}).click();
+  await page.waitForFunction(() => /1 new report in/.test(document.querySelector('#follow-list > summary').textContent));
+  assert.equal(await card('Directors face').locator('.follow-line').count(), 0, 'a refused report is not asked about again');
+  await page.locator('#follow-panel .follow-time summary').click();
+  assert.deepEqual(await page.locator('#follow-panel .follow-day').allInnerTexts(), ['17 Dec', '9 Dec']);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  // Drawing the page again finds nothing new, so nothing more is written.
+  const writes = await page.evaluate(async () => { const n = window.writes; applyStoryRuns(); applyStoryRuns(); await new Promise(r => setTimeout(r, 50)); return [n, window.writes]; });
+  assert.deepEqual(writes, [4, 4]);
+  // A failed save says so and changes nothing.
+  await page.evaluate(() => { window.good = window.fbUpdateFollows; window.fbUpdateFollows = async () => { throw new Error('offline'); }; });
+  await page.locator('#follow-panel').getByRole('button', {name:'Stop following'}).click(); // the timeline is still open
+  await page.waitForFunction(() => /Could not save/.test(document.body.innerText));
+  assert.equal(await page.locator('#follow-panel .follow-row').count(), 1);
+  await page.evaluate(() => { window.fbUpdateFollows = window.good; });
+  await page.locator('#follow-panel').getByRole('button', {name:'Stop following'}).click();
+  await page.locator('#follow-panel').waitFor({state:'detached'});
+  assert.deepEqual(await page.evaluate(() => Object.keys(window.saved)), []);
+  const counts = await page.evaluate(() => window._usage.counts);
+  assert.deepEqual([counts.card_follow, counts.follow_add, counts.follow_not, counts.follow_timeline, counts.follow_stop], [1, 1, 1, 1, 2]);
+  assert.deepEqual(errors.filter(e => !/offline/.test(e)), []);
+  await context.close();
+});
+
 test('signed in: stories are badged New, Day 2 or Seen, with the seen-before line', {timeout: 60000}, async () => {
   const context = await browser.newContext({viewport: {width: 1280, height: 900}});
   await localOnly(context, fixtureBase);
