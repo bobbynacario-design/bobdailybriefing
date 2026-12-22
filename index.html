@@ -2066,7 +2066,7 @@ a.src:hover{color:var(--txt);border-color:var(--txt3)}
 .radar-pill{font-family:var(--sans);font-size:12px;padding:.35rem .7rem;border-radius:999px;border:1px solid var(--rim);background:transparent;color:var(--txt3);cursor:pointer;transition:all .15s;font-weight:500}
 .radar-pill:hover{color:var(--txt2);border-color:var(--txt3)}
 .radar-pill.active{color:var(--gold);background:var(--gold-dim);border-color:rgba(201,168,76,.3)}
-.radar-pill-n{opacity:.55;margin-left:.35rem}
+.radar-pill-n{color:var(--txt2);margin-left:.35rem}
 .radar-subfilter{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin:0 0 1rem}
 .radar-subfilter-label{font-family:var(--sans);font-size:11px;color:var(--txt3);letter-spacing:.08em;text-transform:uppercase;margin-right:.1rem;font-weight:600}
 .radar-pill.sub{font-size:11px;padding:.28rem .6rem}
@@ -2137,7 +2137,7 @@ a.src:hover{color:var(--txt);border-color:var(--txt3)}
 .radar-wildcard .radar-taker-title{color:var(--purple)}
 .radar-wildcard .radar-nugget{border-color:rgba(155,111,232,.22)}
 .radar-wildcard .radar-near-miss{border-style:dashed}
-.radar-wildcard .radar-nugget-action{color:var(--purple);border-color:rgba(155,111,232,.32);background:var(--purple-dim)}
+.radar-wildcard .radar-nugget-action{color:var(--purple);border-color:rgba(155,111,232,.32);background:var(--bg2)}
 .radar-wildcard .radar-nugget-upside{color:var(--green)}
 .radar-wildcard-score{font-family:var(--mono);font-size:11px;color:var(--txt3);letter-spacing:.04em;margin-top:.25rem;white-space:nowrap}
 .radar-disclaimer{font-family:var(--sans);font-size:11px;color:var(--txt3);line-height:1.7;margin-top:1.5rem;padding-top:1rem;border-top:1px solid var(--rim)}
@@ -2186,7 +2186,7 @@ summary.flights-group{font-size:14px}
 .daycal-week span{text-align:center;font-family:var(--sans);font-size:11px;color:var(--txt3);padding:.4rem 0}
 .daycal-day{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;background:var(--bg2);color:var(--txt);border:1px solid var(--rim);border-radius:var(--r-md);min-height:105px;min-width:0;text-align:left;padding:.35rem;cursor:pointer;overflow:hidden}
 .daycal-day:hover,.daycal-day:focus-visible{border-color:var(--gold);outline:2px solid var(--gold-dim)}
-.daycal-day.is-other{opacity:.55}.daycal-day.is-today .daycal-number{background:var(--gold);color:var(--bg);border-radius:var(--r-sm);padding:0 .25rem}
+.daycal-day.is-other{opacity:.72}.daycal-day.is-today .daycal-number{background:var(--gold);color:var(--bg);border-radius:var(--r-sm);padding:0 .25rem}
 .daycal-day.is-selected{border-color:var(--gold);background:var(--gold-dim)}
 .daycal-number{font-family:var(--sans);font-size:12px;align-self:flex-start;margin-bottom:.25rem}
 .daycal-bar{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid var(--gold);background:var(--bg3);border-radius:0 var(--r-sm) var(--r-sm) 0;padding:.15rem .2rem;font-size:11px;line-height:1.4;margin:.15rem 0}
@@ -2530,7 +2530,6 @@ summary.flights-group{font-size:14px}
 .decision-opt{color:var(--txt3);opacity:.7;letter-spacing:.04em;text-transform:none}
 .decision-field input:focus,.decision-field select:focus,.decision-field textarea:focus{border-color:var(--gold)}
 .decision-row{background:var(--bg2);border:1px solid var(--rim);border-radius:var(--r-lg);padding:.8rem .95rem;margin-bottom:.55rem}
-.decision-row.closed{opacity:.86}
 .decision-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;margin-bottom:.45rem}
 .decision-asset{font-family:var(--serif);font-size:18px;font-weight:700;color:var(--txt);line-height:1.2}
 .decision-meta{display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.35rem}
@@ -2813,6 +2812,7 @@ a.pse-sym:hover{text-decoration:underline}
 .hist-delete{position:absolute;top:.75rem;right:.75rem;background:transparent;border:1px solid transparent;border-radius:var(--r-md);color:var(--txt3);cursor:pointer;font-size:14px;padding:2px 6px;transition:all .15s;opacity:0}
 .hist-card:hover .hist-delete{opacity:1}
 .hist-delete:hover{color:var(--red);border-color:var(--red);background:var(--red-dim)}
+:where(.page [id]){scroll-margin-top:96px}
 .empty-state{padding:2.5rem 1.25rem;text-align:center;color:var(--txt3);font-size:13px;line-height:1.6;border:1px dashed var(--rim2);border-radius:var(--r-lg)}.empty-state.is-loading{border-color:transparent}.empty-state.is-loading::before{content:'';display:block;box-sizing:border-box;width:20px;height:20px;margin:0 auto .8rem;border-radius:50%;border:2px solid var(--line);border-top-color:var(--gold);animation:genspin .9s linear infinite}@media(prefers-reduced-motion:reduce){.empty-state.is-loading::before{animation:none}}
 .load-more-wrap{text-align:center;margin-top:1.25rem}
 
@@ -2827,7 +2827,7 @@ a.pse-sym:hover{text-decoration:underline}
 .research-file-name{font-family:var(--sans);font-size:11px;color:var(--green)}
 .report-badge{font-family:var(--sans);font-size:11px;padding:2px 7px;border-radius:999px;background:var(--purple-dim);color:var(--purple);border:1px solid rgba(155,111,232,.25)}
 /* Reports keep the delete control visible (History hides it until hover) */
-#research-out .hist-delete{opacity:.7;border-color:var(--rim2)}
+#research-out .hist-delete{opacity:1;border-color:var(--rim2)}
 #research-out .hist-card:hover .hist-delete{opacity:1}
 .report-badge.gen{background:rgba(240,168,50,.12);color:var(--amber);border-color:rgba(240,168,50,.3)}
 .report-badge.err{background:var(--red-dim);color:var(--red);border-color:rgba(232,92,92,.3)}
@@ -2855,7 +2855,7 @@ a.pse-sym:hover{text-decoration:underline}
 .digest-item{font-size:13px;color:var(--txt2);line-height:1.65;margin-bottom:.3rem;padding-left:.75rem;border-left:2px solid var(--rim2)}
 
 /* ── KBD HINT ── */
-.kbd-hint{font-family:var(--mono);font-size:11px;color:var(--txt3);letter-spacing:.04em;opacity:.6}
+.kbd-hint{font-family:var(--mono);font-size:11px;color:var(--txt3);letter-spacing:.04em}
 .kbd{background:var(--bg3);border:1px solid var(--rim2);border-radius:var(--r-sm);padding:1px 5px;font-size:11px}
 
 /* ── TAB BADGES ── */
