@@ -83,6 +83,7 @@ export function parseCrocs(body,checkedAt){
     });
   });
 }
+export const nikeId=code=>id('nike:'+code);
 export function parseNike(html,checkedAt){
   const $=load(html);let data;try{data=JSON.parse($('#__NEXT_DATA__').text());}catch{return [];}
   const groups=data?.props?.pageProps?.initialState?.Wall?.productGroupings || [];
@@ -94,7 +95,7 @@ export function parseNike(html,checkedAt){
     if(url.origin!=='https://www.nike.com' || !url.pathname.startsWith('/ph/t/'))return [];seen.add(p.productCode);
     // Nike's subtitle names the garment ("Men's Golf Polo"); the title often doesn't.
     const kind=p.productType==='FOOTWEAR'?'Footwear':category(name+' '+subtitle);if(!kind)return [];
-    return [{id:id('nike:'+p.productCode),brand:'Nike',...(typeof p.productCode==='string'?{styleCode:p.productCode}:{}),name:String(name+' · '+subtitle).slice(0,140),color:String(p.displayColors?.colorDescription || '').slice(0,90),category:kind,image:p.colorwayImages?.portraitURL || p.colorwayImages?.squarishURL || '',price,originalPrice,currency:'PHP',url:url.href,checkedAt,channel:'online',availableSizes:null,sizeSystem:'Unverified',shipping:null}];
+    return [{id:nikeId(p.productCode),brand:'Nike',...(typeof p.productCode==='string'?{styleCode:p.productCode}:{}),name:String(name+' · '+subtitle).slice(0,140),color:String(p.displayColors?.colorDescription || '').slice(0,90),category:kind,image:p.colorwayImages?.portraitURL || p.colorwayImages?.squarishURL || '',price,originalPrice,currency:'PHP',url:url.href,checkedAt,channel:'online',availableSizes:null,sizeSystem:'Unverified',shipping:null}];
   });
 }
 // One listing per men's product colour with a marked-down size in stock online.
@@ -115,7 +116,8 @@ function shopSize(raw,{waist,footwear}){
   return /^(\d{2})(?:\/\d{2}|\d{2})$/.exec(s)?.[1] || {SM:'S',MD:'M',LG:'L'}[s] || s.replace(/^(XXS|XS|S|M|L|XL|XXL|[2-5]XL) R$/,'$1');
 }
 const escapeRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-export function parseShopify(source,products,checkedAt){
+// any: the saved-price watch (clothing-saved.js) also wants a colour back at full price.
+export function parseShopify(source,products,checkedAt,{any=false}={}){
   const host=new URL(source.url).origin,rows=[];
   for(const p of products || []){
     const type=String(p.product_type || ''),tags=Array.isArray(p.tags)?p.tags:[],title=String(p.title || '');
@@ -146,9 +148,9 @@ export function parseShopify(source,products,checkedAt){
     const made=[];
     for(const [color,variants] of groups){
       const size=v=>sizeAt<0?'':shopSize(value(v,sizeAt),{waist:waistAt>=0,footwear});
-      const deals=variants.filter(v=>v.available===true && Number(v.price)>0 && Number(v.compare_at_price)>Number(v.price));
+      const deals=variants.filter(v=>v.available===true && Number(v.price)>0 && (any || Number(v.compare_at_price)>Number(v.price)));
       if(!deals.length)continue;
-      const best=deals.reduce((m,v)=>Number(v.price)<Number(m.price)?v:m),price=Number(best.price),originalPrice=Number(best.compare_at_price);
+      const best=deals.reduce((m,v)=>Number(v.price)<Number(m.price)?v:m),price=Number(best.price),originalPrice=Number(best.compare_at_price)>price?Number(best.compare_at_price):undefined;
       const sizeRun=[...new Set(variants.map(size).filter(Boolean))],availableSizes=[...new Set(deals.map(size).filter(Boolean))];
       if(footwear && sizeAt>=0 && !availableSizes.length)continue;
       const identity=catalogueIdentity(brand,p,best);
@@ -156,9 +158,9 @@ export function parseShopify(source,products,checkedAt){
       made.push({id:id(source.id+':'+p.id+':'+color),brand,...(source.retailer?{retailer:source.retailer}:{}),name,...(identity.styleCode?{styleCode:identity.styleCode}:{}),color:(color || identity.publishedColor || tagColors[0] || (titleColor?titleColor[2]:'')).slice(0,80),category:kind,image,price,originalPrice,currency:'PHP',url:host+'/products/'+encodeURIComponent(p.handle)+'?variant='+best.id,checkedAt,channel:'online',availableSizes:sizeAt<0 || !availableSizes.length?null:availableSizes,...(sizeRun.length?{sizeRun}:{}),sizeSystem,shipping:null,...(deals.some(v=>Number(v.price)!==price)?{priceFrom:true}:{})});
     }
     // Three colours of one product at most, deepest markdown first.
-    rows.push(...made.sort((a,b)=>a.price/a.originalPrice-b.price/b.originalPrice).slice(0,3));
+    rows.push(...(any?made:made.sort((a,b)=>a.price/a.originalPrice-b.price/b.originalPrice).slice(0,3)));
   }
-  return rows.sort((a,b)=>a.price/a.originalPrice-b.price/b.originalPrice).slice(0,source.max || 45);
+  return any?rows:rows.sort((a,b)=>a.price/a.originalPrice-b.price/b.originalPrice).slice(0,source.max || 45);
 }
 export function mallCandidates(html){const $=load(html);return [...new Set($('a[href]').map((_,e)=>{const a=$(e),text=a.text()+' '+(a.find('img').attr('alt') || '');if(!/uniqlo|h\s*&\s*m|nike|adidas|crocs|zalora/i.test(text))return null;try{const u=new URL(a.attr('href'),'https://www.smsupermalls.com');return u.origin==='https://www.smsupermalls.com' && u.pathname.startsWith('/smdeals/')?(u.search='',u.href):null;}catch{return null;}}).get().filter(Boolean))].slice(0,8);}
 export function parseMall(html,url,checkedAt){

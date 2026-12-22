@@ -252,6 +252,50 @@ test('signed in, phone width: the loss-date lookup reads the release, checks a b
   await context.close();
 });
 
+test('owner, phone width: a saved item that got cheaper is on Today until Clothing has shown it', {timeout: 60000}, async () => {
+  const context = await browser.newContext({viewport: {width: 390, height: 844}});
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  await page.goto(fixtureBase + '/');
+  await page.locator('#dash-edit').waitFor();
+  await page.evaluate(async () => {
+    const at = new Date().toISOString(), day = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), savedAt = '2026-12-03T01:00:00.000Z';
+    const shoe = {id: 'shoe', name: 'Pegasus <i>42</i> · Running', brand: 'Nike', category: 'Footwear', price: 5000, originalPrice: 8000, url: 'https://www.nike.com/ph/t/pegasus/IQ-1', checkedAt: savedAt, savedAt, sizeSystem: 'US men', availableSizes: ['8.5']};
+    const row = (price, fell) => ({updatedAt: at, items: {shoe: {state: 'page', savedAt, now: {price, originalPrice: 8000, checkedAt: at}, mark: fell ? {price, day} : {price: 5000}}}});
+    let prefsReads = 0;
+    window.fbIsDaybookOwner = () => true;
+    window.fbLoadShopping = async () => ({generatedAt: at, items: [], sources: [], promos: [], campaigns: []});
+    window.fbLoadShoppingPrefs = async () => { prefsReads++; return {saved: ['shoe'], savedDeals: [shoe]}; };
+    window.fbLoadShoppingStylist = async () => null;
+    window.fbLoadShoppingWatch = async () => window.__watch;
+    window.__steady = async () => { window.__watch = row(5000, false); const n = prefsReads; await renderTodayGlance(); return prefsReads - n; };
+    window.__fall = async price => { window.__watch = row(price, true); await renderTodayGlance(); };
+  });
+  const line = page.locator('#today-opportunities [data-track="glance_saved"]');
+  assert.equal(await page.evaluate(() => window.__steady()), 0, 'no fall: his profile is not read for this line');
+  assert.equal(await line.count(), 0);
+  await page.evaluate(() => window.__fall(3999));
+  await line.waitFor();
+  assert.match(await line.textContent(), /Saved Nike Pegasus <i>42<\/i> now ₱3,999, was ₱5,000 · check your size/);
+  await line.click();
+  const list = page.locator('#shopping-drops');
+  await list.locator('li').waitFor();
+  assert.match(await list.textContent(), /Cheaper since you saved it · 1.*₱3,999 ₱5,000 ₱1,001 less than when you saved it \(20%\).*Check that your size is in stock.*Open at Nike/s);
+  assert.equal(await list.locator('a').getAttribute('data-track'), 'drop_open');
+  await page.waitForFunction(() => { const h = document.querySelector('#shopping-drops h3').getBoundingClientRect(); return h.top > 0 && document.elementFromPoint(h.left + 5, h.top + 5)?.closest('#shopping-drops'); });
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+  assert.ok(fits, 'no sideways scroll');
+  await page.evaluate(() => { switchPage('today', null); return renderTodayGlance(); });
+  await page.waitForTimeout(300);
+  assert.equal(await line.count(), 0, 'Clothing has shown it, so Today stops');
+  await page.evaluate(() => { document.getElementById('shopping-saved').checked = true; renderShoppingDeals(); });
+  assert.match(await page.locator('#shopping-results').textContent(), /Price changed since saving.*Saved ₱5,000.*Latest observed ₱3,999 · down ₱1,001 since saving/s);
+  await page.evaluate(() => resetShopping());
+  assert.equal(await list.innerHTML(), '', 'cleared on sign-out');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('signed in: Today renders and every page opens without an error', {timeout: 60000}, async () => {
   const context = await browser.newContext({viewport: {width: 1280, height: 900}});
   await localOnly(context, fixtureBase);

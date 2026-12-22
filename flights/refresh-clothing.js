@@ -8,7 +8,8 @@ import {recordRunHealth} from '../lib/feed-health.js';
 import {recordUsage} from '../lib/llm-usage.js';
 import {clothingRefreshDecision} from './clothing-refresh-policy.js';
 import {TAG_MODEL,TAG_FEATURE,cleanTagStore,pruneTagStore,tagNewItems,attachTags,tagClient} from './clothing-tags.js';
-import {STYLIST_MODEL,STYLIST_FEATURE,runStylist,phtDay} from './clothing-stylist.js';
+import {watchSaved,savedSummary} from './clothing-saved.js';
+import {loadShopping,STYLIST_MODEL,STYLIST_FEATURE,runStylist,phtDay} from './clothing-stylist.js';
 const dry=process.argv.includes('--dry-run'),checkOnly=process.argv.includes('--check-only'),ifNeeded=process.argv.includes('--if-needed'),tagsOnly=process.argv.includes('--tags-only'),force=process.argv.includes('--force') || process.env.CLOTHING_FORCE==='1',started=Date.now(),checkedAt=new Date().toISOString();
 let db;
 const doc=id=>db.collection('briefings-bob').doc(id);
@@ -42,6 +43,21 @@ async function stylist(feed,{force=false}={}){
     return r.summary;
   }catch(e){return 'stylist failed: '+String(e.message || e).slice(0,160);}
 }
+// Every saved deal's price, wherever it is now (clothing-saved.js). A failure
+// never stops the scan; the app shows the last check with its own date.
+async function savedWatch(feed){
+  try{
+    const {C}=loadShopping(),notes=[],docs=(await db.collection('briefings-bob').where('kind','==','shopping-prefs').get()).docs.filter(d=>d.data().uid && d.id==='shopping-prefs-'+d.data().uid);
+    for(const d of docs){
+      const uid=d.data().uid,saved=C.cleanPrefs(d.data()).savedDeals,ref=doc('shopping-saved-'+uid),was=await ref.get();
+      if(!saved.length && !was.exists)continue;
+      const items=await watchSaved({saved,items:feed.items,prior:was.exists?was.data().items:{},checkedAt});
+      await ref.set(JSON.parse(JSON.stringify({uid,kind:'shopping-saved',updatedAt:checkedAt,items})));notes.push(savedSummary(items));
+    }
+    console.log(JSON.stringify({saved:notes}));
+    return notes.join('; ') || 'no saved items to price';
+  }catch(e){return 'saved prices failed: '+String(e.message || e).slice(0,160);}
+}
 async function main(){
   if(dry && (checkOnly || ifNeeded || tagsOnly))throw Error('Use --dry-run separately from freshness checks and --tags-only.');
   let previous=null,prior=null,decision={needed:true,mode:'full',sourceIds:CLOTHING_SOURCE_IDS,reason:'Full collection requested.'};
@@ -73,7 +89,7 @@ async function main(){
   const tagged=await photoTags(built.feed).catch(e=>({feed:built.feed,store:null,summary:'photo check failed: '+String(e.message || e).slice(0,160)})),feed=tagged.feed,bytes=Buffer.byteLength(JSON.stringify(feed));
   if(bytes>850000)throw Error('Clothing feed exceeds size budget; previous feed preserved.');
   const batch=db.batch();batch.set(doc('shopping-latest'),feed);batch.set(doc('shopping-history'),{products:built.history,updatedAt:checkedAt});if(tagged.store)batch.set(doc('shopping-tags'),tagged.store);await batch.commit();
-  const styled=await stylist(feed);
-  await recordRunHealth(db,'shopping',{status:'ok',durationMs:Date.now()-started,asOf:feed.generatedAt.slice(0,10),message:(decision.mode==='sources'?'Retried '+results.length+' sources; full scan time unchanged. ':'')+feed.items.length+' priced markdowns, '+feed.promos.length+' dated branch offers; '+tagged.summary+'; '+styled+'.'});
+  const watched=await savedWatch(feed),styled=await stylist(feed);
+  await recordRunHealth(db,'shopping',{status:'ok',durationMs:Date.now()-started,asOf:feed.generatedAt.slice(0,10),message:(decision.mode==='sources'?'Retried '+results.length+' sources; full scan time unchanged. ':'')+feed.items.length+' priced markdowns, '+feed.promos.length+' dated branch offers; '+tagged.summary+'; '+watched+'; '+styled+'.'});
 }
 main().catch(async e=>{console.error(e.message);if(db && !tagsOnly)await recordRunHealth(db,'shopping',{status:'failed',durationMs:Date.now()-started,message:e.message});process.exitCode=1;});
