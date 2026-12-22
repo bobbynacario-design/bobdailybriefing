@@ -195,7 +195,9 @@ test('signed in, phone width: the loss-date lookup reads the release, checks a b
   const rate = (key, value, to) => ({recordId:'ausgrid@'+key+'#r1', seriesId:'ausgrid', observationKey:key, revision:1, lifecycle:'superseded', value, range:null,
     effectiveFrom:key, effectiveTo:to, kind:'regulated_fee', title:'Ausgrid field worker labour rate', unitCode:'aud_per_hour', basisCode:'x', scope:{jurisdiction:'NSW'},
     publishedAt:key, evidence:[{role:'release', url:'https://example.org/rates', publisher:'Ausgrid'}]});
-  const facts = JSON.stringify([rate('2025-07-01', 204.17, '2026-06-30'), rate('2026-07-01', 213.5, '2027-06-30')]);
+  const wages = {...rate('2026-Q2', 3.9, null), recordId:'wpi@2026-Q2#r1', seriesId:'wpi', effectiveFrom:null, kind:'index', title:'Wage Price Index', unitCode:'pct', scope:{jurisdiction:'AU'}, publishedAt:'2026-08-19'};
+  const diesel = {...wages, recordId:'diesel@2026-10-02#r1', seriesId:'diesel', observationKey:'2026-10-02', title:'Diesel, Sydney', unitCode:'aud_cents_per_litre', scope:{jurisdiction:'NSW'}, publishedAt:'2026-10-02'};
+  const facts = JSON.stringify([rate('2025-07-01', 204.17, '2026-06-30'), rate('2026-07-01', 213.5, '2027-06-30'), wages, diesel]);
   const manifest = JSON.stringify({files:[{name:'facts.json', sha256:sha(facts)}]});
   let served = facts;
   const asked = [];
@@ -213,8 +215,9 @@ test('signed in, phone width: the loss-date lookup reads the release, checks a b
     window.copyCardText = text => { window.copiedText = text; };
     switchPage('evidence', document.querySelector('.ntab[data-page="evidence"]'));
   }, digest);
-  const look = async day => {
+  const look = async (day, work = '') => {
     await page.locator('#loss-date').fill(day);
+    await page.locator('#loss-work').fill(work);
     await page.locator('#loss-state').selectOption('NSW');
     await page.locator('#lossdate-panel button[type=submit]').click();
     await page.locator('#loss-out .gn-group').last().waitFor();
@@ -225,16 +228,29 @@ test('signed in, phone width: the loss-date lookup reads the release, checks a b
   assert.match(june, /\$204\.17\/hour/);
   assert.doesNotMatch(june, /213\.50/);
   assert.match(june, /Sydney storm cuts power <b>/);
+  assert.match(june, /Published 19 Aug 2026, after the loss date/);
+  assert.equal(await page.locator('#loss-out .loss-late').count(), 1);
   await page.locator('#loss-billed').fill('213.50');
   assert.match(await page.locator('#loss-verdict').innerText(), /\$9\.33 above the published \$204\.17 \(4\.6%\)\. It equals the later rate/);
   await page.locator('#loss-out .loss-head button').click();
   const copied = await page.evaluate(() => window.copiedText);
-  for (const part of [/^Published figures for New South Wales on /, /204\.17/, /Billed rate check:/, /4\.6%/, /Source: https:\/\/example\.org\/storm/]) assert.match(copied, part);
+  for (const part of [/^Published figures for New South Wales on /, /204\.17/, /Billed rate check:/, /4\.6%/, /Source: https:\/\/example\.org\/storm/,
+    /Wage Price Index.*\n  Published after 20 June 2026, the loss date\.\n/, /\nLimits:\n/, /Not on file for this date: Diesel, Sydney, on file from 2 October 2026\./, /regulated maximum rates/, /not proof of what caused a loss/]) assert.match(copied, part);
   assert.doesNotMatch(copied, /[–—’]/);
   assert.match(await look('2026-07-01'), /\$213\.50\/hour/);
   assert.equal(await page.locator('#loss-verdict').innerText(), '');
   const counts = await page.evaluate(() => window._usage.counts);
   assert.deepEqual([counts.loss_lookup, counts.loss_rate_check, counts.loss_copy_all], [2, 1, 1]);
+  // Work done in the next rate year: the labour rate moves, the rest does not.
+  const split = await look('2026-06-20', '2026-07-10');
+  assert.match(split, /\$213\.50\/hour/);
+  assert.match(split, /work done 10 Jul 2026/i);
+  assert.match(split, /Wage Price Index/);
+  await page.locator('#loss-out .loss-head button').click();
+  assert.match(await page.evaluate(() => window.copiedText), /on 20 June 2026 \(labour and award wages on 10 July 2026, the day the work was done\):/);
+  await page.locator('#loss-work').fill('2026-06-19');
+  await page.locator('#lossdate-panel button[type=submit]').click();
+  assert.match(await page.locator('#loss-status').innerText(), /work date is before the loss date/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   // The date and state stay on the device: only the two published files are asked for, once.
   assert.deepEqual(asked.map(url => url.split('/releases/')[1]), ['000007/manifest.json', '000007/facts.json']);
@@ -242,6 +258,7 @@ test('signed in, phone width: the loss-date lookup reads the release, checks a b
   served = facts.replace('204.17', '999.99');
   await page.evaluate(() => resetLossDate());
   assert.equal(await page.locator('#loss-out').innerText(), '');
+  assert.equal(await page.locator('#loss-work').inputValue(), '');
   const bad = await look('2026-06-20');
   assert.match(bad, /Only the latest figures could be read/);
   assert.doesNotMatch(bad, /999\.99/);
