@@ -1761,6 +1761,9 @@ window._fbReady = true;
   /* Corners: --r-sm for tags and small chips, --r-md for buttons and fields,
      --r-lg for cards and panels; pills use 999px. */
   --r-sm:6px;--r-md:8px;--r-lg:12px;
+  /* Behind product photos, the same in both themes: shops shoot on pale grey,
+     so a photo that does not fill its frame shows no edge. */
+  --photo:#EFEEEC;
   /* Off-white rather than #fff: as legible (16:1 on cards) with less glare on near-black. */
   --txt:#EEF1F5;--txt2:#BAC2CF;--txt3:#98A3B5;
 }
@@ -2158,7 +2161,7 @@ a.src:hover{color:var(--txt);border-color:var(--txt3)}
 .flight-fold>summary.flights-group{display:flex;align-items:baseline;gap:.25rem;flex-wrap:wrap;padding:.6rem .8rem;margin:.7rem 0 .45rem;border:1px solid var(--rim);border-radius:var(--r-md);background:var(--bg2)}.flight-fold>summary.flights-group:hover{border-color:var(--txt3)}
 #page-flights>.flights-controls{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:900px){#page-flights>.flights-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .flight-trip-settings>summary .flights-note{display:inline;margin:0 0 0 .35rem}
-.flights-note{font-family:var(--sans);font-size:11px;line-height:1.6;color:var(--txt3);margin:.6rem 0}
+.flights-note{font-family:var(--sans);font-size:12px;line-height:1.55;color:var(--txt3);margin:.6rem 0}p.flights-note:empty{display:none}
 /* A section heading inside a page: one step under the page name, above the 11px panel labels. */
 .flights-group{font-family:var(--sans);font-size:16px;line-height:1.35;font-weight:600;color:var(--txt);margin:1.75rem 0 .75rem}
 summary.flights-group{font-size:14px}
@@ -2168,7 +2171,8 @@ summary.flights-group{font-size:14px}
 .flight-reason{font-size:12px;color:var(--txt2);margin:.5rem 0}.flight-all{margin:1rem 0}.flight-all>summary{cursor:pointer;font-family:var(--sans);font-size:12px;color:var(--gold);padding:.7rem 0;font-weight:500}.flight-trip-settings{margin:.7rem 0}.flight-trip-settings>summary{cursor:pointer;font-size:12px;color:var(--txt2)}
 .flight-trip-settings .flights-controls{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:.65rem}.flight-trip-settings .flights-toolbar{justify-content:flex-start;gap:1rem}@media(max-width:600px){.flight-trip-settings .flights-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .flight-actions{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.65rem}
-.flight-actions a{font-family:var(--sans);font-size:11px;color:var(--gold);text-decoration:underline}
+.flight-actions a{font-family:var(--sans);font-size:13px;color:var(--gold)}
+.flight-actions>a{display:inline-flex;align-items:center;min-height:34px;padding:.25rem .75rem;border:1px solid color-mix(in srgb,var(--gold) 55%,transparent);border-radius:var(--r-md);font-weight:500;line-height:1.25;text-decoration:none}.flight-actions>a:hover{border-color:var(--gold);background:var(--gold-dim)}
 .flight-flag{font-family:var(--sans);font-size:11px;color:var(--amber)}
 .flight-source-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
 .flight-source{font-size:12px;line-height:1.6;padding:.65rem .8rem;border:1px solid var(--rim);border-radius:var(--r-md);background:var(--bg2);min-width:0}
@@ -2290,7 +2294,7 @@ summary.flights-group{font-size:14px}
 .flight-stay-line{font-size:11px;color:var(--txt2);margin-top:.2rem;overflow-wrap:anywhere}
 .deal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:.6rem;align-items:stretch}
 .deal-card{display:flex;flex-direction:column;gap:.15rem;background:var(--bg2);border:1px solid var(--rim);border-radius:var(--r-lg);padding:.75rem .85rem;font-size:12px;line-height:1.5;min-width:0;overflow-wrap:anywhere}
-.deal-card .flights-note{margin:0}.deal-card .flight-actions{margin-top:auto;padding-top:.45rem}
+.deal-card>details{border-top:1px solid var(--rim)}.deal-card>details>summary{padding:.45rem 0;font-size:12px;color:var(--txt2)}.deal-card>.flight-actions+details{margin-top:.6rem}.deal-card .flights-note{margin:0}.deal-card .flight-actions{margin-top:auto;padding-top:.45rem}
 .deal-head{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem}
 .deal-city{font-family:var(--sans);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--txt3);font-weight:600}
 .deal-badge{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--green);background:var(--green-dim);border-radius:999px;padding:.1rem .5rem;white-space:nowrap}
@@ -3583,7 +3587,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 .boost-goal-next{font-size:12px;line-height:1.55;color:var(--txt2);margin:.2rem 0 .45rem}
 .boost-goal-edit{grid-template-columns:minmax(180px,1.2fr) minmax(180px,1fr) auto auto}
 @media(max-width:700px){.boost-goal-edit{grid-template-columns:1fr;padding-bottom:.7rem;margin-bottom:.7rem;border-bottom:1px solid var(--rim)}}
-#page-shopping .shopping-photo{display:block;width:100%;height:240px;object-fit:contain;background:var(--bg2);border-radius:var(--r-md);margin-bottom:.8rem}#page-shopping fieldset{border:1px solid var(--rim);border-radius:var(--r-md);padding:1rem}#page-shopping input,#page-shopping select{max-width:100%}#page-shopping .shopping-options{display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:1rem}#page-shopping .shopping-price{font-size:20px;color:var(--gold)}#page-shopping .shopping-price del,#page-shopping .shopping-price span{font-size:12px;color:var(--txt3)}#shopping-needs,#shopping-stores,#shopping-coverage{margin:1.25rem 0}#shopping-results details{margin-top:1rem}#page-shopping .shopping-memory-low,#page-shopping .shopping-memory-matched{color:var(--gold);font-weight:600}#page-shopping .shopping-leads{margin:.5rem 0 0;padding-left:1.1rem}#page-shopping .shopping-leads li{margin:.45rem 0;line-height:1.55}#page-shopping .shopping-leads del{color:var(--txt3);font-size:12px}#shopping-campaigns a,#shopping-stores a{color:var(--gold)}
+#page-shopping .shopping-photo{display:block;object-fit:contain;background:var(--photo)}#page-shopping fieldset{border:1px solid var(--rim);border-radius:var(--r-md);padding:1rem}#page-shopping input,#page-shopping select{max-width:100%}#page-shopping .shopping-options{display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:1rem}#page-shopping .shopping-price{font-size:20px;color:var(--gold)}#page-shopping .shopping-price del,#page-shopping .shopping-price span{font-size:12px;color:var(--txt3)}#shopping-needs,#shopping-stores,#shopping-coverage{margin:1.25rem 0}#shopping-results>details{margin-top:.75rem}#page-shopping .shopping-memory-low,#page-shopping .shopping-memory-matched{color:var(--gold);font-weight:600}#page-shopping .shopping-leads{margin:.5rem 0 0;padding-left:1.1rem}#page-shopping .shopping-leads li{margin:.45rem 0;line-height:1.55}#page-shopping .shopping-leads del{color:var(--txt3);font-size:12px}#shopping-campaigns a,#shopping-stores a{color:var(--gold)}
 /* Rentals reads at the Clothing scale. */
 #page-rentals{font-size:13px;line-height:1.5}
 
@@ -3636,18 +3640,17 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 /* Clothing keeps its own compact reading scale. */
 #page-shopping .shopping-shortlist-head{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 #page-shopping .shopping-shortlist-head a{text-decoration:none}
-#page-shopping .shopping-glance{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem;margin:1rem 0}
+#page-shopping .shopping-glance{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem;margin:.75rem 0}@media(min-width:1000px){#page-shopping .shopping-glance{grid-template-columns:repeat(auto-fit,minmax(9rem,18rem))}}
 #page-shopping .shopping-glance>div{background:var(--bg2);border:1px solid var(--rim);border-radius:var(--r-md);padding:.65rem .8rem;min-width:0}
 #page-shopping .shopping-glance b,#page-shopping .shopping-glance span{display:block;overflow-wrap:anywhere}
 #page-shopping .shopping-glance b{font-size:15px;color:var(--gold)}
 #page-shopping .shopping-glance span{font-size:12px;color:var(--txt2);margin-top:.2rem}
-#page-shopping .shopping-picks{border:1px solid var(--rim);border-radius:var(--r-lg);padding:.75rem .85rem;margin:.4rem 0 1.1rem}#page-shopping .shopping-picks>h3{margin:0 0 .3rem}#page-shopping .shopping-pick .shopping-photo{height:170px}#page-shopping .shopping-pick h3{font-size:14px}#page-shopping .shopping-pick-why{font-size:12px;line-height:1.5;margin:.35rem 0}
-#shopping-personalise{border:1px solid var(--rim);border-radius:var(--r-lg);padding:.8rem 1rem;margin:1.25rem 0;scroll-margin-top:5rem}
-#page-shopping .shopping-explanation>summary{cursor:pointer;color:var(--txt2);padding:.4rem 0}
+#page-shopping .shopping-pick-why{font-size:12px;line-height:1.5;margin:.35rem 0}#page-shopping .shopping-pick-note{color:var(--txt2);margin:0 0 .3rem}#page-shopping .shopping-how{margin:0 0 .7rem}#page-shopping .shopping-how>summary{color:var(--txt3)}#page-shopping .shopping-how>p{max-width:80ch;margin:.35rem 0}
+#shopping-personalise{background:var(--bg2);border:1px solid var(--rim);border-radius:var(--r-lg);padding:.8rem 1rem;margin:1.25rem 0;scroll-margin-top:5rem}
 #page-shopping .shopping-check{color:var(--txt2)}
 #page-shopping .shopping-limits{padding-bottom:.7rem}
 #page-shopping .shopping-limits>summary{cursor:pointer;color:var(--txt2);padding:.3rem 0}
-@media(max-width:600px){#page-shopping .shopping-glance{grid-template-columns:1fr 1fr}#page-shopping .shopping-glance>div:last-child:nth-child(odd){grid-column:1/-1}#page-shopping .shopping-explanation>summary{padding:.65rem 0}}
+@media(max-width:600px){#page-shopping .shopping-glance{grid-template-columns:1fr 1fr}#page-shopping .shopping-glance>div:last-child:nth-child(odd){grid-column:1/-1}}
 #page-shopping .shopping-taste-group{padding:.65rem .75rem;margin:.5rem 0;border-color:var(--rim)}
 #page-shopping .shopping-taste-group .shopping-options{gap:.35rem 1rem;margin:0}
 #page-shopping .shopping-match{border-top:1px solid var(--rim);padding-top:.4rem;margin-top:.25rem}
@@ -3661,35 +3664,33 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 #page-shopping .shopping-feedback .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 #page-shopping .shopping-feedback .tool-chip[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
 #page-shopping .shopping-feedback-history{margin-top:.75rem}
-#page-shopping .shopping-purchase{margin-top:.35rem;padding-top:.3rem;border-top:1px solid var(--rim)}
-#page-shopping .shopping-purchase summary{font-size:11px;cursor:pointer;color:var(--gold)}
 #page-shopping .shopping-purchase label{display:block;font-size:11px;margin:.4rem 0}
 #page-shopping .shopping-purchase input,#page-shopping .shopping-purchase select{width:100%;box-sizing:border-box}
 #page-shopping .shopping-purchase fieldset{padding:.6rem}
-#shopping-taste,#shopping-style{margin:.65rem 0}#page-shopping .shopping-verdict{border-left:3px solid var(--rim);padding:.25rem .55rem;margin:.4rem 0;font-size:12px;line-height:1.5}#page-shopping .shopping-pair{font-size:12px;line-height:1.5;margin:.3rem 0 .4rem}#page-shopping .shopping-verdict-wear{border-left-color:var(--green)}#page-shopping .shopping-verdict-promising{border-left-color:var(--amber)}#page-shopping .shopping-verdict-owned{border-left-color:var(--txt3)}#page-shopping .shopping-verdict-check{border-left-color:var(--amber)}#page-shopping .shopping-verdict-skip{border-left-color:var(--red)}#page-shopping .shopping-rules,#page-shopping .shopping-outfits,#page-shopping .shopping-trips{padding-left:1.2rem}#page-shopping .shopping-trips li{margin:.35rem 0 .6rem;line-height:1.55}#page-shopping .shopping-outfits ul{margin:.2rem 0 .55rem;padding-left:1.1rem}
+#shopping-taste,#shopping-style{margin:.65rem 0}#page-shopping .shopping-verdict{align-self:flex-start;justify-self:start;padding:.15rem .6rem;margin:.35rem 0;border-radius:999px;background:var(--bg4);color:var(--txt2);font-size:12px;line-height:1.5}#page-shopping .shopping-pair{font-size:12px;line-height:1.5;margin:.3rem 0 .4rem}#page-shopping .shopping-verdict-wear{background:var(--green-dim);color:var(--green)}#page-shopping .shopping-verdict-promising,#page-shopping .shopping-verdict-check{background:var(--gold-dim);color:var(--amber)}#page-shopping .shopping-verdict-skip{background:var(--red-dim);color:var(--red)}#page-shopping .shopping-rules,#page-shopping .shopping-outfits,#page-shopping .shopping-trips{padding-left:1.2rem}#page-shopping .shopping-trips li{margin:.35rem 0 .6rem;line-height:1.55}#page-shopping .shopping-outfits ul{margin:.2rem 0 .55rem;padding-left:1.1rem}
 #page-shopping{font-size:13px;line-height:1.5}
 #page-shopping h3{font-size:15px;line-height:1.35;margin:.6rem 0 .4rem}
+#page-shopping .shopping-picks>h3,#shopping-results>h3,#shopping-campaigns>h3,#shopping-stores>h3{font-size:16px;margin:1.75rem 0 .5rem}#page-shopping #shopping-drops>h3{margin-top:0}
+.shopping-controls{margin:1.75rem 0 .75rem;padding:1rem;border:1px solid var(--rim);border-radius:var(--r-lg);background:var(--bg2)}.shopping-controls .flights-toolbar{justify-content:flex-start;gap:.6rem 1.25rem}.shopping-controls .flights-toolbar>button{margin-left:auto}.shopping-controls input:not([type=checkbox]),.shopping-controls select{background-color:var(--bg3)}
 #page-shopping p,#page-shopping li{font-size:13px;line-height:1.5}
-#page-shopping .flights-note{font-size:11.5px;line-height:1.5}
 #page-shopping summary,#page-shopping legend{font-size:12px;line-height:1.5}
 #page-shopping .deal-card{padding:.7rem .8rem;gap:.2rem}
 #page-shopping .deal-card h3{font-size:14px;margin:.1rem 0 .3rem;font-weight:600}
 #page-shopping .deal-card p{font-size:12px;margin:.15rem 0}
-#page-shopping .deal-card .flights-note{font-size:11px}
-#page-shopping .deal-card .shopping-price{font-size:17px;font-weight:600;margin:.25rem 0}
+#page-shopping .deal-card .shopping-price{font-size:17px;font-weight:600;line-height:1.35;margin:.25rem 0}
 #page-shopping .shopping-price del,#page-shopping .shopping-price span{font-size:11px;font-weight:400}
 #page-shopping .shopping-price-signal{font-size:12px;line-height:1.5;margin:.15rem 0 .4rem}
-#page-shopping .shopping-memory{display:inline-block;padding:.2rem .45rem;border:1px solid var(--rim);border-radius:var(--r-sm);background:var(--bg2)}
+#page-shopping .shopping-memory{color:var(--txt2)}
 #page-shopping .shopping-memory-higher{color:var(--amber)}
 #page-shopping .shopping-saved-status{font-weight:600;color:var(--amber)}
-#page-shopping .shopping-browse{display:grid;grid-template-columns:2fr 1fr 1.5fr auto;gap:.6rem;align-items:end;margin-top:1rem}
+#page-shopping .shopping-browse{display:grid;grid-template-columns:2fr 1fr 1fr;gap:.6rem;align-items:end}
 #page-shopping .shopping-browse label{min-width:0}
 #page-shopping .shopping-browse input,#page-shopping .shopping-browse select{width:100%;box-sizing:border-box}
 #page-shopping .shopping-stock-old,#page-shopping .shopping-stock-unchecked,#page-shopping .shopping-stock-chart{color:var(--amber)}
 #page-shopping .shopping-stock-time{overflow-wrap:anywhere}
 #page-shopping .shopping-empty-reasons{padding-left:1.2rem}
 #page-shopping .shopping-brand-sizes{margin-top:.8rem}
-#shopping-needs-overview{border:1px solid var(--rim);border-radius:var(--r-md);padding:.7rem .8rem;margin:.75rem 0}
+#shopping-needs-overview{border:1px solid var(--rim);border-radius:var(--r-lg);background:var(--bg2);padding:.9rem 1rem;margin:.75rem 0}
 #shopping-needs-overview[hidden]{display:none}
 #page-shopping .shopping-needs-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
 #page-shopping .shopping-needs-head h3{margin:0}
@@ -3701,8 +3702,8 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 #page-shopping .shopping-need-list li{margin:.6rem 0}
 #page-shopping .shopping-fulfilled-needs{margin:.7rem 0}
 #page-shopping .shopping-fulfilled-needs li{margin:.5rem 0;overflow-wrap:anywhere}
-#page-shopping .shopping-wardrobe-piece,#page-shopping .shopping-purchase-need{border-top:1px solid var(--rim);margin-top:.4rem;padding-top:.35rem}
-#page-shopping .shopping-wardrobe-piece summary,#page-shopping .shopping-purchase-need summary{color:var(--gold);font-size:11px;cursor:pointer}
+#page-shopping .shopping-purchase-need{border-top:1px solid var(--rim);margin-top:.4rem;padding-top:.35rem}
+#page-shopping .shopping-purchase-need summary{color:var(--gold);font-size:11px}
 #page-shopping .shopping-wardrobe-piece label,#page-shopping .shopping-purchase-need label{display:block;font-size:12px}
 #page-shopping .shopping-wardrobe-piece input,#page-shopping .shopping-purchase-need select{width:100%;box-sizing:border-box}
 #page-shopping .shopping-wardrobe-piece fieldset,#page-shopping .shopping-purchase-need fieldset{padding:.6rem}
@@ -3710,21 +3711,25 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 #page-shopping .shopping-brand-choice select{display:block;width:100%;box-sizing:border-box}
 #page-shopping .shopping-brand-sizes li{margin:.4rem 0;overflow-wrap:anywhere}
 @media(max-width:700px){#page-shopping .shopping-browse{grid-template-columns:1fr 1fr}#page-shopping .shopping-browse>label:first-child{grid-column:1/-1}}
-#page-shopping .shopping-photo{height:180px;margin-bottom:.35rem}
-#page-shopping .flight-actions a{font-size:12px;text-transform:none;letter-spacing:0}
+/* Photos fill the top of the card on a wide screen. On a phone they sit beside
+   the name and price, so a deal fits in half the height. */
+@media(min-width:601px){#page-shopping .deal-card{overflow:hidden}#page-shopping .shopping-photo{width:calc(100% + 1.6rem);max-width:none;margin:-.7rem -.8rem .5rem;aspect-ratio:1/1}}
+@media(max-width:600px){#page-shopping .deal-card:has(>.shopping-photo){display:grid;grid-template-columns:112px minmax(0,1fr);grid-template-rows:repeat(4,auto) 1fr;column-gap:.85rem;align-items:start}
+#page-shopping .deal-card:has(>.shopping-photo)>*{grid-column:1/-1}#page-shopping .deal-card>.shopping-photo{grid-column:1;grid-row:1/span 5;width:112px;height:140px;border-radius:var(--r-md);margin-bottom:.4rem}
+#page-shopping .deal-card>.shopping-photo+*,#page-shopping .deal-card>.shopping-photo+*+*,#page-shopping .deal-card>.shopping-photo+*+*+*,#page-shopping .deal-card>.shopping-photo+*+*+*+*{grid-column:2}}
 #page-shopping .flights-controls label,#page-shopping .flights-toolbar label{font-size:12px;line-height:1.4}
 #page-shopping input,#page-shopping select,#page-shopping textarea{font-size:13px}
-#page-shopping .shopping-filters{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:1rem}
+#page-shopping .shopping-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
 #page-shopping .shopping-filters label{min-width:0}
 #page-shopping .shopping-filters select{width:100%;box-sizing:border-box}
 #page-shopping .shopping-leads li{font-size:12px}
 #shopping-needs,#shopping-stores,#shopping-coverage{margin:1rem 0}
 
 #trip-packing{margin:1rem 0;padding:1rem;border:1px solid var(--rim);border-radius:var(--r-lg)}#trip-packing h3{margin:.25rem 0}#trip-packing summary{cursor:pointer;line-height:1.6}#trip-packing details{margin:.6rem 0}#trip-packing .packing-trip{border-top:1px solid var(--rim);padding:.7rem 0}#trip-packing .packing-item{padding:.5rem .65rem;background:var(--bg2);border-radius:var(--r-md)}#trip-packing label{display:block;margin:.5rem 0}#trip-packing input,#trip-packing select{width:100%;max-width:100%;box-sizing:border-box}#trip-packing .flights-controls{grid-template-columns:repeat(2,minmax(0,1fr))}#trip-packing fieldset{border:0;padding:0;min-width:0}#trip-packing fieldset[disabled]{opacity:.65}#trip-packing .packing-issue{color:var(--gold)}#today-packing ul{padding-left:1.2rem}#today-packing li{margin:.6rem 0}#today-packing p{margin:.25rem 0}@media(max-width:520px){#trip-packing .flights-controls{grid-template-columns:1fr}}
-#shopping-drops{scroll-margin-top:5rem;margin:1rem 0;padding:.8rem 1rem;background:var(--bg2);border:1px solid var(--rim);border-radius:var(--r-md)}#shopping-drops ul{list-style:none;margin:0;padding:0}#shopping-drops li{border-top:1px solid var(--rim);padding:.6rem 0}#shopping-drops li:first-child{border-top:0}#shopping-drops p{margin:.25rem 0}
+#shopping-drops{scroll-margin-top:5rem;margin:1rem 0;padding:.8rem 1rem;background:var(--bg2);border:1px solid var(--rim);border-radius:var(--r-md)}#shopping-drops ul{list-style:none;margin:0;padding:0}#shopping-drops li{border-top:1px solid var(--rim);padding:.6rem 0}#shopping-drops li:first-child{border-top:0;padding-top:0}#shopping-drops li:last-child{padding-bottom:0}#shopping-drops p{margin:.25rem 0}
 #shopping-purchases{margin:1rem 0}#shopping-purchases summary{cursor:pointer;padding:.5rem 0}.shopping-tracked-purchase{border-top:1px solid var(--rim);padding:.6rem 0}#shopping-purchases label{display:block;margin:.5rem 0}#shopping-purchases textarea,#page-shopping .shopping-purchase textarea{width:100%;box-sizing:border-box;background:var(--bg2);color:var(--txt);border:1px solid var(--rim);border-radius:var(--r-md);padding:.65rem}#shopping-purchases fieldset[disabled]{opacity:.65}#page-shopping .shopping-purchase .flights-controls{grid-template-columns:1fr}@media(max-width:520px){#shopping-purchases .flights-controls{grid-template-columns:1fr}}#today-purchases ul{padding-left:1.2rem}#today-purchases li{margin:.6rem 0}#today-purchases p{margin:.25rem 0}
 .shopping-comparison-scroll{overflow-x:auto}.shopping-comparison table{width:100%;border-collapse:collapse;font-size:12px}.shopping-comparison th,.shopping-comparison td{text-align:left;vertical-align:top;padding:.65rem;border-bottom:1px solid var(--rim)}
-@media(max-width:600px){#page-shopping .shopping-filters{grid-template-columns:repeat(2,minmax(0,1fr))}#page-shopping .shopping-filters label:last-child{grid-column:1/-1}#page-shopping .deal-grid{grid-template-columns:minmax(0,1fr)}#page-shopping .shopping-photo{height:160px}#page-shopping input,#page-shopping select,#page-shopping textarea{font-size:16px}}
+@media(max-width:600px){#page-shopping .shopping-filters{grid-template-columns:repeat(2,minmax(0,1fr))}#page-shopping .shopping-filters label:last-child{grid-column:1/-1}#page-shopping .deal-grid{grid-template-columns:minmax(0,1fr)}#page-shopping input,#page-shopping select,#page-shopping textarea{font-size:16px}}
 .scout-card h3{margin:0;font-size:18px}.scout-card p{font-size:13px;line-height:1.6}.scout-card dl{display:grid;grid-template-columns:80px 1fr;gap:.4rem;font-size:12px;line-height:1.5}.scout-card dt{color:var(--txt3)}.scout-card dd{margin:0}.scout-card a,#scout-today a{color:var(--gold)}#page-scout textarea{width:100%;background:var(--bg2);color:var(--txt);padding:.6rem;border:1px solid var(--rim);border-radius:var(--r-md)}#page-scout [aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
 .scout-calendar{margin:0 0 1.5rem}.scout-cal{list-style:none;margin:.4rem 0 0;padding:0}.scout-cal-row{display:grid;grid-template-columns:168px 1fr;gap:.25rem 1rem;padding:.6rem 0;border-top:1px solid var(--rim);font-size:13px;line-height:1.5}
 .scout-cal-when{color:var(--txt2);font-size:12px}.scout-cal-what a{color:var(--txt);font-weight:600;text-decoration:none}.scout-cal-what a:hover{color:var(--gold)}.scout-cal-what .flights-note{display:block;margin:.15rem 0 0}
@@ -4629,7 +4634,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 <!-- ═══════════════ HELP PAGE ═══════════════ -->
 <div class="page owner-only" id="page-shopping">
   <div class="hero"><div class="hero-date">Clothing deal scout</div><div class="hero-sub">Your brands, your sizes, worthwhile markdowns. Online delivery to QC; verified store announcements in QC, Ortigas, Makati and Pasay.</div></div>
-  <div class="shopping-shortlist-head"><button class="tool-chip" type="button" onclick="renderShopping()">Reload latest scout</button><button class="tool-chip" type="button" onclick="openShoppingPersonalise()">Personalise recommendations</button></div>
+  <div class="shopping-shortlist-head"><button class="tool-chip" type="button" onclick="renderShopping()" title="Reads the latest saved scout; it does not run another retailer scan">Reload latest scout</button><button class="tool-chip" type="button" onclick="openShoppingPersonalise()">Personalise recommendations</button></div>
   <p id="shopping-status" class="flights-note" role="status"></p>
   <section id="shopping-drops" class="shopping-drops" hidden aria-label="Saved items now cheaper"></section>
   <section id="shopping-purchases" aria-label="Purchase and return tracking"></section>
@@ -4637,9 +4642,11 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
   <section id="shopping-needs-overview" aria-label="Your open shopping needs"></section>
   <!-- Picked for you sits here, above search and filters (8 Dec 2026): it is what the page is opened for, and it sat under the whole filter block. It still follows the filters and the Recommended sort. -->
   <div id="shopping-picks-slot"></div>
-  <div class="flights-controls shopping-browse"><label>Search products<input id="shopping-search" type="search" maxlength="120" placeholder="Name, brand or colour" oninput="renderShoppingDeals()"></label><label>Maximum item price · PHP<input id="shopping-max-price" type="number" min="0.01" max="100000" step="0.01" placeholder="No quick limit" oninput="renderShoppingDeals()"></label><label>Sort<select id="shopping-sort" onchange="renderShoppingDeals()"><option value="recommended">Recommended</option><option value="price">Lowest price</option><option value="newest">Newest first seen</option><option value="drop">Biggest observed price drop</option></select></label><button class="tool-chip" type="button" onclick="resetShoppingFilters()">Reset filters</button></div>
+  <div class="shopping-controls">
+  <div class="flights-controls shopping-browse"><label>Search products<input id="shopping-search" type="search" maxlength="120" placeholder="Name, brand or colour" oninput="renderShoppingDeals()"></label><label>Maximum item price · PHP<input id="shopping-max-price" type="number" min="0.01" max="100000" step="0.01" placeholder="No quick limit" oninput="renderShoppingDeals()"></label><label>Sort<select id="shopping-sort" onchange="renderShoppingDeals()"><option value="recommended">Recommended</option><option value="price">Lowest price</option><option value="newest">Newest first seen</option><option value="drop">Biggest observed price drop</option></select></label></div>
   <div class="flights-controls shopping-filters"><label>Brand<select id="shopping-brand" onchange="renderShoppingDeals()"><option value="">All brands</option><option>UNIQLO</option><option>H&amp;M</option><option>Nike</option><option>Adidas</option><option>Crocs</option><option>Levi's</option><option>Under Armour</option><option>Penshoppe</option><option>Sperry</option><option>Columbia</option><option>Hush Puppies</option><option>Giordano</option><option>Memo</option><option>Regatta</option><option>Timberland</option><option>Skechers</option><option>Puma</option><option value="Sports Central">Sports Central · Adidas, Skechers and Puma</option><option value="ZALORA">ZALORA · all listed brands</option><option value="Toby's">Toby’s · Nike and Adidas</option></select></label><label>Category<select id="shopping-category" onchange="renderShoppingDeals()"><option>All</option><option>Tops</option><option>Trousers</option><option>Shorts</option><option>Footwear</option><option>Outerwear</option></select></label><label>Shopping need<select id="shopping-need" onchange="renderShoppingDeals()"><option value="">Browse all deals</option><option value="@open-needs">All open needs</option></select></label></div>
-  <div class="flights-toolbar"><label><input type="checkbox" id="shopping-confirmed" onchange="renderShoppingDeals()"> Only my size · stock checked within 48h</label><label><input type="checkbox" id="shopping-saved" onchange="renderShoppingDeals()"> Saved deals</label><label><input type="checkbox" id="shopping-wear" onchange="renderShoppingDeals()"> Only Worth it deals</label></div>
+  <div class="flights-toolbar"><label><input type="checkbox" id="shopping-confirmed" onchange="renderShoppingDeals()"> Only my size · stock checked within 48h</label><label><input type="checkbox" id="shopping-saved" onchange="renderShoppingDeals()"> Saved deals</label><label><input type="checkbox" id="shopping-wear" onchange="renderShoppingDeals()"> Only Worth it deals</label><button class="tool-chip" type="button" onclick="resetShoppingFilters()">Reset filters</button></div>
+  </div>
   <p id="shopping-summary" class="flights-note" role="status"></p>
   <div id="shopping-results"></div>
   <details id="shopping-personalise" class="flight-trip-settings"><summary>Personalise recommendations · needs, wardrobe and preferences</summary>
