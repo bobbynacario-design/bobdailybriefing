@@ -4,6 +4,7 @@ const {onCall, onRequest, HttpsError} = require("firebase-functions/v2/https");
 const ScoutCore = require('./scout-core');
 const Scout = require('./scout');
 const ScoutSources = require('./scout-sources');
+const ScoutPaid = require('./scout-paid');
 
 // The work calendar: organisers' own listings (scout-sources.js), refreshed
 // daily and on every build. No AI and no search, so it costs nothing.
@@ -11,6 +12,13 @@ async function refreshScoutCalendar(db, uid) {
   const ref=db.collection(BRIEFINGS_COLL).doc('scout-calendar-'+uid),day=phtDateKey();
   const [snap,run]=await Promise.all([ref.get(),ScoutSources.collect(fetch,day)]);
   const doc=Object.assign({uid,kind:'scout-calendar'},ScoutCore.mergeCalendar(snap.exists?snap.data():null,run,day),{refreshedAt:new Date().toISOString()});
+  await ref.set(doc);
+  return doc;
+}
+// Paid contract work open to the Philippines (scout-paid.js), once a day. Free too.
+async function refreshScoutPaid(db, uid) {
+  const ref=db.collection(BRIEFINGS_COLL).doc('scout-paid-'+uid),snap=await ref.get();
+  const doc=Object.assign({uid,kind:'scout-paid'},await ScoutPaid.refresh(snap.exists?snap.data():null,fetch,phtDateKey()));
   await ref.set(doc);
   return doc;
 }
@@ -2393,8 +2401,13 @@ exports.refreshScoutCalendar=onSchedule({schedule:'40 5 * * *',timeZone:'Asia/Ma
   const db=getFirestore();
   for(const email of GENERATION_OWNERS){
     try{const user=await getAuth().getUserByEmail(email);if(!user.emailVerified||user.disabled)continue;
-      const doc=await refreshScoutCalendar(db,user.uid);
-      logger.info('Scout calendar refreshed',{events:Object.keys(doc.items).length,sources:doc.sources.map(s=>s.id+':'+(s.ok?s.count:'failed'))});
+      // Side by side, each on its own: one failing never costs the other.
+      await Promise.all([
+        refreshScoutCalendar(db,user.uid).then(doc=>logger.info('Scout calendar refreshed',{events:Object.keys(doc.items).length,sources:doc.sources.map(s=>s.id+':'+(s.ok?s.count:'failed'))}))
+          .catch(e=>logger.warn('Scout calendar not refreshed',{code:e.code||'',message:e.message})),
+        refreshScoutPaid(db,user.uid).then(doc=>logger[doc.ok?'info':'warn']('Scout paid work refreshed',{jobs:doc.items.length,failed:doc.failed+' of '+doc.searches,error:doc.error}))
+          .catch(e=>logger.warn('Scout paid work not refreshed',{code:e.code||'',message:e.message})),
+      ]);
     }catch(e){logger.warn('Scout calendar not refreshed',{code:e.code||'',message:e.message});}
   }
 });
