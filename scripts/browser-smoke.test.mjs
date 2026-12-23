@@ -392,6 +392,13 @@ test('signed in, phone width: following a story marks its next report, asks abou
   await page.locator('#follow-panel .follow-time summary').click();
   assert.deepEqual(await page.locator('#follow-panel .follow-day').allInnerTexts(), ['17 Dec', '9 Dec']);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  // Generated again the same day: a story the build labelled is asked about,
+  // though it shares no wording with the one he follows.
+  await page.evaluate(() => { const id = Object.keys(window.saved)[0], again = structuredClone(window.days.next); again.sections.insurance[2].follows = id;
+    window.days.next = again; open_('next', ['old', 'first', 'next']); });
+  await card('Perth storm').locator('.follow-line').waitFor();
+  assert.match(await card('Perth storm').locator('.follow-line').innerText(), /Part of a story you follow\? .*Woolworths shuts online shopping/);
+  await page.locator('#follow-panel .follow-time summary').click(); // a new briefing starts with it shut
   // Drawing the page again finds nothing new, so nothing more is written.
   const writes = await page.evaluate(async () => { const n = window.writes; applyStoryRuns(); applyStoryRuns(); await new Promise(r => setTimeout(r, 50)); return [n, window.writes]; });
   assert.deepEqual(writes, [4, 4]);
@@ -405,7 +412,7 @@ test('signed in, phone width: following a story marks its next report, asks abou
   await page.locator('#follow-panel').waitFor({state:'detached'});
   assert.deepEqual(await page.evaluate(() => Object.keys(window.saved)), []);
   const counts = await page.evaluate(() => window._usage.counts);
-  assert.deepEqual([counts.card_follow, counts.follow_add, counts.follow_not, counts.follow_timeline, counts.follow_stop], [1, 1, 1, 1, 2]);
+  assert.deepEqual([counts.card_follow, counts.follow_add, counts.follow_not, counts.follow_timeline, counts.follow_stop], [1, 1, 1, 2, 2]);
   assert.deepEqual(errors.filter(e => !/offline/.test(e)), []);
   await context.close();
 });

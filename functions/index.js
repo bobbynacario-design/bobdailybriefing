@@ -76,7 +76,7 @@ const {missingReportAction} = require("./webhook-event");
 const {buildCommandCenter} = require("./command-center-core");
 const {buildEvidence, verifyGrounding, searchUrls, urlKey} = require("./briefing-evidence");
 const {buildStandingContext, priorWatch, buildReaderFeedback, recentBriefingDocs} = require("./briefing-context");
-const {buildBriefingPrompt, CLAUDE_BRIEFING_SYSTEM, unnameRelevance, dropAiRoundups, cleanAha, cleanWildcard, cleanAiPick, aiPickDay, buildRecentBriefings, buildLastWeek, cleanWeek, countReruns, dropLinkReruns, dropAhaRepeat, storyDossierKey, cleanAccounts, cleanFollows, DEFAULT_ACCOUNTS, profileBrief} = require("./briefing-prompt-core");
+const {buildBriefingPrompt, CLAUDE_BRIEFING_SYSTEM, unnameRelevance, dropAiRoundups, cleanAha, cleanWildcard, cleanAiPick, aiPickDay, buildRecentBriefings, buildLastWeek, cleanWeek, countReruns, dropLinkReruns, dropAhaRepeat, storyDossierKey, cleanAccounts, cleanFollows, checkFollowLabels, DEFAULT_ACCOUNTS, profileBrief} = require("./briefing-prompt-core");
 const {morningBriefingPlan, morningBriefingDoc, morningBriefingKey} = require("./morning-briefing");
 const ClaudeBriefing = require("./claude-briefing");
 const {cleanStory, buildDossierPrompt, cleanDossier, keepDossiers, SYSTEM: DOSSIER_SYSTEM} = require("./story-dossier");
@@ -605,6 +605,8 @@ async function finishBriefing({model, dateLabel, briefing, searched, evidence, g
   // only name stories still here.
   const roundups = dropAiRoundups(briefing).dropped;
   if (roundups.length) logger.info("AI stories dropped: roundup pages", {count: roundups.length, urls: roundups.map((r) => r.url)});
+  const followLabels = checkFollowLabels(briefing, context && context.follows);
+  if (followLabels.dropped) logger.warn("follow labels dropped: not a listed story", {count: followLabels.dropped});
   // Links outside the feed: how many pages the search returned, and how many
   // story links matched one (kept) or did not (removed).
   briefing.links = {
@@ -648,6 +650,8 @@ async function finishBriefing({model, dateLabel, briefing, searched, evidence, g
     accounts: context && context.accounts ? {count: context.accounts.length, source: context.accountsSource || ""} : null,
     // How many followed stories the prompt named.
     follows: cleanFollows(context && context.follows).length,
+    // Stories labelled as continuing one of them, and labels naming none.
+    followLabels,
     // Which model wrote it; when Claude gave none, why gpt-5.5 did instead.
     model,
     fallback: fallback || null,
