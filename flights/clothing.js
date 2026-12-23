@@ -1,6 +1,7 @@
 import {load} from 'cheerio';
 import {createHash} from 'node:crypto';
 import {catalogueIdentity} from './clothing-identity.js';
+import {parseFabric} from './clothing-fabric.js';
 export const SOURCES=[
   {id:'hm',brand:'H&M',url:'https://www2.hm.com/en_ph/men/sale/view-all.html'},
   {id:'uniqlo',brand:'UNIQLO',browser:true,url:'https://www.uniqlo.com/ph/en/feature/limited-offers/men'},
@@ -145,7 +146,8 @@ export function parseShopify(source,products,checkedAt,{any=false}={}){
     const tagColors=tags.filter(t=>SHOP_COLORS.some(c=>c.toLowerCase()===t.toLowerCase()));
     const groups=new Map();
     for(const v of p.variants || []){const c=value(v,colorAt).replace(/\s*-\s*\d{3}$/,'');if(!groups.has(c))groups.set(c,[]);groups.get(c).push(v);}
-    const made=[];
+    // Shoes list their linings and soles, not what the shoe is made of.
+    const fabric=footwear?null:parseFabric(p.body_html),made=[];
     for(const [color,variants] of groups){
       const size=v=>sizeAt<0?'':shopSize(value(v,sizeAt),{waist:waistAt>=0,footwear});
       const deals=variants.filter(v=>v.available===true && Number(v.price)>0 && (any || Number(v.compare_at_price)>Number(v.price)));
@@ -165,7 +167,7 @@ export function parseShopify(source,products,checkedAt,{any=false}={}){
       }
       const identity=catalogueIdentity(brand,p,best);
       const image=best.featured_image?.src || p.images?.[0]?.src || '';
-      made.push({id:id(source.id+':'+p.id+':'+color),brand,...(source.retailer?{retailer:source.retailer}:{}),name,...(identity.styleCode?{styleCode:identity.styleCode}:{}),color:(color || identity.publishedColor || tagColors[0] || (titleColor?titleColor[2]:'')).slice(0,80),category:kind,image,price,originalPrice,currency:'PHP',url:host+'/products/'+encodeURIComponent(p.handle)+'?variant='+best.id,checkedAt,channel:'online',availableSizes:sizeAt<0 || !availableSizes.length?null:availableSizes,...(sizeRun.length?{sizeRun}:{}),sizeSystem,shipping:null,...(varied?{priceFrom:true}:{}),...(Object.keys(sizeVariants).length?{sizeVariants}:{}),...(varied && bySize.size?{sizePrices}:{})});
+      made.push({id:id(source.id+':'+p.id+':'+color),brand,...(source.retailer?{retailer:source.retailer}:{}),name,...(identity.styleCode?{styleCode:identity.styleCode}:{}),color:(color || identity.publishedColor || tagColors[0] || (titleColor?titleColor[2]:'')).slice(0,80),category:kind,image,price,originalPrice,currency:'PHP',url:host+'/products/'+encodeURIComponent(p.handle)+'?variant='+best.id,checkedAt,channel:'online',availableSizes:sizeAt<0 || !availableSizes.length?null:availableSizes,...(sizeRun.length?{sizeRun}:{}),sizeSystem,shipping:null,...(fabric?{fabric}:{}),...(varied?{priceFrom:true}:{}),...(Object.keys(sizeVariants).length?{sizeVariants}:{}),...(varied && bySize.size?{sizePrices}:{})});
     }
     // Three colours of one product at most, deepest markdown first.
     rows.push(...(any?made:made.sort((a,b)=>a.price/a.originalPrice-b.price/b.originalPrice).slice(0,3)));
