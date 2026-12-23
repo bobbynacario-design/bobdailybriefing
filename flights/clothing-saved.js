@@ -12,7 +12,7 @@ const dayOf=v=>new Date((typeof v==='number'?v:Date.parse(v))+8*3600000).toISOSt
 // levi.com.ph for www.levi.com.ph; Columbia's product data answers on columbiasportswear.ph.
 const bare=h=>h.replace(/^www\./,'').replace(/\.com\.ph$/,'.ph');
 // Only what can change; the name, photo and link stay in the saved snapshot.
-const FACTS=['price','originalPrice','priceFrom','sizePrices','sizeVariants','availableSizes','sizeRun','sizeSystem','validFrom','validTo','checkedAt','sizesCheckedAt'];
+const FACTS=['price','originalPrice','priceFrom','sizePrices','sizeVariants','availableSizes','sizeRun','sizeSystem','validFrom','validTo','checkedAt','sizesCheckedAt','fabric'];
 export const facts=i=>Object.fromEntries(FACTS.filter(k=>i[k]!=null).map(k=>[k,i[k]]));
 
 // Shopify's /products/<handle>.js in the shape of the collection list the scan
