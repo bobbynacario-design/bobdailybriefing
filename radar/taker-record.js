@@ -165,6 +165,24 @@ function sameDayStats(picks, peers) {
     picksMean: rows.length ? round(mean(rows.map((r) => r[0]))) : null, peersMean: rows.length ? round(mean(rows.map((r) => r[1]))) : null};
 }
 
+// The challenger against the Taker picks run by run (23 Dec 2026), only on runs
+// where the two rules picked different names: the same basket on both sides
+// says nothing about which rule is better, and the challenger often picks one
+// name against three, so each run counts once, not each pick. A run counts when
+// nothing on either side is still waiting. calendarWindows takes each run's
+// whole span. differs: {runDay: true when the baskets differed}.
+function pairedStats(challenger, taker, differs) {
+  const on = (entries) => entries.filter((e) => differs && differs[e.dateKey] === true);
+  const mine = on(challenger), theirs = on(taker), s = sameDayStats(mine, theirs);
+  const runs = {};
+  for (const e of mine.concat(theirs)) (runs[e.dateKey] = runs[e.dateKey] || []).push(e);
+  const spans = Object.keys(runs).filter((day) => sameDayStats(mine.filter((e) => e.dateKey === day), theirs.filter((e) => e.dateKey === day)).days).map((day) => {
+    const done = runs[day].filter((e) => e.result).map((e) => e.result);
+    return {status: 'resolved', result: {start: done.map((r) => r.start).sort()[0], end: done.map((r) => r.end).sort().pop()}};
+  });
+  return {runs: s.days, ahead: s.ahead, challengerMean: s.picksMean, takerMean: s.peersMean, calendarWindows: calendarWindows(spans)};
+}
+
 // The stored Wildcard record: both sides, and the stats the trust card reads.
 // Like the list record, runs over a year old drop out.
 function measureWildcardRecord(prior, additions, bars, now) {
@@ -179,4 +197,4 @@ function measureWildcardRecord(prior, additions, bars, now) {
       effectiveSample: s.effectiveSample, calendarWindows: s.calendarWindows, since: s.since, sameDay: sameDayStats(Object.values(picks.entries), Object.values(peers.entries))}};
 }
 
-export { WILDCARD_DOC, wildcardFromRun, sameDayStats, measureWildcardRecord, RECORD_DOC, LIST_DOC, LIST_KEEP_DAYS, LIST_MAX_ENTRIES, CHALLENGER_DOC, pickKey, picksFromRun, challengerFromRun, listFromRun, resolvePick, calendarWindows, takerStats, measureTakerRecord };
+export { WILDCARD_DOC, wildcardFromRun, sameDayStats, measureWildcardRecord, RECORD_DOC, LIST_DOC, LIST_KEEP_DAYS, LIST_MAX_ENTRIES, CHALLENGER_DOC, pickKey, picksFromRun, challengerFromRun, listFromRun, resolvePick, calendarWindows, pairedStats, takerStats, measureTakerRecord };

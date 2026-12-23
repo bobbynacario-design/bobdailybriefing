@@ -37,7 +37,7 @@ import { safeThemeMoves } from './themes.js';
 import { tagCatalysts, focusPicks, challengerPicks, usageForLedger, DEFAULT_MODEL as CATALYST_DEFAULT_MODEL } from './catalysts.js';
 import { runForecastPanel } from './forecast.js';
 import { stageForecastJournal, JOURNAL_DOC } from './forecast-journal.js';
-import { RECORD_DOC as TAKER_RECORD_DOC, LIST_DOC, LIST_KEEP_DAYS, LIST_MAX_ENTRIES, CHALLENGER_DOC, WILDCARD_DOC, wildcardFromRun, measureWildcardRecord, picksFromRun, challengerFromRun, listFromRun, takerStats, measureTakerRecord } from './taker-record.js';
+import { RECORD_DOC as TAKER_RECORD_DOC, LIST_DOC, LIST_KEEP_DAYS, LIST_MAX_ENTRIES, CHALLENGER_DOC, WILDCARD_DOC, wildcardFromRun, measureWildcardRecord, picksFromRun, challengerFromRun, listFromRun, takerStats, pairedStats, measureTakerRecord } from './taker-record.js';
 import { recordUsage } from '../lib/llm-usage.js';
 import { recordRunHealth, makeStage } from '../lib/feed-health.js';
 import { fetchRetry } from '../lib/http.js';
@@ -672,8 +672,9 @@ async function main() {
     var runDays = Object.keys(challengerRuns);
     doc.challengerRecord = {rule: 'No name more than 5% above its 20-day average; at most one per theme', since: cs2.since,
       challenger: compact(cs2), taker: compact(takerStats(sameRuns)),
+      paired: pairedStats(Object.values(challengerRecord.entries), sameRuns, challengerRuns),
       runs: {total: runDays.length, differ: runDays.filter(function (k) { return challengerRuns[k]; }).length}};
-    console.log('Challenger record: ' + cs2.picks + ' picks since ' + cs2.since + ', ' + cs2.resolved + ' scored, ' + cs2.beat + ' beat');
+    console.log('Challenger record: ' + cs2.picks + ' picks since ' + cs2.since + ', ' + cs2.resolved + ' scored, ' + cs2.beat + ' beat; ' + doc.challengerRecord.paired.runs + ' scored runs where the rules differed, over ' + doc.challengerRecord.paired.calendarWindows + ' separate periods');
     // The Wildcard box, against the other forming names on the same days.
     wildcardRecord = measureWildcardRecord(priorWildcard, wildcardAdds, barsByAsset, recordNow);
     doc.wildcardRecord = wildcardRecord.stats;

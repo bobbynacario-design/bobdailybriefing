@@ -471,6 +471,22 @@ if (radar && radar.takerRecord && Number.isFinite(radar.takerRecord.calendarWind
   check('Radar: separate ten-session periods', Math.max(0, ...chain) === radar.takerRecord.calendarWindows, radar.takerRecord.calendarWindows + ' over ' + radar.takerRecord.resolved + ' scored picks');
 } else warn('Radar: separate ten-session periods', 'not on this run yet (starts with the first run after it ships)');
 
+// The challenger run by run (23 Dec 2026), recomputed from the two records'
+// own baskets rather than the stored "differed" flags.
+if (radar && radar.challengerRecord && radar.challengerRecord.paired) {
+  const [chDoc, tkDoc] = await Promise.all([get(COLL, 'radar-challenger-record'), get(COLL, 'radar-taker-record')]);
+  const basket = (doc, day) => Object.values((doc && doc.entries) || {}).filter((e) => e.dateKey === day);
+  const avg = (list) => list.reduce((sum, e) => sum + e.result.excessReturn, 0) / list.length;
+  const gaps = [...new Set(Object.values((chDoc && chDoc.entries) || {}).map((e) => e.dateKey))].map((day) => {
+    const a = basket(chDoc, day), b = basket(tkDoc, day), names = (l) => l.map((e) => e.symbol).sort().join();
+    if (!b.length || names(a) === names(b) || a.concat(b).some((e) => e.status === 'pending')) return null;
+    const x = a.filter((e) => e.result), y = b.filter((e) => e.result);
+    return x.length && y.length ? avg(x) - avg(y) : null;
+  }).filter((g) => g != null);
+  const p = radar.challengerRecord.paired, gap = gaps.length ? gaps.reduce((x, y) => x + y, 0) / gaps.length : 0;
+  check('Radar: challenger against the picks, run by run', gaps.length === p.runs && gaps.filter((g) => g > 0).length === p.ahead && Math.abs(gap - ((p.challengerMean || 0) - (p.takerMean || 0))) < 0.02, p.runs + ' scored runs where the rules differed');
+} else warn('Radar: challenger against the picks, run by run', 'not on this run yet (starts with the first run after it ships)');
+
 // Today's badges (New, Day N, Seen <date>) and the seen-before line, for the
 // last 7 briefings, over the archive the app loads (its 30 newest saved
 // documents). Checked the way a person would: a headline repeated word for

@@ -128,3 +128,18 @@ test('calendar windows count separate ten-session periods whatever the symbol', 
   assert.equal(calendarWindows([...same, e('DDD', '2026-10-20', '2026-11-03')]), 2, 'one that starts where the last ended does');
   assert.equal(calendarWindows([e('AAA', '2026-10-06', '2026-10-20', 'pending')]), 0); assert.equal(calendarWindows([]), 0);
 });
+
+// 23 Dec 2026: the challenger run by run, on the real first three scored runs.
+test('the challenger is compared only on scored runs where the rules differed, each run once', async () => {
+  const {pairedStats} = await import('./taker-record.js');
+  const e = (symbol, dateKey, x, start, end) => ({key: symbol + '|' + dateKey, symbol, dateKey, status: x == null ? 'pending' : 'resolved', ...(x == null ? {} : {result: {start, end, excessReturn: x}})});
+  const a = ['2026-12-01', '2026-12-15'], b = ['2026-12-02', '2026-12-16'], c = ['2026-12-15', '2026-12-30'];
+  const ch = [e('XLY', '2026-11-30', 0.44, ...a), e('RTX', '2026-11-30', 6.57, ...a), e('XLY', '2026-12-02', -0.8, ...b), e('LMT', '2026-12-04')];
+  const tk = [...ch.slice(0, 2), e('ITA', '2026-11-30', 5.58, ...a), e('XLY', '2026-12-02', -0.8, ...b), e('RTX', '2026-12-04', 2, ...b)];
+  const differs = {'2026-11-30': true, '2026-12-02': false, '2026-12-04': true, '2026-12-14': true};
+  assert.deepEqual(pairedStats(ch, tk, differs), {runs: 1, ahead: 0, challengerMean: 3.51, takerMean: 4.2, calendarWindows: 1}, 'the same basket and the unfinished run are left out');
+  // One name against three: the run counts once, not one pick against three.
+  const more = pairedStats([...ch, e('RTX', '2026-12-14', 3, ...c)], [...tk, ...['AAA', 'BBB', 'CCC'].map((s) => e(s, '2026-12-14', -1, ...c))], differs);
+  assert.deepEqual(more, {runs: 2, ahead: 1, challengerMean: 3.25, takerMean: 1.6, calendarWindows: 2});
+  assert.deepEqual(pairedStats([], [], {}), {runs: 0, ahead: 0, challengerMean: null, takerMean: null, calendarWindows: 0});
+});
