@@ -2183,7 +2183,7 @@ test('Ask Daybook: figures not found in the cited records are shown under the an
 // says only what its stored history supports.
 const pseEnv=()=>{
   const esc=v=>String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-  const {context}=environment(['jSign','phRet','phSparkline','pesoPx','pesoShort','pseMoodHtml','pseIndexTrend','pseIndexHtml','pseDay','pseStar','pseStockRow','pseYieldDetails','pseDocLink','pseListHtml','pseBoardHtml'],{esc});
+  const {context}=environment(['jSign','phRet','phSparkline','pesoPx','pesoShort','pseMoodHtml','pseIndexTrend','pseIndexHtml','pseDay','pseStar','pseStockRow','pseDividendLine','pseYieldDetails','pseDocLink','pseListHtml','pseBoardHtml'],{esc});
   const s=html.indexOf('var PSE_MOOD = {');vm.runInContext(html.slice(s,html.indexOf('\n};',s)+3),context);
   return context;
 };
@@ -2219,7 +2219,7 @@ test('PSE mood, lists and board: weak breadth, lows nearest first, links only fo
 });
 test('PSE watchlist: rows from the board or the list, a buy-below line, missing codes named, alerts only for the latest close',()=>{
   const esc=v=>String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-  const {context:c}=environment(['jSign','phRet','pesoPx','pesoShort','pseDay','pseDocLink','pseNewsHtml','pseStar','pseStockRow','pseYieldDetails','pseWatchHtml'],{esc});
+  const {context:c}=environment(['jSign','phRet','pesoPx','pesoShort','pseDay','pseDocLink','pseNewsHtml','pseStar','pseStockRow','pseDividendLine','pseYieldDetails','pseWatchHtml'],{esc});
   vm.runInContext('var PSE_CODE = /^[A-Z0-9]{1,8}$/;',c);
   const d={breadth:{asOf:'2026-10-12'},board:[{symbol:'BDO',name:'BDO Unibank',cmpyId:'260',asOf:'2026-10-12',close:112,dayChangePct:-0.88}]};
   const w={items:{BDO:{target:115},MREIT:{},NOPE:{},'bad code':{}},rows:{MREIT:{symbol:'MREIT',name:'MREIT, Inc.',asOf:'2026-10-12',close:14.2}},missing:['NOPE'],
@@ -2257,7 +2257,7 @@ test('PSE watchlist saves only clean codes and replaces items whole, leaving the
 });
 test('PSE dividends, IPOs and company news: linked documents, honest empty states, yields on rows',()=>{
   const esc=v=>String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-  const {context:c}=environment(['jSign','phRet','pesoPx','pesoShort','pseDay','pseDocLink','pseNewsHtml','pseIposHtml','pseDividendsHtml','pseStar','pseStockRow','pseYieldDetails','pseListHtml'],{esc});
+  const {context:c}=environment(['jSign','phRet','pesoPx','pesoShort','pseDay','pseDocLink','pseNewsHtml','pseIposHtml','pseDividendsHtml','pseStar','pseStockRow','pseDividendLine','pseYieldDetails','pseListHtml'],{esc});
   const edge='a'.repeat(32);
   const board=[{symbol:'BDO',name:'BDO Unibank',close:112,yield12m:3.93,div12mPartial:false,nextEx:null},
     {symbol:'PLUS',name:'DigiPlus',close:7.44,yield12m:11.16},{symbol:'RCR',name:'RL Commercial REIT',close:6.22,yield12m:7.08,div12mPartial:true,nextEx:{exDate:'2026-10-20'}}];
@@ -2284,6 +2284,23 @@ test('PSE dividends, IPOs and company news: linked documents, honest empty state
   assert.match(news,/edge_no=c{32}[^>]*>Material information<\/a>/);assert.match(news,/12 Oct/);
   assert.doesNotMatch(news,/edge_no=bad|<release>|>X<</,'bad ids get no link, text is escaped');
   assert.match(c.pseNewsHtml(d.events.news,1),/<summary>1 more<\/summary>/);
+});
+test('PSE dividend line: against last year, how much was special, and what the price did',()=>{
+  const esc=v=>String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const {context:c}=environment(['jSign','phRet','pseDay','pseDividendLine'],{esc});
+  const line=(divYear,payout)=>c.pseDividendLine({divYear,payout}).replace(/<[^>]*>/g,'');
+  assert.equal(line({now:1.3,count:5,ret12m:2.03,before:1.25,beforeCount:5,change:4,special:1.15,specialBefore:1.1}),
+    'Dividends, 12 months: ₱1.3 a share, up from ₱1.25 · 88% special, which it also paid the year before · price +2.03% over the same time.');
+  assert.match(line({now:0.83,count:1,ret12m:-67.65,before:0.86,beforeCount:1,change:-3.49,special:0,specialBefore:0}),/down from ₱0\.86 · price .*67\.65% over the same time, and that fall is what raised the yield\.$/);
+  // The dividend fell further than the price: the yield went down.
+  const dmc=line({now:0.3,count:1,ret12m:-50,before:1.08,beforeCount:3,change:-72.22,special:0,specialBefore:0.73});
+  assert.match(dmc,/down from ₱1\.08 · no special this time \(₱0\.73 the year before\)/);assert.doesNotMatch(dmc,/raised the yield/);
+  assert.match(line({now:0,count:0,ret12m:null,before:3.25,beforeCount:3,change:-100,special:0,specialBefore:2}),/: none, after ₱3\.25 a share the 12 months before\.$/);
+  assert.match(line({now:9.605,count:2,ret12m:null,special:0}),/no full earlier year to compare/);
+  assert.match(line({now:1.14,count:1,ret12m:null,before:0,beforeCount:0,special:0,specialBefore:0}),/none in the 12 months before/);
+  assert.match(line({now:3,count:3,ret12m:null,before:2,beforeCount:2,special:0,specialBefore:0}),/₱3 a share in 3 payments, ₱2 in 2 the 12 months before/);
+  assert.match(line({now:1.0527,count:4,ret12m:null,before:1.0019,beforeCount:4,change:5.07,special:0,specialBefore:0},{pct:91,cut:'2026-09-30',before:100}),/Paid out about 91% of its distributable income for the quarter to 30 Sep, 100% the quarter before\.$/);
+  assert.equal(c.pseDividendLine({close:1}),'','nothing before the first run with the history');
 });
 test('PSE radar: honest verdict from the walk-back, top five as cards, everything ranked, escaped',()=>{
   const esc=v=>String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');

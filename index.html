@@ -2668,6 +2668,7 @@ a.pse-sym:hover{text-decoration:underline}
 .pse-row-name{font-size:12.5px;color:var(--txt2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pse-row-px{font-family:var(--mono);font-size:12.5px;color:var(--txt);text-align:right;white-space:nowrap}
 .pse-row-px span{font-size:11px;margin-left:.3rem}
+.pse-div{grid-column:1/-1;font-family:var(--sans);font-size:12px;color:var(--txt2);line-height:1.55}
 .pse-row-meta{grid-column:1/-1;font-family:var(--sans);font-size:11px;color:var(--txt3);line-height:1.6}
 .pse-yield-details{grid-column:1/-1;font-size:12px;color:var(--txt2);line-height:1.6}
 .pse-yield-details summary{cursor:pointer;color:var(--txt3)}
@@ -12251,6 +12252,34 @@ function pseYieldDetails(s) {
     (s.div12mPartial ? ' Some amounts or history are missing; the displayed yield is a lower bound.' : '')+'</div>'+
     (rows ? '<ul>'+rows+'</ul>' : '<div class="pse-how">Declaration breakdown arrives with the next refresh.</div>')+'</details>';
 }
+// This year's dividend against last year's, how much was special, and the price
+// over the same 12 months (radar/pse-dividends.js, on the row as divYear/payout).
+function pseDividendLine(s) {
+  var y = s && s.divYear;
+  if (!y) return '';
+  var amt = function (v) { return '₱' + String(Number(Number(v).toFixed(v < 1 ? 4 : 2))); };
+  var pays = function (n) { return n + (n === 1 ? ' payment' : ' payments'); }, bits = [], tone = '';
+  if (y.before == null) bits.push('<b>' + amt(y.now) + '</b> a share, no full earlier year to compare');
+  else if (!y.before) bits.push('<b>' + amt(y.now) + '</b> a share, none in the 12 months before');
+  else if (!y.now) { tone = 'red'; bits.push('<b style="color:var(--red)">none</b>, after ' + amt(y.before) + ' a share the 12 months before'); }
+  else if (y.change == null) bits.push('<b>' + amt(y.now) + '</b> a share in ' + pays(y.count) + ', ' + amt(y.before) + ' in ' + y.beforeCount + ' the 12 months before');
+  else {
+    tone = y.change > 0.5 ? 'green' : y.change < -0.5 ? 'red' : '';
+    bits.push('<b>' + amt(y.now) + '</b> a share, ' + (tone ? '<span style="color:var(--' + tone + ')">' + (tone === 'green' ? 'up' : 'down') + ' from ' + amt(y.before) + '</span>' : 'same as the 12 months before'));
+  }
+  if (y.special > 0) {
+    bits.push((y.special >= y.now ? 'all' : Math.round(y.special / y.now * 100) + '%') + ' special' +
+      (y.specialBefore > 0 ? ', which it also paid the year before' : y.specialBefore === 0 && y.before ? ', none the year before' : ''));
+  } else if (y.specialBefore > 0 && y.now) bits.push('no special this time (' + amt(y.specialBefore) + ' the year before)');
+  if (y.ret12m != null) {
+    bits.push('price ' + phRet(y.ret12m) + ' over the same time' +
+      (y.now && y.change != null && y.change <= 0.5 && (1 + y.change / 100) / (1 + y.ret12m / 100) > 1.1 ? ', and that fall is what raised the yield' : ''));
+  }
+  var p = s.payout;
+  return '<div class="pse-div">Dividends, 12 months: ' + bits.join(' · ') + '.' +
+    (p ? ' Paid out about ' + Math.round(p.pct) + '% of its distributable income for the quarter to ' + esc(pseDay(p.cut)) +
+      (p.before != null ? ', ' + Math.round(p.before) + '% the quarter before' : '') + '.' : '') + '</div>';
+}
 function pseStockRow(s, watch) {
   var pos = s.rangePos == null ? null : Math.max(0, Math.min(100, s.rangePos));
   var trend = s.above200 == null ? '' : ' · <span style="white-space:nowrap;color:' + (s.above200 ? 'var(--green)' : 'var(--red)') + '">' + (s.above200 ? 'above' : 'below') + ' 200-day</span>';
@@ -12264,7 +12293,7 @@ function pseStockRow(s, watch) {
       (pos == null ? '' : ' · <span class="pse-mini" title="Where the price sits in its 52-week range (' + esc(String(s.low52)) + ' to ' + esc(String(s.high52)) + ')"><i style="left:' + pos.toFixed(0) + '%"></i></span> 52-wk') +
       trend + (s.yield12m != null ? ' · <span style="white-space:nowrap">gross trailing yield ' + (s.div12mPartial ? '≥' : '') + s.yield12m.toFixed(1) + '%</span>' : '') +
       (s.nextEx && s.nextEx.exDate ? ' · <span style="white-space:nowrap;color:var(--gold)">ex-div ' + pseDay(s.nextEx.exDate) + '</span>' : '') +
-      (s.avgValue20 != null ? ' · ' + pesoShort(s.avgValue20) + '/day traded' : '') + ' · close '+esc(shortDayLabel(s.asOf || 'unknown'))+'</div>' + pseYieldDetails(s) +
+      (s.avgValue20 != null ? ' · ' + pesoShort(s.avgValue20) + '/day traded' : '') + ' · close '+esc(shortDayLabel(s.asOf || 'unknown'))+'</div>' + pseDividendLine(s) + pseYieldDetails(s) +
   '</div>';
 }
 function pseListHtml(title, note, rows, watch) {

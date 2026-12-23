@@ -18,6 +18,7 @@ import { CONFIG } from './config.js';
 import { buildPhSnapshot, writePhSnapshot, loadPhSnapshot, phtToday } from './ph-snapshot.js';
 import { refreshWatchlists } from './pse-watch.js';
 import { fetchEvents, applyEvents, fetchDirectory } from './pse-events.js';
+import { refreshHistory, dividendYear, labelPayouts, payoutShare } from './pse-dividends.js';
 import { buildPseRadar, equalWeightIndex } from './pse-radar.js';
 import {buildResearch,buildQuarter,refreshPaperOutcomes} from './pse-research.js';
 import { recordRunHealth, makeStage } from '../lib/feed-health.js';
@@ -94,6 +95,18 @@ async function main() {
     console.log('  events failed: ' + (e.message || e));
     ph.events = { dividends: null, news: null, ipos: null, failed: ['all'], checkedAt: new Date().toISOString() };
   }
+  // Last year's dividends and what a REIT pays out (pse-dividends.js). Non-fatal:
+  // without it the rows keep the 12-month figures above.
+  STAGE.set('dividend-history');
+  var history = null;
+  try {
+    var storedHistory = await db.collection(COLL).doc('pse-dividends').get();
+    var refreshed = await refreshHistory(storedHistory.exists ? storedHistory.data() : null, events && events.dividends, phtToday());
+    history = refreshed.history;
+    ph.board.forEach(function (s) { Object.assign(s, dividendExtras(history, s)); });
+    console.log('  dividend history: ' + history.rows.length + ' payouts since ' + history.from + ', ' + refreshed.read + ' new declaration(s) read' +
+      (refreshed.failed ? ', ' + refreshed.failed + ' unread' : '') + '; ' + ph.board.filter(function (s) { return s.divYear && s.divYear.before != null; }).length + ' of ' + ph.board.length + ' compared with last year');
+  } catch (e) { console.log('  dividend history unavailable: ' + (e.message || e)); }
   var phDoc = Object.assign({ generatedAt: new Date().toISOString() }, ph);
   STAGE.set('company-research');
   var research=null;
@@ -124,7 +137,7 @@ async function main() {
   if (DRY_RUN) {
     if (process.env.PSE_RADAR_DRY_OUT && pse) writeFileSync(process.env.PSE_RADAR_DRY_OUT, JSON.stringify(pse));
     if (process.env.PH_DRY_RUN_OUT) writeFileSync(process.env.PH_DRY_RUN_OUT, JSON.stringify(phDoc));
-    var dryWatch = await watchlists(db, ph, true, events);
+    var dryWatch = await watchlists(db, ph, true, events, history);
     if(research) console.log('  Research prepared; dry run leaves research and paper records unchanged.');
     await directory(db, true);
     console.log('\n--dry-run: NOT writing briefings-bob/radar-ph' + (dryWatch ? ' or the ' + dryWatch.lists + ' watchlist(s)' : '') + '.');
@@ -139,7 +152,12 @@ async function main() {
 
   // Watchlists only follow a written snapshot: a stale run must not turn old
   // prices into today's alerts.
-  var watch = wrote ? await watchlists(db, ph, false, events) : null;
+  var watch = wrote ? await watchlists(db, ph, false, events, history) : null;
+  if (wrote && history) {
+    STAGE.set('dividend-history-write');
+    try { await db.collection(COLL).doc('pse-dividends').set(history); }
+    catch (e) { console.log('  dividend history write failed: ' + (e.message || e)); }
+  }
   if(wrote && research){
     STAGE.set('research-write');
     await db.collection(COLL).doc('pse-research').set(research);
@@ -200,11 +218,18 @@ async function directory(db, dryRun) {
   }
 }
 
+// The year-on-year dividend and REIT payout for one stock row.
+function dividendExtras(history, row) {
+  return { divYear: dividendYear(history, row.cmpyId, row.asOf, row.ret12m), payout: payoutShare(history, row.cmpyId, row.asOf),
+    div12mPayouts: labelPayouts(history, row.cmpyId, row.div12mPayouts) };
+}
+
 // Non-fatal: the board is already written. Counts only in the log (public repo).
-async function watchlists(db, ph, dryRun, events) {
+async function watchlists(db, ph, dryRun, events, history) {
   STAGE.set('watchlists');
   try {
     var w = await refreshWatchlists(db, COLL, ph, phtToday(), { dryRun: dryRun, verbose: dryRun && !process.env.CI, events: events,
+      extras: history ? function (row) { return dividendExtras(history, row); } : null,
       quarter: function (row, prev) { return buildQuarter(row, prev, phtToday(), { filings: events && events.filings }); } });
     console.log('  watchlists: ' + w.lists + ' list(s), ' + w.extra + ' stock(s) beyond the PSEi 30 (' + w.fetched + ' fetched, ' +
       w.missing + ' not found), ' + w.alerts + ' alert(s)' + (dryRun ? ' — not written' : ' — written'));

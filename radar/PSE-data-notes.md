@@ -44,3 +44,12 @@ three days after a company files a quarterly or annual report.
 The public holiday feed adds three HTTP requests per PSE refresh and no model
 calls. Website, morning-push functions and the next PSE refresh must all receive
 these changes before the full rollout is visible.
+
+## Dividends against last year (pse-dividends.js, 23 Dec 2026)
+
+- PSE Edge's dividend list keeps about 12 months, for the market and per company. Its filing search reaches back two years. `pse-dividend-history.json` is every company's common cash declarations found on 23 Dec 2026 (990 filings, 24 Dec 2024 on); the job copies it to `briefings-bob/pse-dividends` once and adds to that. Anything declared before 24 Dec 2024 is gone.
+- The list wins for the months it covers: it has the real ex-date and leaves out withdrawn filings. Older ex-dates are the weekday before the record date, right for 9 in 10 of the rows that can be checked.
+- A percentage needs the same number of regular payments in both years. SMC's ex-dates put five payments in one year. Specials are compared as they come: losing one is a real cut.
+- An amendment replaces a filing of the same type first. GT Capital amended a regular and a special a minute apart.
+- A REIT's payout is dividend a share, times common shares on the filing's cover, over the distributable income in the same filing. Only filings that state all three count, and only 50% to 130%. New shares issued after the period make it approximate.
+- Checked against a separate reading of the filings (Codex, 143 declarations): all 31 stocks agree for both years.

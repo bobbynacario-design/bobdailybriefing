@@ -221,7 +221,7 @@ function stockMetrics(bars) {
   return {
     asOf: last.date, close: r2(last.close), dayChangePct: r2(dayPct(bars)),
     ret1w: r2(retDays(bars, 7)), ret1m: r2(retDays(bars, 30)), ret3m: r2(retDays(bars, 91)),
-    retYtd: r2(ytdPctKnown(bars)),
+    retYtd: r2(ytdPctKnown(bars)), ret12m: r2(retDays(bars, 365)),
     high52: r2(hi), low52: r2(lo),
     pctFromHigh: hi ? r2((last.close / hi - 1) * 100) : null,
     pctFromLow: lo ? r2((last.close / lo - 1) * 100) : null,
