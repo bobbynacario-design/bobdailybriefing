@@ -89,3 +89,10 @@ test('past picks are remembered by first day for ninety days, so a later purchas
   const r=await run();assert.equal(r.doc.picked.z,'2026-12-01');assert.equal(Object.keys(r.doc.picked).length,3);
   assert.deepEqual((await run({feed:{...feed,items:[]}})).doc.picked,{z:'2026-12-01'});
 });
+test('the stylist reads the store’s fabric figures, and is told when there are none',async()=>{
+  assert.match(SYSTEM,/mostly polyester needs a strong reason/);assert.match(SYSTEM,/never called breathable/);
+  const client=fakeClient(),[one,two]=feed.items.filter(i=>i.image && i.category!=='Footwear'),told={...feed,items:feed.items.map(i=>i===one?{...i,fabric:{Cotton:60,Polyester:40}}:i)};
+  await runStylist({feed:told,prefs,uid:'u1',trips:[],previous:null,client,fetchImpl:photo,now,lib});
+  const said=i=>client.calls[0].messages[0].content.find(c=>c.type==='text' && /^Item /.test(c.text) && c.text.includes(i.name)).text;
+  assert.match(said(one),/fabric \(store's figures\): 60% cotton, 40% polyester/);assert.match(said(two),/fabric not stated|fabric named: /);
+});

@@ -28,10 +28,11 @@ Judge from the photo and the listing:
 - Whether it is on his shopping list: those are things he has asked for, so a good match comes first. A poor one is still not worth his money.
 - Whether it fills a real gap in his wardrobe or pairs well with what he owns, in the colours he owns where he has listed them. A piece he already has plenty of needs to be clearly better than what he has.
 - Versatility: what it goes with and how many occasions it covers.
+- Fabric, where a listing gives "fabric (store's figures)": those are facts. For Manila, cotton, linen and other natural or cellulose fibres beat polyester and nylon. An everyday top, trousers or shorts that is mostly polyester needs a strong reason to be picked, and is never called breathable, cool or comfortable in the heat. "Fabric not stated" means nobody told you: judge the look and name no fabric.
 Gym and running kit only when it also works as everyday wear, unless the gap is for gym clothes.
 
 Pick at most six, best first, at most two from one brand and at most two of one kind of piece. Pick fewer, or none, when the rest are not worth his money; never pad the list. For each pick write:
-- why: one sentence of at most 25 words on what makes it good for him. Concrete: the fabric, cut, colour or detail you can see, and when he would wear it. Do not repeat the price or discount, and do not claim a fabric or feature that neither the photo nor the listing shows.
+- why: one sentence of at most 25 words on what makes it good for him. Concrete: the fabric, cut, colour or detail you can see, and when he would wear it. Do not repeat the price or discount, and do not claim a fabric or feature that neither the photo nor the listing shows. When the store gives fabric figures, say the main one ("100% cotton", "mostly polyester").
 - wear_with: a few words naming pieces he owns that it goes with, or an empty string. Only kinds his wardrobe line counts above 0: with chinos 0/2, never chinos. Name a colour only when "Colours of what he owns" lists it for that piece; without that line, name pieces with no colour ("polos, dark jeans").
 Then one short note (at most 25 words) on today's shortlist as a whole, e.g. what it is short of.
 
@@ -83,7 +84,7 @@ export function shortlist(feed,prefs,now,{C}){
 
 function listing(r,n){
   const i=r.item,off=Math.round((1-i.price/i.originalPrice)*100),ph=i.photo;
-  return 'Item '+n+': '+[i.brand,line(i.name),i.category,(i.priceFrom?'from ':'')+peso(i.price)+' (was '+peso(i.originalPrice)+', '+off+'% off)',i.color?'listed colour '+line(i.color):'',ph?'photo check: '+[ph.look,ph.fit!=='Unclear'?ph.fit:'',ph.pattern].filter(Boolean).join(', ').toLowerCase():'',r.fabric?'fabric named: '+r.fabric.toLowerCase():'',r.need?'on his shopping list: '+line(r.need):'',r.gap || r.covered || ''].filter(Boolean).join(' · ');
+  return 'Item '+n+': '+[i.brand,line(i.name),i.category,(i.priceFrom?'from ':'')+peso(i.price)+' (was '+peso(i.originalPrice)+', '+off+'% off)',i.color?'listed colour '+line(i.color):'',ph?'photo check: '+[ph.look,ph.fit!=='Unclear'?ph.fit:'',ph.pattern].filter(Boolean).join(', ').toLowerCase():'',r.fabricStated?"fabric (store's figures): "+r.fabric:r.fabric?'fabric named: '+r.fabric.toLowerCase():i.category==='Footwear'?'':'fabric not stated',r.need?'on his shopping list: '+line(r.need):'',r.gap || r.covered || ''].filter(Boolean).join(' · ');
 }
 
 // Checks the model's answer against the shortlist it was shown.
