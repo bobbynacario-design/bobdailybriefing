@@ -72,6 +72,8 @@ test('open shopping needs and the colours he owns reach the stylist, and a chang
   const client=fakeClient();await runStylist({feed,prefs:more,uid:'u1',trips:[],previous:null,client,fetchImpl:photo,now,lib});
   const shown=client.calls[0].messages[0].content.filter(c=>/^Item \d/.test(c.text || '')).map(c=>c.text);
   assert.match(shown.find(t=>/Linen Shirt b/.test(t)),/on his shopping list: Linen shirt for dinners/);assert.ok(!shown.some(t=>/Polo/.test(t) && /shopping list/.test(t)));
+  // 23 Dec 2026: with no colours recorded it wrote "navy polos" and "beige chinos" to a man with no chinos.
+  assert.match(SYSTEM,/never chinos/);assert.match(SYSTEM,/Name a colour only when "Colours of what he owns" lists it/);
   assert.match(SYSTEM,/on his shopping list/);assert.match(SYSTEM,/in stock in his size/);
 });
 test('a deal whose size was not seen in stock never reaches the stylist',async()=>{
