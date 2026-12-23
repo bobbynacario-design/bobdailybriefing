@@ -12034,15 +12034,33 @@ var PSE_MOOD = {
   mixed: { label: 'Mixed', col: 'var(--amber)' },
   weak: { label: 'Weak', col: 'var(--red)' }
 };
-function pseMoodHtml(b) {
+// Was the PSEi's move shared, or a few large stocks? One sentence, for a session
+// where the index and at least 20 of the 30 closed on the same day.
+function pseBreadthLine(idx, b, board) {
+  var move = idx && idx.asOf === (b && b.asOf) ? idx.dayChangePct : null;
+  var days = (board || []).filter(function (s) { return s && b && s.asOf === b.asOf && s.dayChangePct != null; }).map(function (s) { return s.dayChangePct; }).sort(function (x, y) { return x - y; });
+  var n = days.length;
+  if (move == null || n < 20) return '';
+  var mid = n % 2 ? days[(n - 1) / 2] : (days[n / 2 - 1] + days[n / 2]) / 2;
+  var rose = days.filter(function (v) { return v > 0; }).length, fell = days.filter(function (v) { return v < 0; }).length;
+  var middle = 'the middle stock ' + (Math.abs(mid) < 0.05 ? 'barely moved' : (mid > 0 ? 'gained ' : 'lost ') + Math.abs(mid).toFixed(1) + '%');
+  if (Math.abs(move) < 0.2) return 'The PSEi barely moved; under it ' + rose + ' of ' + n + ' stocks rose and ' + fell + ' fell.';
+  var up = move > 0, share = (up ? rose : fell) / n, word = up ? 'rise' : 'fall';
+  var head = 'the PSEi ' + (up ? 'gained ' : 'lost ') + Math.abs(move).toFixed(1) + '%';
+  if (share >= 0.65) return 'A broad ' + word + ': ' + head + ', ' + (up ? rose : fell) + ' of ' + n + ' stocks ' + (up ? 'rose' : 'fell') + ' and ' + middle + '.';
+  if (share < 0.5) return 'A narrow ' + word + ': ' + head + ' but only ' + (up ? rose : fell) + ' of ' + n + ' stocks ' + (up ? 'rose' : 'fell') + ', so a few large ones made the move.';
+  return 'An uneven ' + word + ': ' + head + ' with ' + (up ? rose : fell) + ' of ' + n + ' stocks ' + (up ? 'up' : 'down') + ', and ' + middle + '.';
+}
+function pseMoodHtml(b, breadthLine) {
   if (!b || !b.count) return '';
   var m = PSE_MOOD[b.mood];
   var html = '<div class="card pse-mood" style="border-left-color:' + (m ? m.col : 'var(--rim2)') + '">' +
     '<div class="pse-mood-k">PSEi stocks · market mood · close of ' + esc(shortDayLabel(b.asOf || 'unknown')) + '</div>' +
     '<div class="pse-mood-top"><span class="pse-mood-label" style="color:' + (m ? m.col : 'var(--txt3)') + '">' + (m ? m.label : 'Not enough history') + '</span>' +
     (b.with200 ? '<span class="pse-mood-n"><b>' + b.above200 + ' of ' + b.with200 + '</b> above their 200-day average</span>' : '') + '</div>' +
-    '<div class="pse-mood-line">Today ' + b.advancers + ' rose, ' + b.decliners + ' fell' + (b.unchanged ? ', ' + b.unchanged + ' unchanged' : '') +
-    '. The middle PSEi stock is ' + phRet(b.medianRet1m) + ' this month and ' + phRet(b.medianRetYtd) + ' this year.</div>' +
+    (breadthLine ? '<div class="pse-mood-line"><b>' + esc(breadthLine) + '</b></div>' : '') +
+    '<div class="pse-mood-line">' + (breadthLine ? '' : 'Today ' + b.advancers + ' rose, ' + b.decliners + ' fell' + (b.unchanged ? ', ' + b.unchanged + ' unchanged' : '') + '. ') +
+    'The middle PSEi stock is ' + phRet(b.medianRet1m) + ' this month and ' + phRet(b.medianRetYtd) + ' this year.</div>' +
     '<div class="pse-how">How to read it: a stock above its 200-day average (its average price over about the last ten months) is in a longer uptrend. ' +
     'Healthy means 60% or more of the 30 are above it, mixed 40–59%, weak under 40%.</div>';
   html += '<div class="pse-how">Coverage: ' + (b.currentCount == null ? b.count-(b.staleSymbols || []).length : b.currentCount) + ' current closes / 30 PSEi stocks. Only this session enters market mood.</div>';
@@ -12418,7 +12436,7 @@ function pseRender() {
   if(_pseResearchError)html += '<div class="pse-stale">'+esc(_pseResearchError)+'</div>';
   if(_pseDraft && _psePaperUid===window._firebaseUid)html += PseResearchUI.formHtml(_pseDraft,_pseDraft.company,_psePaperBusy);
   if(window._firebaseUid && _psePaperUid===window._firebaseUid)html += PseResearchUI.paperHtml(_psePaper,_psePaperError,_pseAllPaper);
-  html += pseMoodHtml(d.breadth) + pseIndexHtml(idx, d.fx) + pseRadarHtml(_pseRadar, watch, d.board) +
+  html += pseMoodHtml(d.breadth, pseBreadthLine(idx, d.breadth, d.board)) + pseIndexHtml(idx, d.fx) + pseRadarHtml(_pseRadar, watch, d.board) +
     pseIposHtml(d.events && d.events.ipos) + pseBoardHtml(d, watch) + pseDividendsHtml(d, watch);
   var news = pseNewsHtml(d.events && d.events.news, 10);
   if (news) html += '<div class="journal-section">Company news, last 2 weeks</div><div class="pse-how" style="margin:-.2rem 0 .5rem">Filings by the 30 worth reading: results, dividends, material information, buybacks. Each opens on PSE Edge.</div>' + news;

@@ -2203,6 +2203,8 @@ test('PSE mood, lists and board: weak breadth, lows nearest first, links only fo
   const c=pseEnv();
   const mood=c.pseMoodHtml({count:30,asOf:'2026-10-12',above200:4,with200:30,advancers:10,decliners:19,unchanged:1,medianRet1m:-5.35,medianRetYtd:-15.98,mood:'weak',staleSymbols:[]});
   assert.match(mood,/>Weak</);assert.match(mood,/<b>4 of 30<\/b> above their 200-day average/);assert.match(mood,/Today 10 rose, 19 fell, 1 unchanged/);
+  const said=c.pseMoodHtml({count:30,asOf:'2026-10-12',advancers:10,decliners:19,unchanged:1,medianRet1m:-5.35,medianRetYtd:-15.98,mood:'weak',staleSymbols:[]},'A broad fall.');
+  assert.match(said,/<b>A broad fall\.<\/b>/);assert.doesNotMatch(said,/Today 10 rose/,'the sentence replaces the count');assert.match(said,/The middle PSEi stock is/);
   const row=(symbol,o)=>Object.assign({symbol,name:symbol+' Corp',cmpyId:'260',asOf:'2026-10-12',close:100,dayChangePct:0,ret1m:-1,retYtd:-2,rangePos:50,low52:90,high52:120,above200:false,avgValue20:254085476},o);
   const d={boardList:'PSEi members per PSE circular CN-2026-0035',breadth:{asOf:'2026-10-12',nearLow:['BDO','SMPH'],nearHigh:['AEV']},board:[
     row('ICT',{dayChangePct:2.91,rangePos:71,above200:true}),row('BDO',{rangePos:6,dayChangePct:-0.88,close:112}),row('SMPH',{rangePos:2,dayChangePct:-1.5}),
@@ -2284,6 +2286,18 @@ test('PSE dividends, IPOs and company news: linked documents, honest empty state
   assert.match(news,/edge_no=c{32}[^>]*>Material information<\/a>/);assert.match(news,/12 Oct/);
   assert.doesNotMatch(news,/edge_no=bad|<release>|>X<</,'bad ids get no link, text is escaped');
   assert.match(c.pseNewsHtml(d.events.news,1),/<summary>1 more<\/summary>/);
+});
+test('PSE breadth sentence: broad, uneven, narrow or flat, and silent when the days differ',()=>{
+  const {context:c}=environment(['pseBreadthLine']);
+  const say=(move,ups,downs,size=1,flat=0)=>c.pseBreadthLine({asOf:'2026-12-22',dayChangePct:move},{asOf:'2026-12-22'},
+    [...Array(ups).fill(size),...Array(downs).fill(-size),...Array(flat).fill(0)].map(v=>({asOf:'2026-12-22',dayChangePct:v})));
+  assert.equal(say(1.22,22,8),'A broad rise: the PSEi gained 1.2%, 22 of 30 stocks rose and the middle stock gained 1.0%.');
+  assert.equal(say(0.8,11,19),'A narrow rise: the PSEi gained 0.8% but only 11 of 30 stocks rose, so a few large ones made the move.');
+  assert.equal(say(-0.9,13,17),'An uneven fall: the PSEi lost 0.9% with 17 of 30 stocks down, and the middle stock lost 1.0%.');
+  assert.match(say(-2,3,27),/^A broad fall: the PSEi lost 2\.0%, 27 of 30 stocks fell/);
+  assert.equal(say(0.1,12,16,1,2),'The PSEi barely moved; under it 12 of 30 stocks rose and 16 fell.');
+  assert.equal(say(1,9,9),'','18 stocks are too few');assert.equal(say(null,22,8),'','no day move across a missing close');
+  assert.equal(c.pseBreadthLine({asOf:'2026-12-21',dayChangePct:1},{asOf:'2026-12-22'},[]),'');assert.equal(c.pseBreadthLine(null,null,null),'');
 });
 test('PSE dividend line: against last year, how much was special, and what the price did',()=>{
   const esc=v=>String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;');
