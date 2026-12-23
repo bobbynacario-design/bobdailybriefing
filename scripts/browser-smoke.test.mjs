@@ -286,6 +286,7 @@ test('owner, phone width: a saved item that got cheaper is on Today until Clothi
     window.fbLoadShoppingStylist = async () => null;
     window.fbLoadShoppingWatch = async () => window.__watch;
     window.__steady = async () => { window.__watch = row(5000, false); const n = prefsReads; await renderTodayGlance(); return prefsReads - n; };
+    window.__back = async () => { window.__watch = {updatedAt: at, items: {shoe: {state: 'page', savedAt, now: {price: 5200, originalPrice: 8000, checkedAt: at, availableSizes: ['8.5'], sizeSystem: 'US men'}, mark: {price: 5000}, size: {state: 'in', mine: ShoppingCore.savedSize(shoe, {availableSizes: []}, {}).mine, day, back: day}}}}; await renderTodayGlance(); };
     window.__fall = async price => { window.__watch = row(price, true); await renderTodayGlance(); };
   });
   const line = page.locator('#today-opportunities [data-track="glance_saved"]');
@@ -305,6 +306,21 @@ test('owner, phone width: a saved item that got cheaper is on Today until Clothi
   await page.evaluate(() => { switchPage('today', null); return renderTodayGlance(); });
   await page.waitForTimeout(300);
   assert.equal(await line.count(), 0, 'Clothing has shown it, so Today stops');
+  // The same pair back in his size, dearer than when he saved it.
+  const back = page.locator('#today-opportunities [data-track="glance_back"]');
+  await page.evaluate(() => window.__back());
+  await back.waitFor();
+  assert.match(await back.textContent(), /Saved Nike Pegasus <i>42<\/i> is back in your size · ₱5,200, ₱200 more than when you saved it/);
+  await back.click();
+  await page.waitForFunction(() => /Back in your size · 1/.test(document.getElementById('shopping-drops').textContent));
+  assert.match(await list.textContent(), /Your size \(US men 8\.5\) was in stock.*Open at Nike/s);
+  assert.equal(await list.locator('a').getAttribute('data-track'), 'back_open');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scroll');
+  await page.evaluate(() => { switchPage('today', null); return renderTodayGlance(); });
+  await page.waitForTimeout(300);
+  assert.equal(await back.count(), 0, 'told once');
+  await page.evaluate(() => window.__fall(3999));
+  await page.evaluate(() => { switchPage('shopping', null); return renderShopping(); });
   await page.evaluate(() => { document.getElementById('shopping-saved').checked = true; renderShoppingDeals(); });
   assert.match(await page.locator('#shopping-results').textContent(), /Price changed since saving.*Saved ₱5,000.*Latest observed ₱3,999 · down ₱1,001 since saving/s);
   await page.evaluate(() => resetShopping());

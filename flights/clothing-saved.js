@@ -74,6 +74,17 @@ export function nextMark(prior,saved,price,day){
   if(price>=m.price*(1+DROP) && m.price<saved.price)return {...m,price:Math.min(price,saved.price)};
   return m;
 }
+// Whether his size is in stock, and the day it came back: {state:'in'|'near'|
+// 'out', mine, day, back?}. "near" is a line that never made his exact size.
+// back is set only when a read finds it after an earlier read did not, for the
+// same save and the same sizes of his; a day nothing could be read says nothing.
+export function nextSize(prior,read,day){
+  if(!['in','near','out'].includes(read?.state))return prior;
+  if(!prior || prior.mine!==read.mine)return {state:read.state,mine:read.mine,day};
+  if(read.state==='out')return prior.state==='out'?prior:{state:'out',mine:read.mine,day};
+  if(prior.state==='out')return {state:read.state,mine:read.mine,day,back:day};
+  return {...prior,state:read.state};
+}
 // saved: ShoppingCore.cleanPrefs(prefs).savedDeals. items: this run's feed.
 // Returns {id:{state, now, mark, savedAt, goneSince, why}}: listed (in today's
 // scan), page (read from its own page), soldout, gone, unwatched (this store's
@@ -81,28 +92,41 @@ export function nextMark(prior,saved,price,day){
 // their own date, and the app ignores a price over four days old).
 // priceOf gives the price of his size where sizes differ (ShoppingCore.forSize),
 // so the mark moves when his size falls, not when another one does.
-export async function watchSaved({saved,items,prior={},checkedAt,read=readSaved,pages=SAVED_PAGES,pause=400,priceOf=(s,now)=>now.price}){
-  const today=dayOf(checkedAt),live=new Map((items || []).map(i=>[i.id,i])),out={},queue=[];
+// sizeOf reads his size from those facts (ShoppingCore.savedSize); sizes reads
+// Nike's size grid in the browser, for saves whose page left the sizes unsaid.
+export async function watchSaved({saved,items,prior={},checkedAt,read=readSaved,pages=SAVED_PAGES,pause=400,priceOf=(s,now)=>now.price,sizeOf=()=>({state:''}),sizes=null}){
+  const today=dayOf(checkedAt),live=new Map((items || []).map(i=>[i.id,i])),out={},queue=[],reads=new Map();
   prior=prior || {};
   const put=(s,r)=>{
     const p=prior[s.id],same=p && p.savedAt===s.savedAt?p:null,now=r.now || same?.now;
-    const state=r.state==='unchecked' && same?.state==='gone'?'gone':r.state;
-    out[s.id]={state,savedAt:s.savedAt,...(now?{now}:{}),...(r.now?{mark:nextMark(p,s,priceOf(s,r.now),today)}:same?.mark?{mark:same.mark}:{}),
+    const state=r.state==='unchecked' && same?.state==='gone'?'gone':r.state,none=r.state==='soldout'?sizeOf(s,{}):null,size=nextSize(same?.size,r.sizeUnsure?null:r.now?sizeOf(s,r.now):none?.mine?{...none,state:'out'}:null,today);
+    out[s.id]={state,savedAt:s.savedAt,...(now?{now}:{}),...(r.now?{mark:nextMark(p,s,priceOf(s,r.now),today)}:same?.mark?{mark:same.mark}:{}),...(size?{size}:{}),
       ...(state==='gone'?{goneSince:same?.goneSince || today,why:r.state==='gone'?r.why:same.why}:r.why?{why:r.why}:{})};
   };
-  for(const s of saved || []){const i=live.get(s.id);if(i && dayOf(i.checkedAt)===today)put(s,{state:'listed',now:facts(i)});else queue.push(s);}
+  for(const s of saved || []){const i=live.get(s.id);if(!i || dayOf(i.checkedAt)!==today){queue.push(s);continue;}
+    // The scan lists only the sizes on sale. When his is not among them, the
+    // item's own page says whether it is sold out or just at full price.
+    const listed={state:'listed',now:facts(i)};reads.set(s.id,listed);
+    if(sizeOf(s,listed.now).state==='out' && pageOf(s)?.kind==='shopify'){listed.sizeUnsure=true;queue.push(s);}
+  }
   // The longest unread first, so a list past the limit still takes turns.
   const last=s=>Date.parse(prior[s.id]?.now?.checkedAt) || 0;
   let n=0;
   for(const s of queue.sort((a,b)=>last(a)-last(b))){
-    if(!pageOf(s)){put(s,{state:'unwatched'});continue;}
-    if(n>=pages){put(s,{state:'unchecked',why:'waiting its turn'});continue;}
+    if(!pageOf(s)){reads.set(s.id,{state:'unwatched'});continue;}
+    if(n>=pages){if(!reads.has(s.id))reads.set(s.id,{state:'unchecked',why:'waiting its turn'});continue;}
     if(n++ && pause)await new Promise(r=>setTimeout(r,pause));
-    put(s,await read(s,checkedAt));
+    const r=await read(s,checkedAt);if(r.state==='page' || r.state==='soldout' || !reads.has(s.id))reads.set(s.id,r);
   }
+  const unsaid=(saved || []).filter(s=>pageOf(s)?.kind==='nike' && reads.get(s.id)?.now && !Array.isArray(reads.get(s.id).now.availableSizes));
+  if(sizes && unsaid.length){
+    const {found}=await sizes(unsaid.map(s=>({id:s.id,url:pageOf(s).url}))).catch(()=>({found:new Map()}));
+    for(const s of unsaid)if(found.has(s.id)){const r=reads.get(s.id);r.now={...r.now,...found.get(s.id),sizeSystem:s.category==='Footwear'?'US men':'Labelled clothing'};}
+  }
+  for(const s of saved || [])put(s,reads.get(s.id));
   return out;
 }
-export function savedSummary(rows){
-  const v=Object.values(rows || {}),n=(...s)=>v.filter(r=>s.includes(r.state)).length;
-  return v.length+' saved items: '+n('listed','page')+' priced'+(n('soldout')?', '+n('soldout')+' sold out':'')+(n('gone')?', '+n('gone')+' taken down':'')+(n('unwatched')?', '+n('unwatched')+' outside the scan':'')+(n('unchecked')?', '+n('unchecked')+' unread':'');
+export function savedSummary(rows,day=''){
+  const v=Object.values(rows || {}),out=v.filter(r=>r.size?.state==='out').length,back=v.filter(r=>day && r.size?.back===day).length,n=(...s)=>v.filter(r=>s.includes(r.state)).length;
+  return v.length+' saved items: '+n('listed','page')+' priced'+(n('soldout')?', '+n('soldout')+' sold out':'')+(n('gone')?', '+n('gone')+' taken down':'')+(n('unwatched')?', '+n('unwatched')+' outside the scan':'')+(n('unchecked')?', '+n('unchecked')+' unread':'')+(out?', '+out+' without his size':'')+(back?', '+back+' back in his size today':'');
 }

@@ -9,6 +9,7 @@ import {recordUsage} from '../lib/llm-usage.js';
 import {clothingRefreshDecision} from './clothing-refresh-policy.js';
 import {TAG_MODEL,TAG_FEATURE,cleanTagStore,pruneTagStore,tagNewItems,attachTags,tagClient} from './clothing-tags.js';
 import {watchSaved,savedSummary} from './clothing-saved.js';
+import {nikeSizes} from './clothing-browser.js';
 import {loadShopping,STYLIST_MODEL,STYLIST_FEATURE,runStylist,phtDay} from './clothing-stylist.js';
 const dry=process.argv.includes('--dry-run'),checkOnly=process.argv.includes('--check-only'),ifNeeded=process.argv.includes('--if-needed'),tagsOnly=process.argv.includes('--tags-only'),force=process.argv.includes('--force') || process.env.CLOTHING_FORCE==='1',started=Date.now(),checkedAt=new Date().toISOString();
 let db;
@@ -51,8 +52,8 @@ async function savedWatch(feed){
     for(const d of docs){
       const uid=d.data().uid,prefs=C.cleanPrefs(d.data()),saved=prefs.savedDeals,ref=doc('shopping-saved-'+uid),was=await ref.get();
       if(!saved.length && !was.exists)continue;
-      const items=await watchSaved({saved,items:feed.items,prior:was.exists?was.data().items:{},checkedAt,priceOf:(s,now)=>C.forSize({...s,...now},prefs).price});
-      await ref.set(JSON.parse(JSON.stringify({uid,kind:'shopping-saved',updatedAt:checkedAt,items})));notes.push(savedSummary(items));
+      const items=await watchSaved({saved,items:feed.items,prior:was.exists?was.data().items:{},checkedAt,priceOf:(s,now)=>C.forSize({...s,...now},prefs).price,sizeOf:(s,now)=>C.savedSize(s,now,prefs),sizes:process.env.CLOTHING_BROWSER==='1'?nikeSizes:null});
+      await ref.set(JSON.parse(JSON.stringify({uid,kind:'shopping-saved',updatedAt:checkedAt,items})));notes.push(savedSummary(items,phtDay(Date.parse(checkedAt))));
     }
     console.log(JSON.stringify({saved:notes}));
     return notes.join('; ') || 'no saved items to price';

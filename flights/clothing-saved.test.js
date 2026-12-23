@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseShopify,nikeId,SOURCES} from './clothing.js';
-import {readSaved,watchSaved,nextMark,savedSummary,pageOf} from './clothing-saved.js';
+import {readSaved,watchSaved,nextMark,nextSize,savedSummary,pageOf} from './clothing-saved.js';
 const AT='2026-12-22T00:20:00.000Z',DAY='2026-12-22';
 const source=SOURCES.find(s=>s.id==='giordano'),hush=SOURCES.find(s=>s.id==='hushpuppies');
 const variant=(id,color,size,price,was,available=true)=>({id,option1:color,option2:size,price,compare_at_price:was,available});
@@ -81,4 +81,35 @@ test('the mark follows his size: another size falling is not his news, his own f
   const other=await run({}, {1:1000,2:700}),mine=await run(other,{1:800,2:700});
   assert.equal(other[white.id].now.price,700);assert.equal(other[white.id].now.sizeVariants.M,'1');assert.deepEqual(other[white.id].mark,{price:1000});
   assert.deepEqual(mine[white.id].mark,{price:800,day:DAY});
+});
+test('his size is news only when it returns after a read that did not find it',()=>{
+  const r=(state,mine='M')=>({state,mine});
+  assert.deepEqual(nextSize(undefined,r('in'),'d1'),{state:'in',mine:'M',day:'d1'},'in stock all along is not back');
+  const out=nextSize(nextSize(undefined,r('in'),'d1'),r('out'),'d2');assert.deepEqual(out,{state:'out',mine:'M',day:'d2'});
+  assert.deepEqual(nextSize(out,r('out'),'d3'),out);assert.deepEqual(nextSize(out,r(''),'d3'),out,'sizes unsaid');assert.deepEqual(nextSize(out,null,'d3'),out,'unread');
+  const back=nextSize(out,r('in'),'d5');assert.deepEqual(back,{state:'in',mine:'M',day:'d5',back:'d5'});assert.deepEqual(nextSize(back,r('in'),'d6'),back);
+  assert.equal(nextSize(back,r('out'),'d7').back,undefined);assert.equal(nextSize(out,r('near'),'d5').back,'d5');
+  assert.deepEqual(nextSize(out,r('in','L'),'d5'),{state:'in',mine:'L',day:'d5'},'he changed his size, the store did not restock');
+});
+const sizeOf=(s,now)=>({state:!Array.isArray(now.availableSizes)?'':now.availableSizes.includes('M')?'in':'out',mine:'M'});
+test('a size missing from the scan is settled on the item’s own page: sold out, or only at full price',async()=>{
+  const onSale={...white,price:900,availableSizes:['L']},run=(read,prior={})=>watchSaved({saved:[white],items:[onSale],prior,checkedAt:AT,pause:0,sizeOf,read}).then(o=>o[white.id]);
+  const full=await run(s=>readSaved(s,AT,answer(page({1:2000,2:900}))));assert.equal(full.state,'page');assert.equal(full.size.state,'in');assert.equal(full.now.sizePrices.M.price,2000);
+  const sold=await run(s=>readSaved(s,AT,answer(page({2:900},{1:false}))));assert.deepEqual(sold.size,{state:'out',mine:'M',day:DAY});
+  const prior={[white.id]:{state:'page',savedAt:white.savedAt,size:{state:'out',mine:'M',day:'2026-12-20'}}};
+  assert.deepEqual((await run(s=>readSaved(s,AT,answer(page({1:2000}))),prior)).size,{state:'in',mine:'M',day:DAY,back:DAY});
+  // The page could not be read: the scan's price stands and nothing is said about his size.
+  const blind=await run(async()=>({state:'unchecked',why:'HTTP 503'}),prior);assert.equal(blind.state,'listed');assert.equal(blind.now.price,900);assert.deepEqual(blind.size,prior[white.id].size);
+  const none=await run(async()=>({state:'soldout'}));assert.equal(none.state,'soldout');assert.equal(none.size.state,'out');
+  // In the scan with his size: its page is not opened. Saved again: the old wait is dropped.
+  let opened=0;await watchSaved({saved:[white],items:[{...white,price:900}],checkedAt:AT,pause:0,sizeOf,read:async()=>{opened++;}});assert.equal(opened,0);
+  assert.equal((await watchSaved({saved:[{...white,savedAt:AT}],items:[{...white,price:900}],prior,checkedAt:AT,pause:0,sizeOf}))[white.id].size.back,undefined);
+});
+test('Nike’s size grid is read for a save its page left unsaid; a failed browser changes nothing',async()=>{
+  const shoe={id:'nike-1',brand:'Nike',category:'Footwear',price:5000,savedAt:'a',url:'https://www.nike.com/ph/t/book-2/IQ-1'},prior={'nike-1':{state:'page',savedAt:'a',size:{state:'out',mine:'M',day:'2026-12-20'}}},asked=[];
+  const run=sizes=>watchSaved({saved:[shoe,white],items:[],prior,checkedAt:AT,pause:0,sizeOf,sizes,read:async s=>({state:'page',now:{price:4500,checkedAt:AT,...(s===white?{availableSizes:['M']}:{})}})}).then(o=>o['nike-1']);
+  const got=await run(async list=>{asked.push(...list);return {found:new Map([['nike-1',{sizeRun:['M'],availableSizes:['M'],sizesCheckedAt:AT}]])};});
+  assert.deepEqual(asked,[{id:'nike-1',url:'https://www.nike.com/ph/t/book-2/IQ-1'}]);assert.equal(got.size.back,DAY);assert.equal(got.now.sizeSystem,'US men');assert.equal(got.now.price,4500);
+  for(const sizes of [null,async()=>({found:new Map(),stopped:'human check'}),async()=>{throw Error('no browser');}]){const r=await run(sizes);assert.deepEqual(r.size,prior['nike-1'].size);assert.equal(r.now.price,4500);}
+  assert.equal(savedSummary({a:{state:'page',size:{state:'in',back:DAY}},b:{state:'listed',size:{state:'out'}}},DAY),'2 saved items: 2 priced, 1 without his size, 1 back in his size today');
 });
