@@ -2304,7 +2304,7 @@ test('PSE dividend line: against last year, how much was special, and what the p
   const {context:c}=environment(['jSign','phRet','pseDay','pseDividendLine'],{esc});
   const line=(divYear,payout)=>c.pseDividendLine({divYear,payout}).replace(/<[^>]*>/g,'');
   assert.equal(line({now:1.3,count:5,ret12m:2.03,before:1.25,beforeCount:5,change:4,special:1.15,specialBefore:1.1}),
-    'Dividends, 12 months: ₱1.3 a share, up from ₱1.25 · 88% special, which it also paid the year before · price +2.03% over the same time.');
+    'Dividends, 12 months: ₱1.30 a share, up from ₱1.25 · 88% special, which it also paid the year before · price +2.03% over the same time.');
   assert.match(line({now:0.83,count:1,ret12m:-67.65,before:0.86,beforeCount:1,change:-3.49,special:0,specialBefore:0}),/down from ₱0\.86 · price .*67\.65% over the same time, and that fall is what raised the yield\.$/);
   // The dividend fell further than the price: the yield went down.
   const dmc=line({now:0.3,count:1,ret12m:-50,before:1.08,beforeCount:3,change:-72.22,special:0,specialBefore:0.73});
@@ -2312,8 +2312,10 @@ test('PSE dividend line: against last year, how much was special, and what the p
   assert.match(line({now:0,count:0,ret12m:null,before:3.25,beforeCount:3,change:-100,special:0,specialBefore:2}),/: none, after ₱3\.25 a share the 12 months before\.$/);
   assert.match(line({now:9.605,count:2,ret12m:null,special:0}),/no full earlier year to compare/);
   assert.match(line({now:1.14,count:1,ret12m:null,before:0,beforeCount:0,special:0,specialBefore:0}),/none in the 12 months before/);
-  assert.match(line({now:3,count:3,ret12m:null,before:2,beforeCount:2,special:0,specialBefore:0}),/₱3 a share in 3 payments, ₱2 in 2 the 12 months before/);
+  assert.match(line({now:3,count:3,ret12m:null,before:2,beforeCount:2,special:0,specialBefore:0}),/₱3\.00 a share in 3 payments, ₱2\.00 in 2 the 12 months before/);
   assert.match(line({now:1.0527,count:4,ret12m:null,before:1.0019,beforeCount:4,change:5.07,special:0,specialBefore:0},{pct:91,cut:'2026-09-30',before:100}),/Paid out about 91% of its distributable income for the quarter to 30 Sep, 100% the quarter before\.$/);
+  assert.match(line({now:1.53,count:2,ret12m:null,before:1.54,beforeCount:1,change:-0.65,special:0.43,specialBefore:0}),/₱1\.53 a share, about the same as the ₱1\.54 before · 28% special, none the year before/);
+  assert.match(line({now:0.4584,count:4,ret12m:null,before:0.42,beforeCount:4,change:9.14}),/₱0\.4584 a share, up from ₱0\.42\.$/);
   assert.equal(c.pseDividendLine({close:1}),'','nothing before the first run with the history');
 });
 test('PSE radar: honest verdict from the walk-back, top five as cards, everything ranked, escaped',()=>{

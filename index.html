@@ -12275,15 +12275,15 @@ function pseYieldDetails(s) {
 function pseDividendLine(s) {
   var y = s && s.divYear;
   if (!y) return '';
-  var amt = function (v) { return '₱' + String(Number(Number(v).toFixed(v < 1 ? 4 : 2))); };
+  var amt = function (v) { return '₱' + Number(v).toFixed(v < 1 ? 4 : 2).replace(/(\.\d\d\d*?)0+$/, '$1'); };
   var pays = function (n) { return n + (n === 1 ? ' payment' : ' payments'); }, bits = [], tone = '';
   if (y.before == null) bits.push('<b>' + amt(y.now) + '</b> a share, no full earlier year to compare');
   else if (!y.before) bits.push('<b>' + amt(y.now) + '</b> a share, none in the 12 months before');
   else if (!y.now) { tone = 'red'; bits.push('<b style="color:var(--red)">none</b>, after ' + amt(y.before) + ' a share the 12 months before'); }
   else if (y.change == null) bits.push('<b>' + amt(y.now) + '</b> a share in ' + pays(y.count) + ', ' + amt(y.before) + ' in ' + y.beforeCount + ' the 12 months before');
   else {
-    tone = y.change > 0.5 ? 'green' : y.change < -0.5 ? 'red' : '';
-    bits.push('<b>' + amt(y.now) + '</b> a share, ' + (tone ? '<span style="color:var(--' + tone + ')">' + (tone === 'green' ? 'up' : 'down') + ' from ' + amt(y.before) + '</span>' : 'same as the 12 months before'));
+    tone = y.change >= 1 ? 'green' : y.change <= -1 ? 'red' : '';
+    bits.push('<b>' + amt(y.now) + '</b> a share, ' + (tone ? '<span style="color:var(--' + tone + ')">' + (tone === 'green' ? 'up' : 'down') + ' from ' + amt(y.before) + '</span>' : y.change ? 'about the same as the ' + amt(y.before) + ' before' : 'same as the 12 months before'));
   }
   if (y.special > 0) {
     bits.push((y.special >= y.now ? 'all' : Math.round(y.special / y.now * 100) + '%') + ' special' +
@@ -12291,7 +12291,7 @@ function pseDividendLine(s) {
   } else if (y.specialBefore > 0 && y.now) bits.push('no special this time (' + amt(y.specialBefore) + ' the year before)');
   if (y.ret12m != null) {
     bits.push('price ' + phRet(y.ret12m) + ' over the same time' +
-      (y.now && y.change != null && y.change <= 0.5 && (1 + y.change / 100) / (1 + y.ret12m / 100) > 1.1 ? ', and that fall is what raised the yield' : ''));
+      (y.now && y.change != null && y.change < 1 && (1 + y.change / 100) / (1 + y.ret12m / 100) > 1.1 ? ', and that fall is what raised the yield' : ''));
   }
   var p = s.payout;
   return '<div class="pse-div">Dividends, 12 months: ' + bits.join(' · ') + '.' +

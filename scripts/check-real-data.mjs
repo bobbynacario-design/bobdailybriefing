@@ -292,6 +292,21 @@ if (fl && flights && Array.isArray(flights.offers)) {
   }
 }
 
+// PSE dividends: the 12-month total is the row's own payouts added up, the change
+// is that total against the year before, and the special part never exceeds it.
+{
+  const rows = [...((await get(COLL, 'radar-ph')) || {}).board || [], ...Object.values((pseWatch && pseWatch.rows) || {})].filter((r) => r && r.divYear);
+  if (!rows.length) warn('PSE: dividends against last year', 'not on this run yet (starts with the first weekday run after it ships)');
+  else {
+    const near = (a, b, by) => a != null && b != null && Math.abs(a - b) <= by;
+    const bad = rows.filter((r) => {
+      const y = r.divYear, paid = (r.div12mPayouts || []).reduce((t, p) => t + (p.amount || 0), 0);
+      return !near(y.now, paid, 0.001) || (y.change != null && !near(y.change, (y.now / y.before - 1) * 100, 0.1)) || (y.special != null && y.special > y.now + 1e-9) || (r.payout && !(r.payout.pct >= 50 && r.payout.pct <= 130));
+    });
+    check('PSE: dividends against last year add up from the payouts shown', !bad.length, rows.length + ' companies, ' + rows.filter((r) => r.divYear.before != null).length + ' with a year before' + (bad.length ? '; off: ' + bad.map((r) => r.symbol).join(', ') : ''));
+  }
+}
+
 // Health (Ask): with no Apple Health readings the overview says so plainly;
 // with readings, its 7-day averages are worked out here by hand from the raw
 // days (steps and resting heart rate rounded, sleep as hours and minutes).
