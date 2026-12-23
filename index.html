@@ -1565,14 +1565,34 @@ window.fbLoadHotelTrips = function() { return fbReadOwn('hotel-trips-'); };
 // origin, depart, ret, airline, flight, hotel, travellers, done}}}. Calendar and
 // the morning push read it too.
 window.fbLoadBookedTrips = async function() { var d = await fbReadOwn('trips-booked-'); return d || {items:{}}; };
-window.fbSaveBookedTrips = async function(items) {
+// One entry of an own {items:{id:...}} document, changed on its latest copy:
+// change(current) returns the new entry, or null to remove it. Until 23 Dec
+// 2026 the page wrote its whole list back, so one left open on another device
+// deleted whatever had been added since, and past twenty trips the newest was
+// dropped while the page said saved. Over the cap now stops with a message.
+async function fbChangeOwnItem(prefix,kind,idRule,clean,cap,full,id,change) {
   var uid = getUid();
   if (!uid) throw new Error('Sign in first');
-  var clean = {};
-  Object.keys(items || {}).filter(function(k) { return /^b[a-z0-9]{4,16}$/.test(k); }).slice(0, 20).forEach(function(k) {
-    var t = window.FlightsCore.cleanBooked(items[k]); if (t) clean[k] = t;
-  });
-  await setDoc(doc(db,COLL,'trips-booked-' + uid),{uid:uid,kind:'trips-booked',items:clean,updatedAt:new Date().toISOString()},{mergeFields:['uid','kind','items','updatedAt']});
+  if (!idRule.test(id || '')) throw new Error('Reload the page before saving.');
+  var ref = doc(db,COLL,prefix + uid);
+  var run = function() { return runTransaction(db,async function(tx) {
+    var snap = await tx.get(ref), items = Object.assign({},snap.exists() ? snap.data().items || {} : {}), had = !!items[id], next = change(items[id] || null);
+    if (uid !== getUid()) throw new Error('Account changed');
+    if (next) {
+      next = clean(next);
+      if (!next) throw new Error('Check the dates and try again.');
+      if (!had && Object.keys(items).length >= cap) throw new Error(full);
+      items[id] = next;
+    } else delete items[id];
+    tx.set(ref,{uid:uid,kind:kind,items:items,updatedAt:new Date().toISOString()},{mergeFields:['uid','kind','items','updatedAt']});
+    return items;
+  }); };
+  // A missing doc reads as denied under the shared rules: create our own, then retry.
+  try { return await run(); }
+  catch (e) { if (!e || e.code !== 'permission-denied') throw e; await setDoc(ref,{uid:uid,kind:kind},{merge:true}); return run(); }
+}
+window.fbChangeBookedTrip = function(id,change) {
+  return fbChangeOwnItem('trips-booked-','trips-booked',/^b[a-z0-9]{4,16}$/,window.FlightsCore.cleanBooked,100,'You have 100 booked trips saved, the most Daybook keeps. This one was not saved.',id,change);
 };
 // Private per-trip checklists. Shopping-need creation and its packing link commit together.
 var packingStorage = window.TripPackingStorage.create({uid:getUid,owner:function(){return window.fbIsDaybookOwner();},db:db,coll:COLL,doc:doc,getDoc:getDoc,getDocs:getDocs,query:query,collection:collection,where:where,limit:limit,setDoc:setDoc,runTransaction:runTransaction});
@@ -1582,14 +1602,8 @@ window.fbUpdateTripPacking = packingStorage.save;
 // Exact-date Google Flights prices for this account (flights/exact-prices.js).
 window.fbLoadExactPrices = async function() { return fbReadOwn('exact-prices-'); };
 window.fbLoadFlightWatch = async function() { var d = await fbReadOwn('flights-watch-'); return d || {items:{}}; };
-window.fbSaveFlightWatch = async function(items) {
-  var uid = getUid();
-  if (!uid) throw new Error('Sign in first');
-  var clean = {};
-  Object.keys(items || {}).filter(function(k) { return /^w[a-z0-9]{4,16}$/.test(k); }).slice(0, 12).forEach(function(k) {
-    var w = window.FlightsCore.cleanWatch(items[k]); if (w) clean[k] = w;
-  });
-  await setDoc(doc(db,COLL,'flights-watch-' + uid),{uid:uid,kind:'flights-watch',items:clean,updatedAt:new Date().toISOString()},{mergeFields:['uid','kind','items','updatedAt']});
+window.fbChangeFlightWatch = function(id,change) {
+  return fbChangeOwnItem('flights-watch-','flights-watch',/^w[a-z0-9]{4,16}$/,window.FlightsCore.cleanWatch,12,'You already watch 12 cities. Stop one first.',id,change);
 };
 window.fbLoadHotelStays = function() { return fbReadOwn('hotel-stays-'); };
 window.fbSaveHotelTrips = async function(trips) {

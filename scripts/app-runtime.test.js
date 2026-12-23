@@ -2701,6 +2701,33 @@ test('At a glance: the Money line opens Radar, Markets or PSE, and reads Radar a
   health.feeds.radar.lastOkAt='r-2';await context.renderTodayGlance();
   assert.deepEqual(loads,{radar:2,miro:1},'a new Radar run is read');
 });
+// 23 Dec 2026: the real save for booked trips and fare watches, on a fake
+// Firestore: one entry changes on the latest copy, nothing is dropped silently.
+test('own lists: one trip or watch changes at a time, and a full list says so', async()=>{
+  const from=html.indexOf('async function fbChangeOwnItem('),to=html.indexOf('// Private per-trip checklists.',from),src=html.slice(from,to)+html.slice(html.indexOf('window.fbChangeFlightWatch = '),html.indexOf('window.fbLoadHotelStays = '));
+  let saved=null,uid='u1',denied=0;const writes=[];
+  const context={console,Date,Object,getUid:()=>uid,db:{},COLL:'briefings-bob',doc:(_,c,id)=>({id}),
+    setDoc:async(ref,data,opt)=>{assert.equal(opt.merge,true);saved=Object.assign({},saved,data);},
+    runTransaction:async(_,work)=>{if(!saved){denied++;throw Object.assign(new Error('denied'),{code:'permission-denied'});}
+      return work({get:async()=>({exists:()=>true,data:()=>JSON.parse(JSON.stringify(saved))}),set:(ref,data,opt)=>{writes.push([ref.id,[...opt.mergeFields]]);saved=JSON.parse(JSON.stringify(data));}});}};
+  context.window=context;vm.createContext(context);
+  vm.runInContext(readFileSync(new URL('../lib/flights-core.js',import.meta.url),'utf8'),context);vm.runInContext(src,context);
+  const trip=(city)=>({city,destination:'TPE',depart:'2027-01-03',ret:'2027-01-11'});
+  await context.fbChangeBookedTrip('baaaa1',()=>trip('Taipei'));
+  assert.equal(denied,1,'the first trip ever creates the document');assert.deepEqual(writes,[['trips-booked-u1',['uid','kind','items','updatedAt']]]);
+  saved.items.bbbbb2=trip('Tokyo');
+  await context.fbChangeBookedTrip('baaaa1',t=>({...t,done:{tax:true}}));
+  assert.deepEqual(Object.keys(saved.items),['baaaa1','bbbbb2']);assert.deepEqual(saved.items.baaaa1.done,{tax:true});
+  for(let i=0;i<98;i++)saved.items['bfill'+i]=trip('T'+i);
+  await assert.rejects(context.fbChangeBookedTrip('bccccc3',()=>trip('One too many')),/100 booked trips saved/);
+  assert.equal(Object.keys(saved.items).length,100);
+  await context.fbChangeBookedTrip('bbbbb2',()=>null);assert.equal(saved.items.bbbbb2,undefined);
+  await assert.rejects(context.fbChangeBookedTrip('../x',()=>trip('x')),/Reload/);await assert.rejects(context.fbChangeBookedTrip('baaaa1',()=>({city:'x'})),/Check the dates/);
+  saved={items:{}};const watch={city:'Tokyo',airports:['NRT'],origin:'All',from:'2027-01-01',to:'2027-03-01',minNights:3,maxNights:10,target:15000};
+  for(let i=0;i<12;i++)await context.fbChangeFlightWatch('wfill'+i,()=>watch);
+  await assert.rejects(context.fbChangeFlightWatch('wextra',()=>watch),/already watch 12 cities/);
+  assert.ok(!/fbSaveBookedTrips|fbSaveFlightWatch/.test(html+readFileSync(new URL('../lib/flights-ui.js',import.meta.url),'utf8')),'the whole-list saves are gone');
+});
 // 23 Dec 2026: Today told him to book Taipei with nothing starred there, and
 // showed two met fare targets every day.
 test('At a glance: a fare to book needs his star or watch, and a met target shows only when it is news', async()=>{
