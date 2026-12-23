@@ -2701,6 +2701,34 @@ test('At a glance: the Money line opens Radar, Markets or PSE, and reads Radar a
   health.feeds.radar.lastOkAt='r-2';await context.renderTodayGlance();
   assert.deepEqual(loads,{radar:2,miro:1},'a new Radar run is read');
 });
+// 23 Dec 2026: Today told him to book Taipei with nothing starred there, and
+// showed two met fare targets every day.
+test('At a glance: a fare to book needs his star or watch, and a met target shows only when it is news', async()=>{
+  const today='2026-12-23',store={},loads={flights:0,stars:0},prefs={deliveryState:{fareLows:[{watch:'wabc1',php:12000,day:'2026-12-10'}],fareAlerted:[]}};
+  const exact={checkedAt:'2026-12-23T05:37:36Z',items:{a:{origin:'MNL',destination:'TPE',city:'Taipei',depart:'2027-01-03',ret:'2027-01-11',reason:'poker',checkedAt:'2026-12-23T05:37:36Z',
+    result:{price:14000,airline:'Cebu Pacific',level:'low',typical:{low:10500,high:15000}}}}};
+  let tourneys=[{date:'2027-01-07',name:'WPT Prime Main',venue:'Asia Poker Arena, Taipei',status:'target',buyin:5000,type:'side',planning:false}];
+  const now=Date.now(),day=n=>new Date(now+n*86400000).toISOString().slice(0,10);
+  const {context,element}=environment(['renderTodayGlance','glanceCache','glanceFeed','glanceRowHtml','checkupToday','sportsFollowKey'],{
+    esc:escHtml,URL,localStorage:{getItem:k=>store[k] ?? null,setItem:(k,v)=>{store[k]=v;}},WeeklyReviewCore:{today:()=>today},sportsCachedData:null,
+    trackUse:()=>{},_firebaseUid:'u1',fbLoadDaybookEvents:async()=>[],fbLoadMeetings:async()=>null,fbLoadBookedTrips:async()=>({items:{}}),fbLoadPseWatch:async()=>null,
+    fbLoadFeedHealth:async()=>({feeds:{flights:{lastOkAt:'f-1'}}}),fbLoadRentalPrefs:async()=>null,fbLoadExactPrices:async()=>exact,
+    fbLoadFlightWatch:async()=>({updatedAt:'w1',items:{wabc1:{city:'Tokyo',airports:['NRT'],origin:'All',from:day(1),to:day(90),minNights:3,maxNights:10,target:20000}}}),
+    fbLoadFlights:async()=>{loads.flights++;return {offers:[{id:'a'.repeat(20),kind:'advertised-fare',airline:'Philippine Airlines',origin:'MNL',destination:'NRT',destinationName:'Tokyo',departureDate:day(30),returnDate:day(35),tripType:'round-trip',cabin:'Economy',
+      currency:'PHP',amount:12000,sourceUrl:'https://flights.philippineairlines.com/en-ph/',bookingUrl:'https://flights.philippineairlines.com/en-ph/',checkedAt:new Date(now-3600000).toISOString()}]};},
+    fbLoadPh:async()=>null,fbRecentCommandPrefs:async()=>prefs,fbLoadPokerHQTourneys:async()=>{loads.stars++;return tourneys;}});
+  ['flights-core','glance-core','daybook-calendar-core'].forEach(n=>vm.runInContext(readFileSync(new URL('../lib/'+n+'.js',import.meta.url),'utf8'),context));
+  const s=html.indexOf('var GLANCE_CACHE');vm.runInContext(html.slice(s,html.indexOf('\nfunction glanceCache',s)),context);
+  const shown=async()=>{await context.renderTodayGlance();return element('today-glance').hidden?'':element('today-glance').innerHTML;};
+  assert.equal(await shown(),'','nothing starred in Taipei, and the target was met and announced on 10 Dec: quiet');
+  assert.deepEqual(loads,{flights:1,stars:1});
+  await shown();assert.deepEqual(loads,{flights:1,stars:1},'the big records are read once per run');
+  tourneys=[{...tourneys[0],planning:true}];exact.checkedAt='2026-12-23T13:00:00Z';prefs.deliveryState.fareLows[0].day=today;
+  const out=await shown();
+  assert.match(out,/<span class="glance-tag">Book<\/span><span class="glance-text">Taipei Sun 3 Jan · ₱14,000 · Google calls this low/,'starred: on Today');
+  assert.match(out,/<span class="glance-tag">Fares<\/span><span class="glance-text">Tokyo ≈ ₱12,000/,'announced this morning: on Today');
+  context.fbRecentCommandPrefs=async()=>null;assert.doesNotMatch(await shown(),/Fares<\/span>/,'the push record unread: no repeat');
+});
 test('At a glance: small records paint at once; a big feed is read again only after a new run', async()=>{
   const today='2026-11-14',store={},loads={flights:0,rentals:0,sports:0},seen=[];
   const health={feeds:{rentals:{lastOkAt:'run-1'},sports:{lastOkAt:'run-1'},flights:{lastOkAt:'run-1'}}};

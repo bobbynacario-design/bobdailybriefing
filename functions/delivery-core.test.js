@@ -420,6 +420,30 @@ test("a fare watch speaks again only for a fare 3% under the last one sent, or a
   assert.ok(run("a", 299, "2026-11-18", [], []), "a test push (nothing sent) shows the hit");
 });
 
+// 23 Dec 2026: Today's Fares line reads the push's own record, so on any day
+// it shows exactly what the push announced that morning, and otherwise only a
+// fare the next push will carry.
+test("Today's Fares line and the push agree, day by day", () => {
+  const {fareWatchLine} = require("./delivery-core");
+  const core = require("./flights-core");
+  require("../lib/glance-core.js");
+  const G = globalThis.GlanceCore, watch = {items: {wabc1: {city: "Tokyo", airports: ["NRT"], from: "2026-12-01", to: "2027-01-31", minNights: 3, maxNights: 10, target: 20000}}};
+  let state = {fareAlerted: [], fareLows: []}, shown = 0, pushed = 0;
+  [300, 299, 305, 301, 290, 288, 295, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 300, 279, 279].forEach((amount, i) => {
+    const day = new Date(Date.parse("2026-11-01T00:00:00Z") + i * 86400000).toISOString().slice(0, 10), now = Date.parse(day + "T00:00:00Z") - 2 * 3600000;
+    const feed = {offers: [{id: "a".repeat(20), kind: "advertised-fare", airline: "Philippine Airlines", origin: "MNL", destination: "NRT", destinationName: "Tokyo", departureDate: "2026-12-10", returnDate: "2026-12-15",
+      tripType: "round-trip", cabin: "Economy", currency: "USD", amount, sourceUrl: "https://flights.philippineairlines.com/en-ph/", bookingUrl: "https://flights.philippineairlines.com/en-ph/", checkedAt: new Date(now - 3600000).toISOString()}]};
+    const fx = {asOf: day, fx: {usdphp: {level: 60}}}, hits = G.fareHits(core, watch, feed, fx, now);
+    const before = G.fareLine(core, hits, state, day), push = fareWatchLine(core, watch, feed, fx, state.fareAlerted, now, state.fareLows);
+    if (before) assert.ok(push, day + ": what Today calls news, the push carries");
+    if (push) { state = {fareAlerted: state.fareAlerted.concat(push.keys), fareLows: push.lows}; pushed++; }
+    const after = G.fareLine(core, hits, state, day);
+    assert.equal(!!after, !!push, day + ": after the push, Today shows it only on the day it was announced");
+    if (after) shown++;
+  });
+  assert.equal(shown, pushed); assert.equal(pushed, 4, "the first, two 3% drops and one 14-day reminder in 22 days");
+});
+
 test("the next booked trip rides the morning push: countdown and open to-dos within a week, only late or soon-due items further out", () => {
   const {bookedTripLine} = require("./delivery-core");
   const core = require("./flights-core");

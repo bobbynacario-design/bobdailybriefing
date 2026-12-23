@@ -153,8 +153,8 @@ function pseLine(watch, lastAsOf, dayKey) {
 // twice); lows ([{watch, php, day}]) the fare last sent per watch. Before there
 // were lows, the price in his latest sent key stands in. {line, keys, lows}
 // (lows: the hit watches only, so a watch that leaves its target starts
-// afresh), or null when nothing is new.
-const FARE_NEWS_DROP = 0.03, FARE_REMIND_DAYS = 14;
+// afresh), or null when nothing is new. The two rules live in FlightsCore
+// (fareCheaper, fareRemind), which Today's Fares line reads too.
 function fareWatchLine(core, watchDoc, latest, fx, alerted, now, lows) {
   if (!core || typeof core.fareWatch !== "function" || !watchDoc || !latest) return null;
   const items = watchDoc.items && typeof watchDoc.items === "object" ? watchDoc.items : {};
@@ -169,8 +169,7 @@ function fareWatchLine(core, watchDoc, latest, fx, alerted, now, lows) {
     const r = core.fareWatch(items[id], latest, fx, now);
     if (!r || !r.hit) return;
     const key = id + "|" + r.best.fare.id + "|" + r.best.php, prior = last[id];
-    const remind = prior && (Date.parse(today) - Date.parse(prior.day)) / 86400000 >= FARE_REMIND_DAYS;
-    const news = remind || (sent.indexOf(key) < 0 && (!prior || r.best.php <= prior.php * (1 - FARE_NEWS_DROP)));
+    const news = core.fareRemind(prior, today) || (sent.indexOf(key) < 0 && core.fareCheaper(prior, r.best.php));
     next.push(news ? {watch: id, php: r.best.php, day: today} : {watch: id, php: prior ? prior.php : r.best.php, day: prior ? prior.day : today});
     if (news) hits.push({key, text: r.watch.city + " ≈ " + peso(r.best.php) + " (" + core.tripLabel(r.best.fare, now) + "), at or under your " + peso(r.watch.target)});
   });
