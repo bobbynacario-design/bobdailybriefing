@@ -159,15 +159,16 @@ export function parseShopify(source,products,checkedAt,{any=false}={}){
       // app can show and open his size rather than the cheapest one. A size sold
       // at two prices (a waist in two lengths) keeps its lower one, marked "from".
       const bySize=new Map();for(const v of deals){const s=size(v);if(s)bySize.set(s,[...(bySize.get(s) || []),v]);}
-      const varied=deals.some(v=>Number(v.price)!==price),sizeVariants={},sizePrices={};
+      // Sizes at one sale price can still come from different regular prices.
+      const varied=deals.some(v=>Number(v.price)!==price),mixed=varied || deals.some(v=>Number(v.compare_at_price || 0)!==Number(best.compare_at_price || 0)),sizeVariants={},sizePrices={};
       for(const [s,vs] of bySize){
         const low=vs.reduce((m,v)=>Number(v.price)<Number(m.price)?v:m),own=Number(low.price),was=Number(low.compare_at_price);
         if(/^\d{1,20}$/.test(String(low.id)))sizeVariants[s]=String(low.id);
-        if(varied)sizePrices[s]={price:own,...(was>own?{originalPrice:was}:{}),...(vs.some(v=>Number(v.price)!==own)?{priceFrom:true}:{})};
+        if(mixed)sizePrices[s]={price:own,...(was>own?{originalPrice:was}:{}),...(vs.some(v=>Number(v.price)!==own)?{priceFrom:true}:{})};
       }
       const identity=catalogueIdentity(brand,p,best);
       const image=best.featured_image?.src || p.images?.[0]?.src || '';
-      made.push({id:id(source.id+':'+p.id+':'+color),brand,...(source.retailer?{retailer:source.retailer}:{}),name,...(identity.styleCode?{styleCode:identity.styleCode}:{}),color:(color || identity.publishedColor || tagColors[0] || (titleColor?titleColor[2]:'')).slice(0,80),category:kind,image,price,originalPrice,currency:'PHP',url:host+'/products/'+encodeURIComponent(p.handle)+'?variant='+best.id,checkedAt,channel:'online',availableSizes:sizeAt<0 || !availableSizes.length?null:availableSizes,...(sizeRun.length?{sizeRun}:{}),sizeSystem,shipping:null,...(fabric?{fabric}:{}),...(varied?{priceFrom:true}:{}),...(Object.keys(sizeVariants).length?{sizeVariants}:{}),...(varied && bySize.size?{sizePrices}:{})});
+      made.push({id:id(source.id+':'+p.id+':'+color),brand,...(source.retailer?{retailer:source.retailer}:{}),name,...(identity.styleCode?{styleCode:identity.styleCode}:{}),color:(color || identity.publishedColor || tagColors[0] || (titleColor?titleColor[2]:'')).slice(0,80),category:kind,image,price,originalPrice,currency:'PHP',url:host+'/products/'+encodeURIComponent(p.handle)+'?variant='+best.id,checkedAt,channel:'online',availableSizes:sizeAt<0 || !availableSizes.length?null:availableSizes,...(sizeRun.length?{sizeRun}:{}),sizeSystem,shipping:null,...(fabric?{fabric}:{}),...(varied?{priceFrom:true}:{}),...(Object.keys(sizeVariants).length?{sizeVariants}:{}),...(mixed && bySize.size?{sizePrices}:{})});
     }
     // Three colours of one product at most, deepest markdown first.
     rows.push(...(any?made:made.sort((a,b)=>a.price/a.originalPrice-b.price/b.originalPrice).slice(0,3)));
@@ -224,10 +225,14 @@ export function priceHistory(items,prior,checkedAt){
   for(const [key,rows] of Object.entries(prior || {})){const keep=rows.filter(r=>r.day>=cut && r.day<=day && r.price>0).slice(-30);if(keep.length)history[key]=keep;}
   // Compare with earlier days only: a same-day rerun replaces today's row.
   // priorLowAt is the latest day the low was seen ("Was ₱990 on 13 Oct").
+  // The price kept is the cheapest size's. A day when sizes cost different
+  // amounts is marked, and while one is on record no fall or rise is claimed: it
+  // may have been another size's price (a Small at ₱700 made a Medium that fell
+  // from ₱1,100 to ₱800 read "cheaper before").
   const updated=items.map(i=>{const before=(history[i.id] || []).filter(r=>r.day!==day),last=before[before.length-1];
     const low=before.reduce((m,r)=>!m || r.price<=m.price?r:m,null),high=Math.max(...before.map(r=>r.price));
-    const out={...i,firstSeen:before[0]?.at || checkedAt,checks:before.length,...(last?{previousPrice:last.price,previousChecked:last.at,priorLow:low.price,priorLowAt:low.at,priorHigh:high}:{})};
-    history[i.id]=before.concat({day,price:i.price,at:checkedAt});return out;});
+    const out={...i,firstSeen:before[0]?.at || checkedAt,checks:before.length,...(last && !before.some(r=>r.varied)?{previousPrice:last.price,previousChecked:last.at,priorLow:low.price,priorLowAt:low.at,priorHigh:high}:{})};
+    history[i.id]=before.concat({day,price:i.price,at:checkedAt,...(i.priceFrom && i.sizePrices?{varied:true}:{})});return out;});
   // Bound the shared history document independently of retailer growth.
   const keep=Object.keys(history).sort((a,b)=>history[b].at(-1).at.localeCompare(history[a].at(-1).at)).slice(0,600);
   return {items:updated,history:Object.fromEntries(keep.map(k=>[k,history[k]]))};

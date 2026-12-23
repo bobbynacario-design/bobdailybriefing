@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseFabric} from './clothing-fabric.js';
-import {parseShopify,SOURCES} from './clothing.js';
+import {parseShopify,priceHistory,SOURCES} from './clothing.js';
 // Wordings read from the stores' own pages on 23 Dec 2026.
 test('each store’s way of writing a composition is read',()=>{
   const cases=[
@@ -33,4 +33,19 @@ test('the scan keeps a garment’s fabric and never a shoe’s',()=>{
   assert.equal(read('Flat Knit T-Shirt',"Men's Basic Tee",'Soft and light').fabric,undefined);
   const shoe=parseShopify(src,[{id:8,title:"Men's Loafer Shoes",handle:'s',vendor:'Memo',product_type:"Men's Shoes",tags:[],options:[{name:'US Size'}],images:[],body_html:'Upper: 100% leather',variants:[{...v[0],option1:'9'}]}],'2026-12-23T00:20:00.000Z')[0];
   assert.equal(shoe.category,'Footwear');assert.equal(shoe.fabric,undefined);
+});
+test('a lining under its own heading, a cotton feel and one answer per colour are not the garment’s fabric',()=>{
+  assert.equal(parseFabric('<p>A smart jacket.</p><p>Lining</p><p>100% polyester</p>'),null);assert.equal(parseFabric('<h4>Lining:</h4><p>100% polyester</p>'),null);
+  assert.deepEqual(parseFabric('<p>100% cotton feel. Fabric: 100% polyester</p>'),{Polyester:100});assert.equal(parseFabric('With a 100% cotton look'),null);
+  assert.equal(parseFabric('Black: 100% cotton. Blue: 100% polyester'),null);assert.equal(parseFabric('Material Composition: Black 100% cotton, Blue 100% polyester'),null);
+  assert.deepEqual(parseFabric('Made from 100% cotton. ¶ Fabric Composition: 100% Cotton'),{Cotton:100},'the same answer twice is one answer');
+  assert.deepEqual(parseFabric('<li>Ribbed Collar</li><li>100% Cotton</li><li>Chest Pocket</li>'),{Cotton:100},'a bullet about the collar is not a heading');
+});
+test('one sale price from two regular prices keeps each size’s own regular price; the history of a mixed-price day claims nothing',()=>{
+  const src=SOURCES.find(s=>s.id==='memo'),read=v=>parseShopify(src,[{id:9,title:'Regular Fit Polo',handle:'x',vendor:'Memo',product_type:"Men's Polo",tags:[],options:[{name:'Size'}],images:[],body_html:'',variants:v.map(([s,price,was],k)=>({id:k+1,option1:s,price:String(price),compare_at_price:String(was),available:true}))}],'2026-12-23T00:20:00.000Z')[0];
+  const even=read([['S',700,1500],['M',700,800]]);assert.deepEqual(even.sizePrices,{S:{price:700,originalPrice:1500},M:{price:700,originalPrice:800}});assert.equal(even.priceFrom,undefined);
+  assert.equal(read([['S',700,1500],['M',700,1500]]).sizePrices,undefined);
+  const day=n=>'2026-12-'+n+'T00:20:00.000Z',mixed=priceHistory([read([['S',700,1500],['M',1100,1500]])],{},day(21)),level=priceHistory([read([['S',800,1500],['M',800,1500]])],mixed.history,day(22)).items[0];
+  assert.equal(Object.values(mixed.history)[0][0].varied,true);assert.equal(level.priorLow,undefined);assert.equal(level.previousPrice,undefined);assert.equal(level.firstSeen,day(21));
+  const plain=priceHistory([read([['S',900,1500]])],{},day(21));assert.equal(priceHistory([read([['S',800,1500]])],plain.history,day(22)).items[0].priorLow,900);
 });
