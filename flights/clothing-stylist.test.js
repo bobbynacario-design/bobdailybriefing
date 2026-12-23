@@ -63,3 +63,18 @@ test('no key, an API error or a refusal keeps the earlier picks',async()=>{
   assert.equal(refused.doc,null);assert.equal(refused.calls,1);assert.equal(refused.error,'refusal');
   assert.equal(hash('a'),hash('a'));assert.notEqual(hash('a'),hash('b'));
 });
+test('open shopping needs and the colours he owns reach the stylist, and a changed need earns a second run',async()=>{
+  const more={...prefs,wardrobe:{polo:1,resort:0,jeans:2},wardrobeColors:{polo:['Navy','White'],resort:['Blue'],jeans:['Black']},needs:[{id:'n1',text:'Linen shirt for dinners',category:'Tops',garment:'Shirt',budget:2000},{id:'n2',text:'Old need',fulfillment:{purchaseId:'',at}}]};
+  const text=profileText(more,lib,now);
+  assert.match(text,/Shopping list: Linen shirt for dinners \(tops, shirt, up to ₱2,000\)\./);assert.doesNotMatch(text,/Old need/);
+  assert.match(text,/Colours of what he owns: polos white, navy; dark jeans black\./,'a piece he owns none of has no colours');
+  assert.notEqual(hash(text),hash(profileText(prefs,lib,now)));assert.doesNotMatch(profileText(prefs,lib,now),/Shopping list|Colours of what/);
+  const client=fakeClient();await runStylist({feed,prefs:more,uid:'u1',trips:[],previous:null,client,fetchImpl:photo,now,lib});
+  const shown=client.calls[0].messages[0].content.filter(c=>/^Item \d/.test(c.text || '')).map(c=>c.text);
+  assert.match(shown.find(t=>/Linen Shirt b/.test(t)),/on his shopping list: Linen shirt for dinners/);assert.ok(!shown.some(t=>/Polo/.test(t) && /shopping list/.test(t)));
+  assert.match(SYSTEM,/on his shopping list/);assert.match(SYSTEM,/in stock in his size/);
+});
+test('a deal whose size was not seen in stock never reaches the stylist',async()=>{
+  const client=fakeClient(),odd={...feed,items:[deal('a'),deal('u',{availableSizes:null}),deal('v',{availableSizes:['S'],sizeRun:['S','M']}),deal('w',{sizesCheckedAt:new Date(now-49*3600000).toISOString()})]};
+  const r=await runStylist({feed:odd,prefs,uid:'u1',trips:[],previous:null,client,fetchImpl:photo,now,lib});assert.equal(r.doc.considered,1);
+});

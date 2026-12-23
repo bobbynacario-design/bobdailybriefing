@@ -20,12 +20,13 @@ export function loadShopping(){
   return {C:globalThis.ShoppingCore,T:globalThis.ShoppingTaste,S:globalThis.ShoppingStyle,TR:globalThis.ShoppingTrips};
 }
 
-export const SYSTEM=`You are a menswear stylist choosing from today's clothing sale for one man. You see his profile and a numbered shortlist of deals in his size, each with its product photo and listing. The shortlist already leaves out the cheapest pieces and anything that clashes with his settings, so your job is judgement: which of these would he look good in, wear often, and be glad he bought?
+export const SYSTEM=`You are a menswear stylist choosing from today's clothing sale for one man. You see his profile and a numbered shortlist of deals seen in stock in his size, each with its product photo and listing. The shortlist already leaves out the cheapest pieces and anything that clashes with his settings, so your job is judgement: which of these would he look good in, wear often, and be glad he bought?
 
 Judge from the photo and the listing:
 - How well made and well designed it looks: fabric, finish, proportions, details. A plain piece can be excellent; a busy or cheap-looking one is not.
 - Whether it suits his age, the looks he wears and his life in Manila (hot and humid; cold air-con in casinos and offices). Pieces for the trips he lists count.
-- Whether it fills a real gap in his wardrobe or pairs well with what he owns. A piece he already has plenty of needs to be clearly better than what he has.
+- Whether it is on his shopping list: those are things he has asked for, so a good match comes first. A poor one is still not worth his money.
+- Whether it fills a real gap in his wardrobe or pairs well with what he owns, in the colours he owns where he has listed them. A piece he already has plenty of needs to be clearly better than what he has.
 - Versatility: what it goes with and how many occasions it covers.
 Gym and running kit only when it also works as everyday wear, unless the gap is for gym clothes.
 
@@ -45,15 +46,19 @@ const line=s=>String(s || '').replace(/\s+/g,' ').trim();
 export function phtDay(now){return new Date(now+8*3600000).toISOString().slice(0,10);}
 
 // His profile as the stylist reads it. Only what the Clothing tab holds:
-// taste, wardrobe counts, selected trips, and what he liked or passed on.
+// taste, wardrobe counts and colours, his open shopping needs, selected trips,
+// and what he liked or passed on.
 export function profileText(prefs,{C,T,S,TR},now){
   const p=C.cleanPrefs(prefs),t=T.clean(p.taste),list=xs=>xs.length?xs.join(', '):'not set';
   const out=['Lives in Manila.',t.age?'Age '+t.age+'.':'Age not given.','Looks he wears: '+list(t.looks)+'.','Colours he wears: '+list(t.colors)+'.','Designs: '+list(t.patterns)+'.','Fits: '+list(t.fits)+'.','Leaves out: '+list(t.avoid)+'.','Uses: '+list(t.occasions)+'.'];
   const w=p.wardrobe || {},known=S.PIECES.filter(x=>Object.prototype.hasOwnProperty.call(w,x.id));
   if(known.length){
     out.push('Wardrobe (owned / suggested): '+known.map(x=>x.many+' '+w[x.id]+'/'+x.target).join('; ')+'.');
+    const colours=known.filter(x=>w[x.id]>0 && p.wardrobeColors[x.id]?.length).map(x=>x.many+' '+p.wardrobeColors[x.id].join(', ').toLowerCase());if(colours.length)out.push('Colours of what he owns: '+colours.join('; ')+'.');
     const gaps=known.filter(x=>w[x.id]<x.target).map(x=>x.many);if(gaps.length)out.push('Gaps: '+gaps.join(', ')+'.');
   }
+  const needs=C.openNeeds(p).map(n=>line(n.text)+' ('+[n.category!=='All'?n.category.toLowerCase():'',n.garment.toLowerCase(),n.material.toLowerCase(),n.use?'for '+n.use.toLowerCase():'',n.budget?'up to '+peso(n.budget):''].filter(Boolean).join(', ')+')').map(s=>s.replace(' ()',''));
+  if(needs.length)out.push('Shopping list: '+needs.join('; ')+'.');
   const trips=TR.plan(p,now).filter(x=>x.active && !x.started);
   if(trips.length)out.push('Trips: '+trips.map(x=>x.name+' ('+x.dates+')').join('; ')+'.');
   const said=v=>p.feedback.filter(f=>f.vote===v).slice(-8).map(f=>line(f.name)).filter(Boolean);
@@ -78,7 +83,7 @@ export function shortlist(feed,prefs,now,{C}){
 
 function listing(r,n){
   const i=r.item,off=Math.round((1-i.price/i.originalPrice)*100),ph=i.photo;
-  return 'Item '+n+': '+[i.brand,line(i.name),i.category,(i.priceFrom?'from ':'')+peso(i.price)+' (was '+peso(i.originalPrice)+', '+off+'% off)',i.color?'listed colour '+line(i.color):'',ph?'photo check: '+[ph.look,ph.fit!=='Unclear'?ph.fit:'',ph.pattern].filter(Boolean).join(', ').toLowerCase():'',r.fabric?'fabric named: '+r.fabric.toLowerCase():'',r.gap || r.covered || ''].filter(Boolean).join(' · ');
+  return 'Item '+n+': '+[i.brand,line(i.name),i.category,(i.priceFrom?'from ':'')+peso(i.price)+' (was '+peso(i.originalPrice)+', '+off+'% off)',i.color?'listed colour '+line(i.color):'',ph?'photo check: '+[ph.look,ph.fit!=='Unclear'?ph.fit:'',ph.pattern].filter(Boolean).join(', ').toLowerCase():'',r.fabric?'fabric named: '+r.fabric.toLowerCase():'',r.need?'on his shopping list: '+line(r.need):'',r.gap || r.covered || ''].filter(Boolean).join(' · ');
 }
 
 // Checks the model's answer against the shortlist it was shown.
