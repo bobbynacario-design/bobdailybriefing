@@ -475,12 +475,19 @@
     if(c.maxNights<c.minNights) c.maxNights=c.minNights;
     return c.target ? c : null;
   }
+  // Whether a trip is one a watch asks about: its city, departure airport,
+  // departure window and nights. The scout's fares, Google's exact prices and
+  // Today's Book line are all judged by this one rule.
+  function watchCovers(watch,trip) {
+    var w=cleanWatch(watch);if(!w || !trip) return false;
+    var nights=Math.round((Date.parse(trip.ret)-Date.parse(trip.depart))/86400000);
+    return w.airports.indexOf(trip.destination)>=0 && (w.origin==='All' || w.origin===trip.origin) && trip.depart>=w.from && trip.depart<=w.to && nights>=w.minNights && nights<=w.maxNights;
+  }
   function fareWatch(watch,data,fx,now) {
     var w=cleanWatch(watch);if(!w) return null;
     var market=DOMESTIC[w.airports[0]] ? 'domestic' : 'international';
     var rows=select(data,{market:market,origin:w.origin,cabin:'economy',tripType:'round-trip',from:w.from,to:w.to},now).filter(function(d){
-      var nights=Math.round((Date.parse(d.returnDate)-Date.parse(d.departureDate))/86400000);
-      return d.kind==='advertised-fare' && !d.stale && !d.expired && w.airports.indexOf(d.destination)>=0 && nights>=w.minNights && nights<=w.maxNights;
+      return d.kind==='advertised-fare' && !d.stale && !d.expired && watchCovers(w,{origin:d.origin,destination:d.destination,depart:d.departureDate,ret:d.returnDate});
     }).map(function(d){var p=d.currency==='PHP' ? {amount:d.amount,stale:false} : phpEstimate(d,fx,now);return p && !p.stale ? {fare:d,php:Math.round(p.amount)} : null;})
       .filter(Boolean).sort(function(a,b){return a.php-b.php || a.fare.departureDate.localeCompare(b.fare.departureDate);});
     var best=rows[0] || null;
@@ -513,13 +520,20 @@
   // said "book" only because it was rising. It asks for a review instead. And a
   // price not checked for three days gives no lean at all (lean 'old').
   var BOOK_RISE=5,BOOK_FALL=-5,BOOK_NEAR_DAYS=60,WAIT_MIN_DAYS=21,BOOK_FRESH_DAYS=2;
+  // How old an exact price is, by the day it was checked in Manila. One not
+  // checked for three days (or with no date) is old everywhere it shows: no
+  // lean, no "at or under your target", no word from Google.
+  function priceAge(checkedAt,today) {
+    var at=Date.parse(checkedAt || ''),day=Number.isFinite(at) ? new Date(at+8*3600000).toISOString().slice(0,10) : '';
+    var days=day ? Math.round((Date.parse(today)-Date.parse(day))/86400000) : null;
+    return {day:day,days:days,old:days==null || days>BOOK_FRESH_DAYS};
+  }
   function bookingRead(e,today) {
     var r=e && e.result;
     if(!r || !(r.price>0) || !/^\d{4}-\d{2}-\d{2}$/.test(e.depart || '') || !/^\d{4}-\d{2}-\d{2}$/.test(today || '')) return null;
     var daysToGo=Math.round((Date.parse(e.depart)-Date.parse(today))/86400000);
     if(daysToGo<0) return null;
-    var at=Date.parse(e.checkedAt || ''),checkedDay=Number.isFinite(at) ? new Date(at+8*3600000).toISOString().slice(0,10) : '';
-    var age=checkedDay ? Math.round((Date.parse(today)-Date.parse(checkedDay))/86400000) : null,old=age==null || age>BOOK_FRESH_DAYS;
+    var checked=priceAge(e.checkedAt,today),checkedDay=checked.day,age=checked.days,old=checked.old;
     var h=(Array.isArray(r.history) ? r.history : []).filter(function(p){return Array.isArray(p) && /^\d{4}-\d{2}-\d{2}$/.test(p[0]) && p[1]>0 && p[0]<=today;});
     var price=r.price,before=addDaysIso(today,-14),then=h.filter(function(p){return p[0]<=before;}).pop();
     var change14=then ? Math.round((price/then[1]-1)*1000)/10 : null,first=h[0] || null;
@@ -535,7 +549,7 @@
     else if(change14!=null && change14<=BOOK_FALL && daysToGo>WAIT_MIN_DAYS){lean='wait';why='Down '+Math.abs(change14)+'% in two weeks with '+daysToGo+' days to go; recheck in a few days.';}
     else if(high && change14!=null && change14>=BOOK_RISE && daysToGo<=BOOK_NEAR_DAYS){lean='review';why=(above ? 'A'+above : 'Google calls this high for these dates,')+' and up '+change14+'% in two weeks, with '+daysToGo+(daysToGo===1 ? ' day' : ' days')+' to go.';}
     else if(change14!=null && change14>=BOOK_RISE && daysToGo<=BOOK_NEAR_DAYS){lean='book';why='Up '+change14+'% in two weeks, '+daysToGo+' days to go'+(first && price>first[1] ? '; waiting has cost ₱'+Math.round(price-first[1]).toLocaleString('en-PH')+' since '+dayLabel(first[0]) : '')+'.';}
-    return {key:[e.origin,e.destination,e.depart,e.ret].join('|'),city:e.city || e.destination,destination:e.destination,depart:e.depart,ret:e.ret,reason:e.reason || '',checkedDay:checkedDay,
+    return {key:[e.origin,e.destination,e.depart,e.ret].join('|'),city:e.city || e.destination,origin:e.origin || '',destination:e.destination,depart:e.depart,ret:e.ret,reason:e.reason || '',checkedDay:checkedDay,
       price:price,airline:r.airline || '',level:r.level || '',typical:r.typical || null,googleUrl:r.googleUrl || '',daysToGo:daysToGo,change14:change14,
       low:low ? {price:low[1],day:low[0]} : null,first:first ? {price:first[1],day:first[0]} : null,points:h.length,lean:lean,why:why,checkedAt:e.checkedAt || ''};
   }
@@ -586,7 +600,7 @@
     add('checkin','Online check-in when the airline opens it',addDaysIso(t.depart,-2),t.depart);
     return items;
   }
-  root.FlightsCore={cleanBooked:cleanBooked,bookedStatus:bookedStatus,bookingRead:bookingRead,bookingReads:bookingReads,bookedChecklist:bookedChecklist,budgetAirlines:BUDGET_AIRLINES,budgetParts:budgetParts,cleanWatch:cleanWatch,fareWatch:fareWatch,travelTax:travelTax,fareCheaper:fareCheaper,fareRemind:fareRemind,entryCheck:entryCheck,entryChecked:ENTRY_CHECKED,activityDestinations:ACTIVITY_DESTINATIONS,activityCities:ACTIVITY_CITIES,activityCity:activityCity,searchLink:searchLink,manualQuote:manualQuote,missingBudgetPrices:missingBudgetPrices,select:select,officialUrl:url,evidenceUrl:evidenceUrl,origins:ORIGINS,domestic:DOMESTIC,phpEstimate:phpEstimate,shortlist:shortlist,deadlineLabel:deadlineLabel,
+  root.FlightsCore={cleanBooked:cleanBooked,bookedStatus:bookedStatus,bookingRead:bookingRead,bookingReads:bookingReads,bookedChecklist:bookedChecklist,budgetAirlines:BUDGET_AIRLINES,budgetParts:budgetParts,cleanWatch:cleanWatch,fareWatch:fareWatch,watchCovers:watchCovers,priceAge:priceAge,travelTax:travelTax,fareCheaper:fareCheaper,fareRemind:fareRemind,entryCheck:entryCheck,entryChecked:ENTRY_CHECKED,activityDestinations:ACTIVITY_DESTINATIONS,activityCities:ACTIVITY_CITIES,activityCity:activityCity,searchLink:searchLink,manualQuote:manualQuote,missingBudgetPrices:missingBudgetPrices,select:select,officialUrl:url,evidenceUrl:evidenceUrl,origins:ORIGINS,domestic:DOMESTIC,phpEstimate:phpEstimate,shortlist:shortlist,deadlineLabel:deadlineLabel,
     region:region,economy:economy,dayLabel:dayLabel,tripLabel:tripLabel,board:board,memoryIndex:memoryIndex,priceMemory:priceMemory,
     hotelIndex:hotelIndex,hotelCity:hotelCity,stayQuotes:stayQuotes,typicalNightly:typicalNightly,tripTotal:tripTotal,hotelStaySettings:hotelStaySettings,hotelSearchLink:hotelSearchLink,guestsLabel:guestsLabel,hotelFreshHours:HOTEL_FRESH_HOURS,hotelUrl:tripadvisorUrl};
   if(typeof module!=='undefined' && module.exports)module.exports=root.FlightsCore;

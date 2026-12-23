@@ -134,15 +134,31 @@
   // Check-in", which until 23 Dec 2026 counted as a day off and put his return
   // to work a day late. Australian public holidays (his employer's, sent by
   // Zoho People) and Philippine ones by name, or a title that says holiday or
-  // office closed. "Holiday Inn" and "holiday party" are neither. An unknown
+  // office closed. "Holiday Inn" and "holiday party" are neither, and a title
+  // that only mentions one ("New Year kickoff") is not one: past the holiday's
+  // name, only words such as "observed" or a state may be left. An unknown
   // name is treated as a working day: that shows up as a leave day to check,
   // while a false day off hides one.
   var HOLIDAY_NAMES=/\b(?:new year'?s?(?: day| eve)?|australia day|labou?r day|(?:king|queen)'?s birthday|good friday|(?:holy|black|easter) saturday|easter (?:sunday|monday|tuesday|friday)|anzac day|canberra day|reconciliation day|melbourne cup(?: day)?|adelaide cup(?: day)?|western australia day|wa day|royal (?:queensland|hobart|national) show(?: day)?|ekka(?: wednesday)?|(?:friday before (?:the )?)?afl grand final(?: friday| eve)?|picnic day|proclamation day|christmas(?: day| eve)|boxing day|maundy thursday|araw ng kagitingan|day of valor|independence day|ninoy aquino day|national heroes'? day|all (?:saints|souls)'? day|bonifacio day|immaculate conception|rizal day|last day of the year|chinese new year|lunar new year|eid'?l (?:fitr|adha)|eid al-?(?:fitr|adha))\b/i;
   var HOLIDAY_WORDS=/\bholiday(?:s)?\s*(?:\([^)]*\)|observed|in lieu|[-–:,].*)?$|\b(?:public|bank|company|national|special|substitute|regular) holiday\b|\bnon-?working (?:day|holiday)\b|\b(?:office|company|christmas|year-?end) (?:closed|closure|shut ?down)\b|\bday off\b|\brest day\b/i;
-  var HOLIDAY_NOT=/\bholiday (?:inn|party|lunch|dinner|drinks|schedule|roster|card|gift|shopping)\b|\b(?:party|lunch|dinner|drinks|sale|webinar|meeting|check-?in|planning|deadline)\b/i;
+  var HOLIDAY_NOT=/\bholiday (?:inn|party|lunch|dinner|drinks|schedule|roster|card|gift|shopping)\b|\b(?:party|lunch|dinner|drinks|sale|webinar|meeting|check-?in|planning|deadline|kick-?off|briefing|roster|handover|request|reminder|workshop|training|review|campaign|launch|report)\b/i;
+  var HOLIDAY_REST=/\b(?:holidays?|observed|in lieu|additional|substitute|regular|special|non-?working|public|bank|national|company|long weekend|happy|feast|of|the|and|for|in|day|eve|nsw|new south wales|vic|victoria|qld|queensland|sa|south australia|wa|western australia|tas|tasmania|act|nt|northern territory|australia|philippines|ph|au|melbourne|sydney|brisbane|perth|adelaide|hobart|darwin|canberra|manila)\b/gi;
   function holiday(title) {
     title=String(title || '').replace(/[\u2018\u2019]/g,"'").trim();
-    return !!title && !poker(title) && !HOLIDAY_NOT.test(title) && (HOLIDAY_NAMES.test(title) || HOLIDAY_WORDS.test(title));
+    if(!title || poker(title) || HOLIDAY_NOT.test(title)) return false;
+    if(HOLIDAY_WORDS.test(title)) return true;
+    if(!HOLIDAY_NAMES.test(title)) return false;
+    var rest=title.replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(new RegExp(HOLIDAY_NAMES.source,'gi'),' ').replace(HOLIDAY_REST,' ');
+    return !/\p{L}{2,}/u.test(rest);
+  }
+  // A leave entry by its title: Zoho's "0175 - Annual Leave", or his own event
+  // with "leave" in it. Leaving somewhere ("Leave for airport") and work about
+  // leave ("Leave request deadline") are not. One rule for Trips, the weekly
+  // review and Ask.
+  var LEAVE_NOT=/^\s*leave\s+(?:for|by|at|home|early)\b|\b(?:request|deadline|reminder|policy|approval|approve|form|balance|credits?|planner|planning|handover|cover|coverage|calendar|roster|schedule|meeting|training|webinar|review|submit|apply|file|encashment|report)\b/i;
+  function leaveTitle(title) {
+    title=String(title || '').replace(/\([^)]*\)/g,' ');
+    return /\bleave\b/i.test(title) && !LEAVE_NOT.test(title);
   }
   // Time off for trip planning: leave entries (Zoho's "0175 - Annual Leave",
   // or his own events with "leave" in the title) joined with the weekends and
@@ -156,9 +172,9 @@
     arr(input.meetings && input.meetings.days).forEach(function(d){
       if(!d || !date(d.start) || !text(d.title))return;
       var end=date(d.end) && d.end>=d.start?d.end:d.start,title=text(d.title,160);
-      if(/\bleave\b/i.test(title))mark(leave,d.start,end);else if(holiday(title))mark(bridge,d.start,end,title);
+      if(leaveTitle(title))mark(leave,d.start,end);else if(holiday(title))mark(bridge,d.start,end,title);
     });
-    arr(input.manual).forEach(function(r){var m=manual(r);if(m.event && /\bleave\b/i.test(m.event.title))mark(leave,m.event.start,m.event.end);});
+    arr(input.manual).forEach(function(r){var m=manual(r);if(m.event && !m.event.time && leaveTitle(m.event.title))mark(leave,m.event.start,m.event.end);});
     var off=function(d){return !!(leave[d] || bridge[d] || weekend(d));},used={},windows=[];
     Object.keys(leave).sort().forEach(function(day) {
       if(used[day])return;
@@ -238,6 +254,6 @@
         url:Object.keys(urls).sort(function(a,b){return urls[b]-urls[a];})[0] || ''};
     }).sort(function(a,b){return a.start.localeCompare(b.start);});
   }
-  root.DaybookCalendarCore={poker:poker,holiday:holiday,clashes:clashes,offWindows:offWindows,pokerCity:pokerCity,pokerFestivals:pokerFestivals,pokerGrade:pokerGrade,pokerDate:pokerDate,leaveNeeded:leaveNeeded,weekend:weekend,date:date,offset:offset,pht:pht,manual:manual,build:build,onDay:onDay,grid:grid,filtered:filtered,conflicts:conflicts,ics:ics,kinds:kinds};
+  root.DaybookCalendarCore={poker:poker,holiday:holiday,leaveTitle:leaveTitle,clashes:clashes,offWindows:offWindows,pokerCity:pokerCity,pokerFestivals:pokerFestivals,pokerGrade:pokerGrade,pokerDate:pokerDate,leaveNeeded:leaveNeeded,weekend:weekend,date:date,offset:offset,pht:pht,manual:manual,build:build,onDay:onDay,grid:grid,filtered:filtered,conflicts:conflicts,ics:ics,kinds:kinds};
   if(typeof module!=='undefined' && module.exports)module.exports=root.DaybookCalendarCore;
 })(typeof globalThis!=='undefined'?globalThis:this);

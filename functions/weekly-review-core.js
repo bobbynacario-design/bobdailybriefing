@@ -86,7 +86,8 @@
     }
     var opened=days.filter(function(x){var u=input.usage && input.usage[x];return u && Object.keys(u).some(function(k){return /^page_/.test(k);});}).length;
     if(input.usage)facts.push({area:'life',source:'Daybook',text:'Opened Daybook on '+opened+' of 7 days'});
-    var leave=arr(input.calendarDays).filter(function(e){return /\bleave\b/i.test(e.title || '') && e.start<=end && e.end>=start;});
+    var K=root.DaybookCalendarCore,isLeave=K && K.leaveTitle ? K.leaveTitle : function(t){return /\bleave\b/i.test(t || '');};
+    var leave=arr(input.calendarDays).filter(function(e){return isLeave(e.title) && e.start<=end && e.end>=start;});
     if(leave.length)facts.push({area:'time',source:'Calendar',text:'Leave this week: '+leave.map(function(e){return e.title;}).join(', ')});
     var done=arr(input.events).filter(function(e){return e.origin==='manual' && e.kind==='task' && e.start>=start && e.start<=end;});
     if(done.length)facts.push({area:'work',source:'Calendar',text:done.filter(function(e){return e.done;}).length+' of '+done.length+' calendar tasks marked done'});

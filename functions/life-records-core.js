@@ -45,8 +45,8 @@
   }
 
   // ---- Calendar -----------------------------------------------------------
-  function kindLabel(e) {
-    if(e.kind==='allday')return /\bleave\b/i.test(e.title)?'Leave':'All-day entry';
+  function kindLabel(e,K) {
+    if(e.kind==='allday')return K.leaveTitle(e.title)?'Leave':'All-day entry';
     return {meeting:'Meeting',task:'Task',travel:'Travel',personal:'Personal',poker:'Poker plan',review:'Review',sale:'Sale'}[e.kind] || 'Entry';
   }
   function calendarRecords(input,K,F,today,now) {
@@ -55,11 +55,11 @@
     var L=labeller(F,now),from=K.offset(today,-14),to=K.offset(today,365);
     var events=K.build({manual:cal.manual,meetings:cal.meetings}).filter(function(e){return e.end>=from && e.start<=to;});
     var out=events.map(function(e) {
-      var parts=[L.span(e.start,e.end)+(e.time?' at '+e.time+' Manila time':''),kindLabel(e),e.source];
+      var parts=[L.span(e.start,e.end)+(e.time?' at '+e.time+' Manila time':''),kindLabel(e,K),e.source];
       if(e.location)parts.push(e.location);
       if(e.done)parts.push('marked done');
       return {id:'calendar:'+e.id,source:'Calendar',title:e.title,detail:parts.filter(Boolean).join(' · '),body:text(e.detail,600),
-        meta:'Calendar · '+kindLabel(e)+' · '+e.source+' · '+months(e.start,e.end),page:'calendar',
+        meta:'Calendar · '+kindLabel(e,K)+' · '+e.source+' · '+months(e.start,e.end),page:'calendar',
         // The day the calendar opens on. An entry under way counts as today's,
         // so a lookup from today finds it.
         ref:e.start<today && e.end>=today?today:e.start,saved:e.start<today && e.end>=today?today:e.start,rank:0,entities:[]};
@@ -67,7 +67,7 @@
     var windows=K.offWindows({manual:cal.manual,meetings:cal.meetings},today);
     var ahead=events.filter(function(e){return e.end>=today;});
     var soon=ahead.filter(function(e){return e.start<=K.offset(today,56);});
-    var leave=ahead.filter(function(e){return e.kind==='allday' && /\bleave\b/i.test(e.title);});
+    var leave=ahead.filter(function(e){return e.kind==='allday' && K.leaveTitle(e.title);});
     var leaveDays=0;leave.forEach(function(e){for(var d=e.start<today?today:e.start,n=0;d<=e.end && n<62;d=K.offset(d,1),n++)if(!K.weekend(d))leaveDays++;});
     var counts={own:0,meeting:0,account:0,allday:0};
     events.forEach(function(e){if(e.origin==='manual')counts.own++;else if(/^meeting-/.test(e.id)){counts.meeting++;if(e.source==='Connected calendar')counts.account++;}else if(/^day-/.test(e.id))counts.allday++;});
@@ -88,7 +88,7 @@
       }).join('. ')+'.');
     } else lines.push('Time off ahead: no upcoming leave on your calendar.');
     if(leave.length)lines.push('Leave booked from today: '+leaveDays+' weekday'+(leaveDays===1?'':'s')+' ('+leave.map(function(e){return L.span(e.start,e.end);}).join(', ')+').');
-    lines.push(listedSoon.length?'Next 8 weeks: '+listedSoon.slice(0,16).map(function(r){var e=r.e;return L.span(e.start,e.end)+' '+e.title+' ('+kindLabel(e)+(r.n>1?'; next of '+r.n+' in these 8 weeks':'')+')';}).join('; ')+(listedSoon.length>16?'; and '+(listedSoon.length-16)+' more':'')+'.'
+    lines.push(listedSoon.length?'Next 8 weeks: '+listedSoon.slice(0,16).map(function(r){var e=r.e;return L.span(e.start,e.end)+' '+e.title+' ('+kindLabel(e,K)+(r.n>1?'; next of '+r.n+' in these 8 weeks':'')+')';}).join('; ')+(listedSoon.length>16?'; and '+(listedSoon.length-16)+' more':'')+'.'
       :'Next 8 weeks: nothing on your calendar.');
     var later=ahead.filter(function(e){return e.start>K.offset(today,56);});
     if(later.length)lines.push('After that: '+later.length+' more '+(later.length===1?'entry':'entries')+', the last on '+L.day(later[later.length-1].start)+'.');
@@ -314,8 +314,11 @@
     // characters (18 Oct: a fare watch's "PHP 2,020 over your target" reached
     // Ask as "PHP 2,0"). The overview keeps the whole line.
     var flightPrice=function(e){return peso(e.result.price)+' per traveller on Google Flights';};
+    // An old one (FlightsCore.priceAge, the rule Trips uses) meets no target
+    // and carries no word from Google, here as on the page.
+    var isOld=function(e){return F.priceAge(e.checkedAt,today).old;};
     var flightAbout=function(e){var r=e.result;return [r.airline,r.stops===0?'nonstop':r.stops>0?r.stops+(r.stops===1?' stop':' stops'):''].filter(Boolean).join(', ')+
-      ' from '+(ORIGIN_CITY[e.origin] || e.origin)+(r.level?'; Google rates this price '+text(r.level,20)+(r.typical && r.typical.low>0 && r.typical.high>0?', the usual range being '+range(r.typical.low,r.typical.high):''):'')+(checkedDay(e.checkedAt)?'; checked '+checkedDay(e.checkedAt):'');};
+      ' from '+(ORIGIN_CITY[e.origin] || e.origin)+(isOld(e)?'; an old price, to be checked again':r.level?'; Google rates this price '+text(r.level,20)+(r.typical && r.typical.low>0 && r.typical.high>0?', the usual range being '+range(r.typical.low,r.typical.high):''):'')+(checkedDay(e.checkedAt)?'; checked '+checkedDay(e.checkedAt):'');};
     var flightText=function(e){return flightPrice(e)+' ('+flightAbout(e)+')';};
     // The cheapest current hotel room for one of his priced trips.
     var stays=trips.hotelStays && Array.isArray(trips.hotelStays.trips)?trips.hotelStays.trips:[];
@@ -357,13 +360,13 @@
     // His fare watches: the best scouted fare that fits, and Google's price on the dates the app chose.
     var watches=Object.keys(trips.watches || {}).map(function(id) {
       var r=trips.latest?F.fareWatch(trips.watches[id],trips.latest,fx,now):null,w=r?r.watch:F.cleanWatch(trips.watches[id]);
-      return w?{id:id,w:w,r:r,e:exact.filter(function(x){return x.reason==='watch' && x.ref===id;}).sort(function(a,b){return a.result.price-b.result.price;})[0] || null}:null;
+      return w?{id:id,w:w,r:r,e:exact.filter(function(x){return x.reason==='watch' && x.ref===id && F.watchCovers(w,x);}).sort(function(a,b){return a.result.price-b.result.price;})[0] || null}:null;
     }).filter(Boolean).sort(function(a,b){return a.w.city.localeCompare(b.w.city);});
     watches.forEach(function(x) {
       var w=x.w,best=x.r && x.r.best,vs=function(php){return php<=w.target?'at or under your target':peso(php-w.target)+' over your target';};
       var parts=function(flight){return ['target '+peso(w.target)+' per traveller','leaving '+L.span(w.from,w.to)+', '+w.minNights+'–'+w.maxNights+' nights'+(w.origin!=='All'?', from '+(ORIGIN_CITY[w.origin] || w.origin):''),
         best?'best scouted fare ≈ '+peso(best.php)+' ('+[F.tripLabel(best.fare,now),text(best.fare.airline,60)].filter(Boolean).join(', ')+'), '+vs(best.php):'no scouted fare fits yet',
-        x.e?'for '+L.span(x.e.depart,x.e.ret)+': '+flight(x.e)+', '+vs(x.e.result.price):''].filter(Boolean);};
+        x.e?'for '+L.span(x.e.depart,x.e.ret)+': '+flight(x.e)+', '+(isOld(x.e)?'an old price to check again':vs(x.e.result.price)):''].filter(Boolean);};
       out.push({id:'trips:watch:'+slug(x.id),source:'Trips',title:'Fare watch: '+text(w.city,60)+' at '+peso(w.target)+' or less',detail:parts(flightPrice).join(' · '),
         body:x.e?'Google Flights for '+L.span(x.e.depart,x.e.ret)+': '+flightAbout(x.e)+'.':'',meta:'Trips · fare watch · '+months(w.from,w.to),page:'flights',ref:x.id,saved:w.from,rank:0,entities:[]});
       lines.push('Fare watch '+text(w.city,60)+': '+parts(flightText).join('; ')+'.');
@@ -371,7 +374,7 @@
     if(!watches.length)lines.push('No fare watches are set.');
     out.push({id:'trips:overview',source:'Trips',title:'Trips overview: booked trips, flight and hotel prices for your trips, and fare watches',
       detail:booked.length+' booked; '+planned.length+' planned '+(planned.length===1?'trip':'trips')+' priced for time off and poker; '+watches.length+' fare '+(watches.length===1?'watch':'watches')+
-        ' ('+watches.filter(function(x){return (x.r && x.r.hit) || (x.e && x.e.result.price<=x.w.target);}).length+' at or under target).',
+        ' ('+watches.filter(function(x){return (x.r && x.r.hit) || (x.e && !isOld(x.e) && x.e.result.price<=x.w.target);}).length+' at or under target).',
       body:lines.join(' '),meta:'Computed from Trips · as of '+today,page:'flights',ref:'',saved:'',rank:1000,entities:[]});
     return out;
   }
