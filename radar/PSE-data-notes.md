@@ -33,6 +33,14 @@ Breakdowns preserve explicit regular/special classifications; unstated types
 remain unconfirmed. Missing amounts or a truncated history mark the result as
 a lower bound. Legacy snapshots show unverified history until refreshed.
 
+The latest quarter's profit (`quarters` on pse-research, `quarter` on a watched
+stock outside the 30) compares growth on the same months a year earlier: Q2 with
+Q1, Q3 with the first half, and Q4, derived as the full year less nine months,
+with those nine months. Q4 needs both summaries in the same currency and units,
+with total assets of similar size. A percentage is given only between two
+profits; losses are named instead. Summaries are read weekly, and again for
+three days after a company files a quarterly or annual report.
+
 The public holiday feed adds three HTTP requests per PSE refresh and no model
 calls. Website, morning-push functions and the next PSE refresh must all receive
 these changes before the full rollout is visible.

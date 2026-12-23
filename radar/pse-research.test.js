@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parseFinancials,buildResearch,refreshPaperOutcomes} from './pse-research.js';
+import {parseFinancials,buildResearch,buildQuarter,refreshPaperOutcomes} from './pse-research.js';
 const C=globalThis.PseResearchCore;
 const fixture=s=>readFileSync(new URL('./fixtures/pse-financial-'+s+'.html',import.meta.url),'utf8');
 const row=(symbol='BDO',extra={})=>({symbol,name:symbol,cmpyId:'260',close:112,asOf:'2026-10-12',div12mCoverage:'complete',...extra});
@@ -66,4 +66,30 @@ test('a USD reporter gets a peso P/E at the snapshot rate, with the rounding ran
 test('buildResearch passes the snapshot rate through',async()=>{
   const r=await buildResearch([row('ICT',{close:884})],null,'2026-10-13',{now:'2026-10-13T02:00:00Z',fx:{usdphp:{level:62.78}},fetcher:async()=>({ok:true,text:async()=>fixture('ict')})});
   assert.ok(r.companies[0].metrics.priceToEarningsPhp>0);
+});
+test('every company on the board gets a quarter comparison, on its own weekly cache',async()=>{
+  let calls=0;const options={now:'2026-10-13T02:00:00Z',fetcher:async()=>{calls++;return {ok:true,text:async()=>fixture('bdo')};}};
+  const board=[row(),row('SM',{cmpyId:'599'})],first=await buildResearch(board,null,'2026-10-13',options);
+  assert.equal(calls,2);assert.deepEqual(first.companies.map(c=>c.symbol),['BDO'],'research cards stay the starter six');
+  assert.deepEqual(first.quarters.map(q=>q.symbol),['BDO','SM']);
+  const sm=first.quarters[1];assert.equal(sm.pace.quarter,2);assert.equal(sm.pace.now.growth,-1.43);assert.equal(sm.pace.before.growth,2.07);
+  assert.deepEqual(Object.keys(sm.interim.fields).sort(),['assets','netIncome','parentIncome','revenue']);
+  await buildResearch(board,first,'2026-10-14',{...options,now:'2026-10-14T02:00:00Z'});assert.equal(calls,2);
+  // A results filing makes that company's summary worth reading again; other filings don't.
+  const filings=[{cmpyId:'599',template:'Quarterly Report',at:'2026-10-13T17:00'},{cmpyId:'260',template:'Press Release',at:'2026-10-13T17:00'}];
+  const next=await buildResearch(board,first,'2026-10-14',{...options,now:'2026-10-14T02:00:00Z',filings});assert.equal(calls,3);
+  const down=await buildResearch(board,next,'2026-10-25',{now:'2026-10-25T02:00:00Z',fetcher:async()=>{throw Error('offline');}});
+  assert.deepEqual(down.quartersFailed,['SM']);assert.equal(down.quarters[1].checkedAt,'2026-10-14T02:00:00Z');assert.equal(down.quarters[1].pace.now.growth,-1.43);
+});
+test('a peso amount in the singular is still a currency: Ayala files "In Thousand Peso"',()=>{
+  const html=fixture('bdo'),units=/(Currency\(and units, if applicable\)\s*:\s*)[^<]*/g;assert.match(html,units);
+  assert.equal(parseFinancials(html.replace(units,'$1In Thousand Peso')).annual.currency,'PHP');
+  assert.throws(()=>parseFinancials(html.replace(units,'$1In Thousands')),/currency/);
+});
+test('a watched stock outside the 30 keeps its comparison when the source is down',async()=>{
+  const got=await buildQuarter(row('MREIT'),null,'2026-10-13',{now:'2026-10-13T02:00:00Z',fetcher:async()=>({ok:true,text:async()=>fixture('bdo')})});
+  assert.equal(got.pace.quarter,2);
+  const offline={now:'2026-10-25T02:00:00Z',fetcher:async()=>{throw Error('offline');}};
+  assert.equal((await buildQuarter(row('MREIT'),got,'2026-10-25',offline)).checkedAt,'2026-10-13T02:00:00Z');
+  assert.equal(await buildQuarter(row('MREIT'),null,'2026-10-25',offline),null);
 });

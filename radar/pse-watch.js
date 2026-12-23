@@ -11,6 +11,8 @@
 //              ex-date, new filings), read by the morning push
 //   alertsAsOf the session the alerts are for
 //   news       its stocks' filings worth reading, last 14 days
+// A row also gets `quarter` (pse-research.js buildQuarter) when the job passes
+// a reader for it; the 30's are on the shared pse-research doc.
 // It writes with update(), which replaces those fields whole and leaves the
 // person's `items` and `uid` alone.
 //
@@ -61,6 +63,10 @@ async function refreshWatchlists(db, coll, ph, today, opts) {
       if (!m) throw new Error('no daily bars');
       fetched[sym] = Object.assign({ symbol: sym, name: got.name, cmpyId: got.cmpyId, securityId: got.securityId, marketCap: got.page.marketCap }, m,
         events && events.dividends ? dividendStats(events.dividends, got.cmpyId, m.asOf, m.close,events.dividendCoverage) : {});
+      if (opts.quarter) {
+        var quarter = await opts.quarter({ symbol: sym, name: got.name, cmpyId: got.cmpyId }, known[sym] && known[sym].quarter);
+        if (quarter) fetched[sym].quarter = quarter;
+      }
     } catch (e) {
       missing[sym] = e.message || String(e);
     }

@@ -19,7 +19,7 @@ import { buildPhSnapshot, writePhSnapshot, loadPhSnapshot, phtToday } from './ph
 import { refreshWatchlists } from './pse-watch.js';
 import { fetchEvents, applyEvents, fetchDirectory } from './pse-events.js';
 import { buildPseRadar, equalWeightIndex } from './pse-radar.js';
-import {buildResearch,refreshPaperOutcomes} from './pse-research.js';
+import {buildResearch,buildQuarter,refreshPaperOutcomes} from './pse-research.js';
 import { recordRunHealth, makeStage } from '../lib/feed-health.js';
 
 var __dirname = dirname(fileURLToPath(import.meta.url));
@@ -99,8 +99,8 @@ async function main() {
   var research=null;
   try {
     var previousResearch=await db.collection(COLL).doc('pse-research').get();
-    research=await buildResearch(ph.board,previousResearch.exists ? previousResearch.data() : null,phtToday(),{fx:ph.fx});
-    console.log('  PSE company research: '+research.companies.length+' covered; '+research.failed.length+' sources unavailable.');
+    research=await buildResearch(ph.board,previousResearch.exists ? previousResearch.data() : null,phtToday(),{fx:ph.fx,filings:events && events.filings});
+    console.log('  PSE company research: '+research.companies.length+' covered; '+research.failed.length+' sources unavailable. Latest quarter: '+research.quarters.filter(q=>q.pace.read).length+' of '+ph.board.length+' compared'+(research.quartersFailed.length ? ', unread '+research.quartersFailed.join(',') : '')+'.');
   }catch(e){console.log('  PSE research unavailable: '+e.message);}
 
   console.log('\n===== briefings-bob/radar-ph =====');
@@ -204,7 +204,8 @@ async function directory(db, dryRun) {
 async function watchlists(db, ph, dryRun, events) {
   STAGE.set('watchlists');
   try {
-    var w = await refreshWatchlists(db, COLL, ph, phtToday(), { dryRun: dryRun, verbose: dryRun && !process.env.CI, events: events });
+    var w = await refreshWatchlists(db, COLL, ph, phtToday(), { dryRun: dryRun, verbose: dryRun && !process.env.CI, events: events,
+      quarter: function (row, prev) { return buildQuarter(row, prev, phtToday(), { filings: events && events.filings }); } });
     console.log('  watchlists: ' + w.lists + ' list(s), ' + w.extra + ' stock(s) beyond the PSEi 30 (' + w.fetched + ' fetched, ' +
       w.missing + ' not found), ' + w.alerts + ' alert(s)' + (dryRun ? ' — not written' : ' — written'));
     return w;

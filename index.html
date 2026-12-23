@@ -2654,6 +2654,12 @@ summary.flights-group{font-size:14px}
 .pse-mood-line{font-size:13px;line-height:1.6;color:var(--txt2)}
 .pse-how{font-size:11.5px;line-height:1.55;color:var(--txt3);margin-top:.4rem}
 .pse-list{display:flex;flex-direction:column}
+.pse-q{padding:.5rem 0;border-bottom:1px solid var(--rim)}
+.pse-q-id{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem .5rem}
+.pse-q-line{font-size:13px;line-height:1.5;color:var(--txt2);margin-top:.1rem}.pse-q-line b{color:var(--txt);font-weight:600}
+.pse-q-read{margin-left:auto;font-size:12px;font-weight:600;color:var(--txt2)}.pse-q-read.is-good{color:var(--green)}.pse-q-read.is-bad{color:var(--red)}
+.pse-q-h{margin-top:.9rem}
+.pse-q-all{margin-top:.8rem}.pse-q-all>summary{cursor:pointer;font-size:12px;color:var(--gold);padding:.4rem 0;font-weight:500}
 .pse-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.15rem .8rem;padding:.55rem 0;border-bottom:1px solid var(--rim)}
 .pse-row:last-child{border-bottom:0}
 .pse-row-id{display:flex;align-items:baseline;gap:.5rem;min-width:0}
@@ -6994,7 +7000,7 @@ var USAGE_LABELS = {
   dash_pin_pse:'Pinned page: PSE', dash_pin_research:'Pinned page: Library', dash_pin_about:'Pinned page: About you',
   'btn_retry-numbers':'Numbers: retry failed checks', 'open_feed-details':'Feed details (opened)',
   today_ask:'Ask from Today (typed)', today_ask_chip:'Ask from Today (one-tap question)',
-  pse_watch_toggle:'PSE watchlist ☆', pse_watch_add:'PSE watchlist add code', pse_watch_remove:'PSE watchlist remove',
+  'open_pse-quarters-all':'PSE latest quarter: all 30', pse_watch_toggle:'PSE watchlist ☆', pse_watch_add:'PSE watchlist add code', pse_watch_remove:'PSE watchlist remove',
   pse_watch_target:'PSE buy-below price (open)', pse_watch_target_save:'PSE buy-below price saved', pse_watch_target_clear:'PSE buy-below price cleared',
   checkin_pick:'Check-in: picked this week’s commitment', checkin_later:'Check-in: not now', checkin_yes:'Check-in: yes, moved it forward', checkin_no:'Check-in: no'
 };
@@ -12378,6 +12384,7 @@ function pseRender() {
       ' days ago. The weekday 16:30 refresh has not updated it since.</div>';
   }
   if (_pseWatch) html += pseWatchHtml(d, _pseWatch, _pseEditing);
+  html += PseResearchUI.quartersHtml(_pseResearch, watch, _pseWatch && _pseWatch.rows);
   html += PseResearchUI.cardsHtml(_pseResearch,!!window._firebaseUid);
   if(_pseResearchError)html += '<div class="pse-stale">'+esc(_pseResearchError)+'</div>';
   if(_pseDraft && _psePaperUid===window._firebaseUid)html += PseResearchUI.formHtml(_pseDraft,_pseDraft.company,_psePaperBusy);
@@ -12399,8 +12406,9 @@ function pseRender() {
   if (d.caveat) html += '<div class="pse-caveat" style="margin-top:1.1rem">' + uiIcon('alert') + ' ' + esc(d.caveat) + '</div>';
   // A ☆ tapped inside "All 30" re-renders the page; keep that list open.
   var all = out.querySelector && out.querySelector('.pse-all');
-  var wasOpen = !!(all && all.open);
+  var wasOpen = !!(all && all.open), quarters = document.getElementById('pse-quarters-all'), quartersOpen = !!(quarters && quarters.open);
   out.innerHTML = html;
+  if (quartersOpen && (quarters = document.getElementById('pse-quarters-all'))) quarters.open = true;
   if (wasOpen && out.querySelector('.pse-all')) out.querySelector('.pse-all').open = true;
   // After adding from the box, keep typing the next one.
   if (_pseRefocus) { _pseRefocus = false; var box = document.getElementById('pse-watch-code'); if (box) box.focus(); }

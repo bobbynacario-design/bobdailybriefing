@@ -272,6 +272,26 @@ if (fl && flights && Array.isArray(flights.offers)) {
   if (ov) check('PSE overview names every watched stock and paper pick', [...watched, ...((psePaper && psePaper.picks) || []).map((p) => p.pick && p.pick.symbol)].filter(Boolean).every((s) => ov.body.includes(s)), watched.length + ' watched');
 }
 
+// PSE latest quarter: each growth figure worked out again from the filed amounts
+// kept beside it, and never a percentage where either side is a loss.
+{
+  const doc = await get(COLL, 'pse-research');
+  const rows = [...((doc && doc.quarters) || []), ...Object.values((pseWatch && pseWatch.rows) || {}).map((r) => r && r.quarter)].filter((q) => q && q.pace && q.pace.now);
+  if (!rows.length) warn('PSE: latest quarter', 'not on this run yet (starts with the first weekday run after it ships)');
+  else {
+    const pct = (a, b) => (b > 0 && a >= 0 ? (a - b) * 100 / b : null);
+    const bad = rows.filter(({pace: p, annual: a, interim: q}) => {
+      const k = p.basis === 'parent' ? 'parentIncome' : 'netIncome', [n, pn, y, py] = q.fields[k];
+      const unit = (r) => (/million/i.test(r.units) ? 1e6 : /thousand|000/i.test(r.units) ? 1e3 : 1);
+      const year = p.derived ? a.fields[k].map((v) => v * unit(a) / unit(q)) : null;
+      const now = year ? pct(year[0] - y, year[1] - py) : pct(n, pn), before = !p.beforeLabel ? null : year ? pct(y, py) : pct(y - n, py - pn);
+      const same = (shown, own) => (shown == null ? own == null : own != null && Math.abs(shown - own) < 0.011);
+      return !same(p.now.growth, now) || !same(p.before ? p.before.growth : null, before);
+    });
+    check('PSE: latest quarter growth matches the filed amounts, losses left as words', !bad.length, rows.length + ' companies' + (bad.length ? '; off: ' + bad.map((q) => q.symbol).join(', ') : ''));
+  }
+}
+
 // Health (Ask): with no Apple Health readings the overview says so plainly;
 // with readings, its 7-day averages are worked out here by hand from the raw
 // days (steps and resting heart rate rounded, sleep as hours and minutes).
