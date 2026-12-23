@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeHistory, finishedBars, completedSnapshotDate, indexMetrics, stockMetrics, buildBreadth, retDays } from './ph-metrics.js';
+import { boardSessions, sessionBefore, missedClose, mergeHistory, finishedBars, completedSnapshotDate, indexMetrics, stockMetrics, buildBreadth, retDays } from './ph-metrics.js';
 
 test('stored pre-close dates do not prevent repairing a partial snapshot',()=>{
   const partial={generatedAt:'2026-10-13T01:56:13Z',asOf:'2026-10-13',index:{asOf:'2026-10-13'},breadth:{asOf:'2026-10-12'}};
@@ -17,7 +17,7 @@ test('current breadth cannot be improved by older bullish rows, even when most r
   const b=buildBreadth(rows);
   assert.equal(b.asOf,'2026-10-12');assert.equal(b.currentCount,2);assert.equal(b.with200,2);assert.equal(b.above200,1);assert.equal(b.mood,'mixed');assert.equal(b.medianRet1m,null);
 });
-import { parseEdgeChart, parseEdgeStockPage, sessionBar, edgeDate, edgeQueryDate } from './pse-edge.js';
+import { parseEdgeChart, parseEdgeStockPage, parseEdgeIndex, uniqueBars, sessionBar, edgeDate, edgeQueryDate } from './pse-edge.js';
 
 // n weekday bars ending on `end`, closes from fn(i).
 function weekdays(end, n, fn) {
@@ -161,4 +161,47 @@ test('a page bar shown before the close is dropped, so a daytime run stays on th
   const bars = BDO_CHART.concat([sessionBar(BDO_CHART, parseEdgeStockPage(BDO_PAGE, 'BDO'))]);
   assert.equal(finishedBars(bars, '2026-10-19', 14 * 60 + 50).pop().date, '2026-10-16');
   assert.equal(finishedBars(bars, '2026-10-19', 21 * 60).pop().date, '2026-10-19');
+});
+
+test('a session the chart repeats counts once, and copies that disagree are named', () => {
+  const day = (d, close) => ({ OPEN: 10, HIGH: 11, LOW: 9, CLOSE: close, VALUE: 5, CHART_DATE: d + ' 00:00:00' });
+  const conflicts = [];
+  const bars = parseEdgeChart({ chartData: [day('Jun 11, 2026', 10), day('Jun 15, 2026', 10.4), day('Jun 15, 2026', 10.4), day('Jun 16, 2026', 10.5), day('Jun 16, 2026', 10.6)] }, conflicts);
+  assert.deepEqual(bars.map(b => [b.date, b.close]), [['2026-06-11', 10], ['2026-06-15', 10.4], ['2026-06-16', 10.6]]);
+  assert.deepEqual(conflicts, ['2026-06-16']);
+  assert.deepEqual(uniqueBars(null), []);
+});
+
+// Maynilad on 22 Dec 2026: the chart ended on 21 Dec at 15.02, and the page
+// gave the 18 Dec close (15.50) as the 21 Dec one.
+const MYNLD_CHART = [{ date: '2026-12-17', close: 15.72 }, { date: '2026-12-18', close: 15.5 }, { date: '2026-12-21', close: 15.02 }];
+const MYNLD_PAGE = { asOf: '2026-12-22', prevDate: '2026-12-21', prevClose: 15.5, open: 15.1, high: 16.2, low: 15.02, lastPrice: 16, volume: 3468700, value: 54787046 };
+test('a previous close that is exactly one session old is accepted; anything else still is not', () => {
+  assert.equal(sessionBar(MYNLD_CHART, MYNLD_PAGE).close, 16);
+  assert.equal(sessionBar(MYNLD_CHART, { ...MYNLD_PAGE, prevClose: 15.72 }), null, 'two sessions old');
+  assert.equal(sessionBar(MYNLD_CHART, { ...MYNLD_PAGE, prevClose: 15.3 }), null, 'no close it matches');
+  assert.equal(sessionBar(MYNLD_CHART, { ...MYNLD_PAGE, prevDate: '2026-12-18' }), null, 'the wrong date');
+  assert.equal(sessionBar(MYNLD_CHART, { ...MYNLD_PAGE, open: 7.6, high: 8.1, low: 7.5, lastPrice: 8 }), null, 'a split-sized move');
+  assert.equal(sessionBar(MYNLD_CHART.slice(-1), MYNLD_PAGE), null);
+});
+
+test('PSE Edge index page: the PSEi and its change, signed by the arrow', () => {
+  const row = (name, v, c, arrow, col) => '<tr>\n<td class="label">' + name + '</td><td class="alignR">' + v + '</td><td class="alignR" style="color:' + col + '">\n ' + c + '</td><td class="alignR" style="color:' + col + '">0.24' + arrow + '</td></tr>';
+  assert.deepEqual(parseEdgeIndex(row('PSEi', '5,608.59', '13.34', '▲', 'green') + row('All Shares', '1', '2', '▲', 'green')), { value: 5608.59, change: 13.34 });
+  assert.deepEqual(parseEdgeIndex(row('All Shares', '1', '2', '▲', 'green') + row('PSEi', '5,527.63', '69.49', '▼', 'red')), { value: 5527.63, change: -69.49 });
+  assert.equal(parseEdgeIndex('<html>Maintenance</html>'), null);
+});
+
+test('a PSEi close a late run missed is recovered only when date and figure are both confirmed', () => {
+  // 16 Dec 2026, 11:51 Manila: Yahoo has the open session only.
+  const board = [['2026-12-11', '2026-12-14', '2026-12-15'], ['2026-12-11', '2026-12-14', '2026-12-15'], ['2026-12-11', '2026-12-14']];
+  const sessions = boardSessions(board), bar = { date: '2026-12-16', close: 5530 };
+  assert.deepEqual(sessions, ['2026-12-11', '2026-12-14', '2026-12-15']);
+  assert.deepEqual(missedClose(bar, 5551.234, sessions, { value: 5530.11, change: -21.12 }), { bar: { date: '2026-12-15', close: 5551.23 } });
+  assert.match(missedClose(bar, 5551.234, sessions, { value: 5530.11, change: 3 }).reason, /different/);
+  assert.match(missedClose(bar, 5551.234, sessions, null).reason, /unavailable/);
+  assert.match(missedClose(bar, undefined, sessions, { value: 1, change: 0 }).reason, /no previous close/);
+  assert.match(missedClose(bar, 5551.234, ['2026-11-27'], { value: 5530.11, change: -21.12 }).reason, /no board session/);
+  assert.equal(sessionBefore(sessions, '2026-12-11'), null);
+  assert.deepEqual(boardSessions([['2026-12-14'], ['2026-12-14'], ['2026-12-14', '2026-12-13']]), ['2026-12-14'], 'one odd date is not a session');
 });

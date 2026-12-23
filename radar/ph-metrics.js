@@ -86,6 +86,33 @@ function mergeHistory(prev, bars, max) {
   return Object.keys(byDate).sort().slice(-(max || 400)).map(function (d) { return { date: d, close: byDate[d] }; });
 }
 
+// The days most of the board traded, ascending, from each stock's bar dates:
+// the PSE's own record of when it was open.
+function boardSessions(dateLists) {
+  var n = {}, lists = (dateLists || []).filter(function (l) { return l && l.length; });
+  lists.forEach(function (l) { l.forEach(function (d) { n[d] = (n[d] || 0) + 1; }); });
+  return Object.keys(n).filter(function (d) { return n[d] >= lists.length / 2; }).sort();
+}
+function sessionBefore(sessions, date) {
+  return (sessions || []).filter(function (d) { return d < date; }).pop() || null;
+}
+
+// The PSEi close a late run missed. GitHub starts the 16:30 job hours late, and
+// some days (1, 2, 10, 14 and 15 Dec 2026) not until the next session was open:
+// Yahoo then sends only that session's bar and the finished day was lost for
+// good. Its reply still names the close before that bar. It is used only when
+// both halves are confirmed elsewhere: the date is the last day the board
+// traded before Yahoo's bar, and PSE Edge's index page (value less change)
+// gives the same close. {bar} or {reason}.
+function missedClose(yahooBar, previousClose, sessions, edgeIndex) {
+  if (!yahooBar || !(previousClose > 0)) return { reason: 'Yahoo gave no previous close' };
+  var date = sessionBefore(sessions, yahooBar.date);
+  if (!date || date < isoMinus(yahooBar.date, 10)) return { reason: 'no board session to date it by' };
+  if (!edgeIndex) return { reason: 'PSE Edge index unavailable to confirm it' };
+  if (Math.abs(edgeIndex.value - edgeIndex.change - previousClose) > 0.02) return { reason: 'PSE Edge gives a different previous close' };
+  return { bar: { date: date, close: r2(previousClose) } };
+}
+
 // Bars from finished sessions only. Before 15:45 Manila time today's session
 // is not over (the PSE closes at 15:00, then its closing auction), so a bar
 // dated today is a partial one: Yahoo handed one over on a 09:56 run on
@@ -269,4 +296,4 @@ function watchAlerts(items, rows, asOf) {
   return out.sort(function (x, y) { return rank[x.kind] - rank[y.kind]; });
 }
 
-export { r2, sma, dayPct, retN, retDays, maxOf, minOf, ytdPct, rsi, vol, median, mergeHistory, finishedBars, completedSnapshotDate, indexMetrics, stockMetrics, buildBreadth, watchAlerts };
+export { boardSessions, sessionBefore, missedClose, r2, sma, dayPct, retN, retDays, maxOf, minOf, ytdPct, rsi, vol, median, mergeHistory, finishedBars, completedSnapshotDate, indexMetrics, stockMetrics, buildBreadth, watchAlerts };

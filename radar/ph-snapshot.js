@@ -17,8 +17,8 @@
 //   barSink (optional {}) receives each stock's raw bars by symbol, for the PSE
 //   radar; the doc itself keeps only the computed figures.
 
-import { r2, dayPct, retN, mergeHistory, finishedBars, completedSnapshotDate, indexMetrics, stockMetrics, buildBreadth } from './ph-metrics.js';
-import { fetchEdgeStock } from './pse-edge.js';
+import { r2, dayPct, retN, mergeHistory, finishedBars, boardSessions, sessionBefore, missedClose, completedSnapshotDate, indexMetrics, stockMetrics, buildBreadth } from './ph-metrics.js';
+import { fetchEdgeStock, fetchEdgeIndex } from './pse-edge.js';
 
 // fetch with retry + backoff (this box's network intermittently ECONNRESETs).
 async function fetchRetry(url, opts, label) {
@@ -52,6 +52,8 @@ async function fetchYahooChart(symbol, range) {
     if (!q.close || q.close[i] == null) continue;
     bars.push({ date: new Date(ts[i] * 1000).toISOString().slice(0, 10), close: q.close[i], currency: ccy });
   }
+  // The close before the first bar, for missedClose().
+  bars.previousClose = r.meta && r.meta.chartPreviousClose;
   return bars;
 }
 
@@ -77,7 +79,6 @@ async function buildPhSnapshot(config, prev, barSink) {
   // an earlier daytime run is dropped until the real close replaces it).
   var today = phtToday(), mins = phtMinutes();
   var indexHistory = finishedBars(mergeHistory(prev.indexHistory, finishedBars(idxBars, today, mins), 400), today, mins);
-  var index = indexHistory.length ? indexMetrics(indexHistory) : null;
 
   // FX context — peso strength matters for a PHP/AUD BI consultant. USDPHP has
   // good history; AUDPHP is sparse on Yahoo (level only, caveated).
@@ -108,14 +109,16 @@ async function buildPhSnapshot(config, prev, barSink) {
   // last doc, so a normal run is two requests per stock.
   var known = {};
   (prev.board || []).forEach(function (s) { if (s && s.symbol) known[s.symbol] = s; });
-  var board = [], failed = [], fromPage = 0;
+  var board = [], failed = [], fromPage = 0, traded = [];
   for (var i = 0; i < ph.board.stocks.length; i++) {
     var item = ph.board.stocks[i];
     try {
       var got = await fetchEdgeStock(item.symbol, known[item.symbol], today, 400);
       got.bars = finishedBars(got.bars, today, mins);
       if (got.fromPage && got.bars.length && got.bars[got.bars.length - 1].date === got.page.asOf) fromPage++;
+      if (got.conflicts && got.conflicts.length) console.log('  PSE Edge ' + item.symbol + ': two different bars for ' + got.conflicts.join(', ') + '; kept the last one.');
       if (barSink) barSink[item.symbol] = got.bars;
+      traded.push(got.bars.map(function (b) { return b.date; }));
       var metrics = stockMetrics(got.bars);
       if (!metrics) throw new Error('no daily bars');
       board.push(Object.assign({
@@ -132,6 +135,24 @@ async function buildPhSnapshot(config, prev, barSink) {
   if (fromPage) console.log("  " + fromPage + " stock(s) took the latest session from their PSE Edge page (the chart did not have it yet).");
   board.sort(function (a, b) { return (b.marketCap || 0) - (a.marketCap || 0); });
   var breadth = buildBreadth(board);
+
+  // The PSEi read, once the board says which days traded.
+  var sessions = boardSessions(traded), wanted = idxBars.length ? sessionBefore(sessions, idxBars[0].date) : null;
+  if (wanted && !indexHistory.some(function (b) { return b.date === wanted; })) {
+    var edgeIndex = null;
+    try { edgeIndex = await fetchEdgeIndex(); }
+    catch (e) { console.log('  PSE Edge index skipped: ' + (e.message || e)); }
+    var missed = missedClose(idxBars[0], idxBars.previousClose, sessions, edgeIndex);
+    if (missed.bar) indexHistory = mergeHistory(indexHistory, [missed.bar], 400);
+    console.log('  PSEi ' + wanted + ' was not stored: ' + (missed.bar ? 'recovered ' + missed.bar.close : 'still missing, ' + missed.reason) + '.');
+  }
+  var index = indexHistory.length ? indexMetrics(indexHistory) : null;
+  // A day's move needs the day before. Across a missing close it would be two
+  // or more days' move under a "Day" label (3, 11 and 16 Dec 2026).
+  if (index && indexHistory.length > 1 && sessions.length) {
+    var dayBefore = sessionBefore(sessions, index.asOf);
+    if (dayBefore && indexHistory[indexHistory.length - 2].date < dayBefore) index.dayChangePct = null;
+  }
   if (!index && !board.length) throw new Error('no PSEi data and no PSE Edge prices');
 
   var dates = [index && index.asOf, breadth.asOf].filter(Boolean).sort();
