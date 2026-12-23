@@ -97,6 +97,18 @@ export function cleanPicks(raw,items){
   return {picks:out,note:line(raw?.note).slice(0,240)};
 }
 
+// Every deal the stylist has picked, by the day it first did, so a purchase
+// weeks later can still be traced to a pick (the app counts pick_bought).
+export const PICKED_DAYS=90,PICKED_MAX=400;
+export function pickedBefore(previous,picks,day){
+  const cut=new Date(Date.parse(day)-PICKED_DAYS*86400000).toISOString().slice(0,10),out={};
+  const add=(id,d)=>{if(/^[a-z0-9-]{1,90}$/i.test(id || '') && /^\d{4}-\d{2}-\d{2}$/.test(d || '') && d>=cut && d<=day && !(out[id]<=d))out[id]=d;};
+  for(const [id,d] of Object.entries(previous?.picked || {}))add(id,d);
+  for(const p of previous?.picks || [])add(p.id,previous.day);
+  for(const p of picks || [])add(p.id,day);
+  return Object.fromEntries(Object.entries(out).sort((a,b)=>b[1].localeCompare(a[1])).slice(0,PICKED_MAX));
+}
+
 // One stylist run. Returns the doc to store (or null when not due) and a
 // summary; an API error comes back in `error` with the earlier picks kept.
 export async function runStylist({feed,prefs,uid,trips,previous,client,fetchImpl=fetch,now=Date.now(),force=false,lib=loadShopping()}){
@@ -106,7 +118,7 @@ export async function runStylist({feed,prefs,uid,trips,previous,client,fetchImpl
   if(!stylistDue(previous,{day,profileHash,force}))return {doc:null,summary:'stylist already ran today ('+(previous.picks || []).length+' picks)'};
   const list=shortlist(feed,prefs,now,lib),withPhoto=list.items.filter(r=>smallImage(r.item.image));
   const base={uid,kind:'shopping-stylist',model:STYLIST_MODEL,day,checkedAt:new Date(now).toISOString(),feedAt:feed.generatedAt || '',profileHash,runsToday:previous?.day===day?(previous.runsToday || 1)+1:1};
-  if(!withPhoto.length)return {doc:{...base,considered:0,picks:[],note:'No deal in your size passed the quality-first shortlist today.',usage:null,calls:0},summary:'stylist: empty shortlist'};
+  if(!withPhoto.length)return {doc:{...base,considered:0,picks:[],picked:pickedBefore(previous,[],day),note:'No deal in your size passed the quality-first shortlist today.',usage:null,calls:0},summary:'stylist: empty shortlist'};
   const blocks=await Promise.all(withPhoto.map(r=>imageBlock(r.item,fetchImpl).then(b=>({r,b}),()=>null)));
   const shown=blocks.filter(Boolean),items=shown.map(x=>x.r);
   const content=[{type:'text',text:'His profile:\n'+profile},...shown.flatMap((x,k)=>[{type:'text',text:listing(x.r,k+1)},x.b]),{type:'text',text:'Choose from items 1 to '+shown.length+'.'}];
@@ -117,7 +129,7 @@ export async function runStylist({feed,prefs,uid,trips,previous,client,fetchImpl
     let raw=null;try{raw=JSON.parse(msg.content.filter(c=>c.type==='text').map(c=>c.text).join(''));}catch{raw=null;}
     if(!raw)return {doc:null,usage,calls:1,summary:'stylist answer unreadable',error:'unreadable'};
     const picked=cleanPicks(raw,items);
-    return {doc:{...base,considered:items.length,...picked,usage,calls:1},usage,calls:1,summary:'stylist picked '+picked.picks.length+' of '+items.length+' shortlisted deals'};
+    return {doc:{...base,considered:items.length,...picked,picked:pickedBefore(previous,picked.picks,day),usage,calls:1},usage,calls:1,summary:'stylist picked '+picked.picks.length+' of '+items.length+' shortlisted deals'};
   }catch(e){
     const error=(e.status?e.status+' ':'')+String(e.message || e).slice(0,200);
     return {doc:null,summary:'stylist failed: '+error,error};

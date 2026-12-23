@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {STYLIST_MODEL,SCHEMA,SYSTEM,MAX_PICKS,loadShopping,profileText,stylistDue,cleanPicks,runStylist,phtDay,hash} from './clothing-stylist.js';
+import {STYLIST_MODEL,SCHEMA,SYSTEM,MAX_PICKS,loadShopping,profileText,stylistDue,cleanPicks,runStylist,pickedBefore,phtDay,hash} from './clothing-stylist.js';
 const now=Date.parse('2026-12-02T01:00:00.000Z'),at=new Date(now-3600000).toISOString(),lib=loadShopping();
 const deal=(id,o)=>({id,brand:'H&M',name:'Regular Fit Polo '+id,color:'Navy',category:'Tops',price:700,originalPrice:1400,url:'https://www2.hm.com/en_ph/productpage.'+id+'.html',image:'https://image.hm.com/assets/hm/'+id+'.jpg',checkedAt:at,sizesCheckedAt:at,availableSizes:['M'],sizeSystem:'Labelled clothing',currency:'PHP',...o});
 const feed={generatedAt:at,items:[deal('a'),deal('b',{name:'Regular Fit Linen Shirt b'}),deal('c',{image:''}),deal('d')]};
@@ -77,4 +77,13 @@ test('open shopping needs and the colours he owns reach the stylist, and a chang
 test('a deal whose size was not seen in stock never reaches the stylist',async()=>{
   const client=fakeClient(),odd={...feed,items:[deal('a'),deal('u',{availableSizes:null}),deal('v',{availableSizes:['S'],sizeRun:['S','M']}),deal('w',{sizesCheckedAt:new Date(now-49*3600000).toISOString()})]};
   const r=await runStylist({feed:odd,prefs,uid:'u1',trips:[],previous:null,client,fetchImpl:photo,now,lib});assert.equal(r.doc.considered,1);
+});
+test('past picks are remembered by first day for ninety days, so a later purchase can be traced',async()=>{
+  const day='2026-12-23',previous={day:'2026-12-22',picks:[{id:'b'},{id:'c'}],picked:{a:'2026-10-01',c:'2026-12-10',old:'2026-08-01','bad id':'2026-12-01',x:'soon'}};
+  assert.deepEqual(pickedBefore(previous,[{id:'c'},{id:'d'}],day),{d:day,b:'2026-12-22',c:'2026-12-10',a:'2026-10-01'});
+  assert.deepEqual(pickedBefore(null,[],day),{});
+  // The first run after this shipped starts from the picks already stored; an empty day keeps the record.
+  const run=over=>runStylist({feed,prefs,uid:'u1',trips:[],previous:{day:'2026-12-01',picks:[{id:'z'}]},client:fakeClient(),fetchImpl:photo,now,lib,...over});
+  const r=await run();assert.equal(r.doc.picked.z,'2026-12-01');assert.equal(Object.keys(r.doc.picked).length,3);
+  assert.deepEqual((await run({feed:{...feed,items:[]}})).doc.picked,{z:'2026-12-01'});
 });

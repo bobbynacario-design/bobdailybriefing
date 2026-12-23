@@ -2785,3 +2785,10 @@ test('Radar: where money moved, ranked by theme, and Taker picks that are one be
   assert.equal(context.radarOneBetNote(null,null),'');
   assert.match(context.radarOneBetNote([p('A','<x>'),p('B','<x>')],null),/Both are &lt;x>/,'theme names are escaped');
 });
+test('Help says in one line what happened to the Clothing stylist’s picks, next to the free lists',()=>{
+  const {context}=environment(['stylistUseLine']),u=o=>Object.entries(o).map(([key,count])=>({key,count}));
+  assert.equal(context.stylistUseLine(u({page_shopping:40})),'');
+  assert.equal(context.stylistUseLine(u({pick_seen:60})),'Clothing stylist’s picks: 60 seen · 0 opened at the store · 0 bought.');
+  assert.equal(context.stylistUseLine(u({pick_seen:60,pick_open:4,pick_save:2,pick_pass:1,pick_bought:1,shelf_seen:8,deal_open:9})),
+    'Clothing stylist’s picks: 60 seen · 4 opened at the store · 2 saved · 1 Not for me · 1 bought. Best-made list on days without picks: 8 seen · 0 opened at the store. Full list: 9 opened.');
+});
