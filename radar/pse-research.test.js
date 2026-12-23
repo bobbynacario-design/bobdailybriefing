@@ -73,8 +73,9 @@ test('every company on the board gets a quarter comparison, on its own weekly ca
   assert.equal(calls,2);assert.deepEqual(first.companies.map(c=>c.symbol),['BDO'],'research cards stay the starter six');
   assert.deepEqual(first.quarters.map(q=>q.symbol),['BDO','SM']);
   const sm=first.quarters[1];assert.equal(sm.pace.quarter,2);assert.equal(sm.pace.now.growth,-1.43);assert.equal(sm.pace.before.growth,2.07);
-  assert.deepEqual(Object.keys(sm.interim.fields).sort(),['assets','netIncome','parentIncome','revenue']);
+  assert.deepEqual(Object.keys(sm.interim.fields).sort(),['assets','eps','netIncome','parentIncome','revenue']);
   await buildResearch(board,first,'2026-10-14',{...options,now:'2026-10-14T02:00:00Z'});assert.equal(calls,2);
+  await buildResearch(board,{...first,quarters:first.quarters.map(({v,...q})=>q)},'2026-10-14',{...options,now:'2026-10-14T02:00:00Z'});assert.equal(calls,3,'a row stored before EPS was kept is read again');calls=2;
   // A results filing makes that company's summary worth reading again; other filings don't.
   const filings=[{cmpyId:'599',template:'Quarterly Report',at:'2026-10-13T17:00'},{cmpyId:'260',template:'Press Release',at:'2026-10-13T17:00'}];
   const next=await buildResearch(board,first,'2026-10-14',{...options,now:'2026-10-14T02:00:00Z',filings});assert.equal(calls,3);

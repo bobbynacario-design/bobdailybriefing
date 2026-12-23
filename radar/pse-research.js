@@ -44,7 +44,7 @@ const manila=ms=>new Date(ms+8*3600000).toISOString().slice(0,16);
 async function loadFinancials(row,old,now,options){
   const fetcher=options.fetcher || fetch,checked=old && Date.parse(old.checkedAt),age=(Date.parse(now)-checked)/86400000;
   const filed=(options.filings || []).some(f=>f.cmpyId===row.cmpyId && newsKind(f.template)?.kind==='results' && f.at>manila(checked-3*86400000));
-  if(old && Number.isFinite(age) && age>=0 && age<7 && !filed)return {financials:old,error:null};
+  if(old && Number.isFinite(age) && age>=0 && age<7 && !filed && !options.reread)return {financials:old,error:null};
   try{
     if(!options.fetcher)await new Promise(r=>setTimeout(r,300));
     const res=await fetcher(Core.sourceUrl(row.cmpyId),{signal:AbortSignal.timeout(20000),headers:{'User-Agent':'Mozilla/5.0'}});
@@ -53,16 +53,17 @@ async function loadFinancials(row,old,now,options){
   }catch(e){return {financials:old || null,error:String(e.message || e).slice(0,160)};}
 }
 // What the quarter comparison needs from a report, and nothing else.
-const PACE_FIELDS=['revenue','netIncome','parentIncome','assets'];
+const PACE_FIELDS=['revenue','netIncome','parentIncome','assets','eps'];
+const PACE_VERSION=2;   // raise it when PACE_FIELDS grows, so a stored row is read again
 const slim=r=>r ? {periodEnd:r.periodEnd,currency:r.currency,units:r.units || null,fields:Object.fromEntries(PACE_FIELDS.filter(k=>r.fields && r.fields[k]).map(k=>[k,r.fields[k]]))} : null;
 function quarterRow(row,financials,today){
-  return {symbol:row.symbol,name:row.name || '',source:Core.sourceUrl(row.cmpyId),checkedAt:financials.checkedAt,
+  return {v:PACE_VERSION,symbol:row.symbol,name:row.name || '',source:Core.sourceUrl(row.cmpyId),checkedAt:financials.checkedAt,
     annual:slim(financials.annual),interim:slim(financials.interim),pace:Core.earningsPace(financials,today)};
 }
 // One company outside the 30, for a watchlist: its own row, kept on the
 // person's list. Null when nothing was ever read.
 export async function buildQuarter(row,previous,today,options={}){
-  const {financials}=await loadFinancials(row,previous || null,options.now || new Date().toISOString(),options);
+  const {financials}=await loadFinancials(row,previous || null,options.now || new Date().toISOString(),{...options,reread:previous && previous.v!==PACE_VERSION});
   return financials ? quarterRow(row,financials,today) : null;
 }
 export async function buildResearch(board,previous,today,options={}){
@@ -80,7 +81,7 @@ export async function buildResearch(board,previous,today,options={}){
   // The rest of the 30, for the quarter comparison only.
   for(const row of (board || []).filter(r=>!Core.TYPES[r.symbol])){
     const old=(previous && previous.quarters || []).find(q=>q.symbol===row.symbol);
-    const {financials,error}=await loadFinancials(row,old || null,now,options);
+    const {financials,error}=await loadFinancials(row,old || null,now,{...options,reread:old && old.v!==PACE_VERSION});
     if(error)quartersFailed.push(row.symbol);
     if(financials)quarters.push(quarterRow(row,financials,today));
   }
