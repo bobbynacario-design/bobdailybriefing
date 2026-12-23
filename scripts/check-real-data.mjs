@@ -460,6 +460,17 @@ if (radar && radar.wildcardRecord) {
   check('Radar: Wildcard picks that beat their benchmark', wild.length === w.resolved && wild.filter((e) => e.result.excessReturn > 0).length === w.beat, w.beat + ' of ' + w.resolved);
 } else warn('Radar: Wildcard record', 'not on this run yet (starts with the first run after it ships)');
 
+// The separate ten-session periods on the card (23 Dec 2026), recounted from
+// the Taker record another way: the longest chain of scored windows in which
+// each starts no earlier than the one before it ended.
+if (radar && radar.takerRecord && Number.isFinite(radar.takerRecord.calendarWindows)) {
+  const doc = await get(COLL, 'radar-taker-record');
+  const spans = [...new Set(Object.values((doc && doc.entries) || {}).filter((e) => e.result).map((e) => e.result.start + '|' + e.result.end))].sort().map((k) => k.split('|'));
+  const chain = [];
+  spans.forEach((s, i) => { chain[i] = 1 + Math.max(0, ...spans.slice(0, i).map((q, j) => (q[1] <= s[0] ? chain[j] : 0))); });
+  check('Radar: separate ten-session periods', Math.max(0, ...chain) === radar.takerRecord.calendarWindows, radar.takerRecord.calendarWindows + ' over ' + radar.takerRecord.resolved + ' scored picks');
+} else warn('Radar: separate ten-session periods', 'not on this run yet (starts with the first run after it ships)');
+
 // Today's badges (New, Day N, Seen <date>) and the seen-before line, for the
 // last 7 briefings, over the archive the app loads (its 30 newest saved
 // documents). Checked the way a person would: a headline repeated word for

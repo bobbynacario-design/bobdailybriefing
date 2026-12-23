@@ -116,3 +116,15 @@ test('each day counts once, however many names it had', async () => {
     {days: 2, ahead: 1, picksMean: -1, peersMean: 0.5}, 'day c has no peers, so it is left out');
   assert.equal(sameDayStats([], []).days, 0);
 });
+
+// 23 Dec 2026: periods on the calendar, not summed per symbol.
+test('calendar windows count separate ten-session periods whatever the symbol', async () => {
+  const {calendarWindows, takerStats} = await import('./taker-record.js');
+  const e = (symbol, start, end, status = 'resolved') => ({key: symbol + start, symbol, dateKey: start, status, result: {start, end, excessReturn: 1}});
+  const same = ['AAA', 'BBB', 'CCC'].map((s) => e(s, '2026-10-06', '2026-10-20'));
+  assert.equal(calendarWindows(same), 1, 'three names in the same fortnight are one period');
+  assert.equal(takerStats(same).effectiveSample, 3); assert.equal(takerStats(same).calendarWindows, 1);
+  assert.equal(calendarWindows([...same, e('DDD', '2026-10-13', '2026-10-27')]), 1, 'an overlap adds nothing');
+  assert.equal(calendarWindows([...same, e('DDD', '2026-10-20', '2026-11-03')]), 2, 'one that starts where the last ended does');
+  assert.equal(calendarWindows([e('AAA', '2026-10-06', '2026-10-20', 'pending')]), 0); assert.equal(calendarWindows([]), 0);
+});

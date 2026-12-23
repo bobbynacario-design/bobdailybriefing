@@ -94,6 +94,19 @@ function resolvePick(entry, bars, now) {
   return entry;
 }
 
+// How many ten-session periods the record really covers (23 Dec 2026): the
+// most scored windows that can be laid end to end on the calendar, whatever
+// the symbol. effectiveSample counts per symbol and adds them up, which read
+// as 32 on 125 picks when every pick since 5 Oct fitted into 5 periods, and
+// names picked in the same weeks mostly rise and fall together.
+function calendarWindows(entries) {
+  const windows = entries.filter((e) => e.status === 'resolved' && e.result && e.result.start && e.result.end).map((e) => e.result)
+    .sort((a, b) => a.end.localeCompare(b.end));
+  let count = 0, lastEnd = '';
+  for (const w of windows) if (w.start >= lastEnd) { count++; lastEnd = w.end; }
+  return count;
+}
+
 function takerStats(entries) {
   const resolved = entries.filter((e) => e.status === 'resolved' && e.result);
   const excess = resolved.map((e) => e.result.excessReturn).sort((a, b) => a - b);
@@ -107,7 +120,7 @@ function takerStats(entries) {
     unavailable: entries.filter((e) => e.status === 'unavailable').length,
     beat: resolved.filter((e) => e.result.excessReturn > 0).length,
     meanExcessReturn: round(mean), medianExcessReturn: round(median),
-    effectiveSample: effectiveSample(resolved).total,
+    effectiveSample: effectiveSample(resolved).total, calendarWindows: calendarWindows(resolved),
     since: days[0] || null,
     recent: resolved.slice().sort((a, b) => b.result.end.localeCompare(a.result.end) || a.key.localeCompare(b.key)).slice(0, RECENT)
       .map((e) => ({symbol: e.symbol, dateKey: e.dateKey, benchmark: e.benchmark, excessReturn: e.result.excessReturn}))
@@ -131,7 +144,7 @@ function measureTakerRecord(prior, additions, bars, now, opts) {
     version: 1, horizon: HORIZON, generatedAt: now,
     entries: Object.fromEntries(entries.map((e) => [e.key, e])),
     stats: takerStats(entries),
-    method: (opts && opts.method) || 'Every published Taker pick, from the first completed close after the day it was published to ten matched sessions later, against the benchmark it was judged against. No trading costs. Effective sample counts non-overlapping ten-session windows per symbol; related symbols still move together.'
+    method: (opts && opts.method) || 'Every published Taker pick, from the first completed close after the day it was published to ten matched sessions later, against the benchmark it was judged against. No trading costs. Effective sample counts non-overlapping ten-session windows per symbol; related symbols still move together, so calendar windows counts the separate ten-session periods across all of them.'
   };
 }
 
@@ -163,7 +176,7 @@ function measureWildcardRecord(prior, additions, bars, now) {
   const s = picks.stats;
   return {version: 1, horizon: HORIZON, generatedAt: now, picks, peers,
     stats: {picks: s.picks, resolved: s.resolved, pending: s.pending, beat: s.beat, meanExcessReturn: s.meanExcessReturn, medianExcessReturn: s.medianExcessReturn,
-      effectiveSample: s.effectiveSample, since: s.since, sameDay: sameDayStats(Object.values(picks.entries), Object.values(peers.entries))}};
+      effectiveSample: s.effectiveSample, calendarWindows: s.calendarWindows, since: s.since, sameDay: sameDayStats(Object.values(picks.entries), Object.values(peers.entries))}};
 }
 
-export { WILDCARD_DOC, wildcardFromRun, sameDayStats, measureWildcardRecord, RECORD_DOC, LIST_DOC, LIST_KEEP_DAYS, LIST_MAX_ENTRIES, CHALLENGER_DOC, pickKey, picksFromRun, challengerFromRun, listFromRun, resolvePick, takerStats, measureTakerRecord };
+export { WILDCARD_DOC, wildcardFromRun, sameDayStats, measureWildcardRecord, RECORD_DOC, LIST_DOC, LIST_KEEP_DAYS, LIST_MAX_ENTRIES, CHALLENGER_DOC, pickKey, picksFromRun, challengerFromRun, listFromRun, resolvePick, calendarWindows, takerStats, measureTakerRecord };

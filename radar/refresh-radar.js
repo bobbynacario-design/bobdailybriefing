@@ -656,7 +656,7 @@ async function main() {
     listRecord = measureTakerRecord(priorList, listAdds, barsByAsset, recordNow, {keepDays: LIST_KEEP_DAYS, maxEntries: LIST_MAX_ENTRIES,
       method: 'Every Radar name that was not Invalidated, on each run that made Taker picks, scored as the picks are: from the first completed close after the run day to ten matched sessions later, against its benchmark. No trading costs. Runs older than a year drop out, and at most 3,000 names are kept.'});
     var ls = listRecord.stats;
-    doc.listRecord = {picks: ls.picks, resolved: ls.resolved, pending: ls.pending, beat: ls.beat, meanExcessReturn: ls.meanExcessReturn, medianExcessReturn: ls.medianExcessReturn, effectiveSample: ls.effectiveSample, since: ls.since};
+    doc.listRecord = {picks: ls.picks, resolved: ls.resolved, pending: ls.pending, beat: ls.beat, meanExcessReturn: ls.meanExcessReturn, medianExcessReturn: ls.medianExcessReturn, effectiveSample: ls.effectiveSample, calendarWindows: ls.calendarWindows, since: ls.since};
     var ts = takerRecord.stats;
     console.log('Taker record: ' + ts.picks + ' picks, ' + ts.resolved + ' scored, ' + ts.beat + ' beat their benchmark' +
       (ts.meanExcessReturn == null ? '' : ', mean ' + ts.meanExcessReturn + ' pts') + ', ' + ts.pending + ' pending');
@@ -665,7 +665,7 @@ async function main() {
     challengerRecord = measureTakerRecord(priorChallenger, challengerAdds, barsByAsset, recordNow, {
       method: 'What the challenger rule (no name more than 5% above its 20-day average, one per theme) would have picked on each run from 30 Nov 2026, scored as the Taker picks are. Never shown as picks.'});
     var cs2 = challengerRecord.stats, compact = function (s) {
-      return {picks: s.picks, resolved: s.resolved, pending: s.pending, beat: s.beat, meanExcessReturn: s.meanExcessReturn, medianExcessReturn: s.medianExcessReturn, effectiveSample: s.effectiveSample, since: s.since};
+      return {picks: s.picks, resolved: s.resolved, pending: s.pending, beat: s.beat, meanExcessReturn: s.meanExcessReturn, medianExcessReturn: s.medianExcessReturn, effectiveSample: s.effectiveSample, calendarWindows: s.calendarWindows, since: s.since};
     };
     var sameRuns = Object.values(takerRecord.entries).filter(function (e) { return cs2.since && e.dateKey >= cs2.since; });
     challengerRecord.runs = challengerRuns;
