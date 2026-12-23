@@ -49,9 +49,9 @@ async function savedWatch(feed){
   try{
     const {C}=loadShopping(),notes=[],docs=(await db.collection('briefings-bob').where('kind','==','shopping-prefs').get()).docs.filter(d=>d.data().uid && d.id==='shopping-prefs-'+d.data().uid);
     for(const d of docs){
-      const uid=d.data().uid,saved=C.cleanPrefs(d.data()).savedDeals,ref=doc('shopping-saved-'+uid),was=await ref.get();
+      const uid=d.data().uid,prefs=C.cleanPrefs(d.data()),saved=prefs.savedDeals,ref=doc('shopping-saved-'+uid),was=await ref.get();
       if(!saved.length && !was.exists)continue;
-      const items=await watchSaved({saved,items:feed.items,prior:was.exists?was.data().items:{},checkedAt});
+      const items=await watchSaved({saved,items:feed.items,prior:was.exists?was.data().items:{},checkedAt,priceOf:(s,now)=>C.forSize({...s,...now},prefs).price});
       await ref.set(JSON.parse(JSON.stringify({uid,kind:'shopping-saved',updatedAt:checkedAt,items})));notes.push(savedSummary(items));
     }
     console.log(JSON.stringify({saved:notes}));

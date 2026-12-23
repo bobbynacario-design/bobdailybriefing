@@ -12,7 +12,7 @@ const dayOf=v=>new Date((typeof v==='number'?v:Date.parse(v))+8*3600000).toISOSt
 // levi.com.ph for www.levi.com.ph; Columbia's product data answers on columbiasportswear.ph.
 const bare=h=>h.replace(/^www\./,'').replace(/\.com\.ph$/,'.ph');
 // Only what can change; the name, photo and link stay in the saved snapshot.
-const FACTS=['price','originalPrice','priceFrom','availableSizes','sizeRun','sizeSystem','validFrom','validTo','checkedAt','sizesCheckedAt'];
+const FACTS=['price','originalPrice','priceFrom','sizePrices','sizeVariants','availableSizes','sizeRun','sizeSystem','validFrom','validTo','checkedAt','sizesCheckedAt'];
 export const facts=i=>Object.fromEntries(FACTS.filter(k=>i[k]!=null).map(k=>[k,i[k]]));
 
 // Shopify's /products/<handle>.js in the shape of the collection list the scan
@@ -79,13 +79,15 @@ export function nextMark(prior,saved,price,day){
 // scan), page (read from its own page), soldout, gone, unwatched (this store's
 // pages are not read) or unchecked (failed today; the last facts are kept with
 // their own date, and the app ignores a price over four days old).
-export async function watchSaved({saved,items,prior={},checkedAt,read=readSaved,pages=SAVED_PAGES,pause=400}){
+// priceOf gives the price of his size where sizes differ (ShoppingCore.forSize),
+// so the mark moves when his size falls, not when another one does.
+export async function watchSaved({saved,items,prior={},checkedAt,read=readSaved,pages=SAVED_PAGES,pause=400,priceOf=(s,now)=>now.price}){
   const today=dayOf(checkedAt),live=new Map((items || []).map(i=>[i.id,i])),out={},queue=[];
   prior=prior || {};
   const put=(s,r)=>{
     const p=prior[s.id],same=p && p.savedAt===s.savedAt?p:null,now=r.now || same?.now;
     const state=r.state==='unchecked' && same?.state==='gone'?'gone':r.state;
-    out[s.id]={state,savedAt:s.savedAt,...(now?{now}:{}),...(r.now?{mark:nextMark(p,s,r.now.price,today)}:same?.mark?{mark:same.mark}:{}),
+    out[s.id]={state,savedAt:s.savedAt,...(now?{now}:{}),...(r.now?{mark:nextMark(p,s,priceOf(s,r.now),today)}:same?.mark?{mark:same.mark}:{}),
       ...(state==='gone'?{goneSince:same?.goneSince || today,why:r.state==='gone'?r.why:same.why}:r.why?{why:r.why}:{})};
   };
   for(const s of saved || []){const i=live.get(s.id);if(i && dayOf(i.checkedAt)===today)put(s,{state:'listed',now:facts(i)});else queue.push(s);}

@@ -169,3 +169,19 @@ test('the feed limit gives later retailers space and never repeats product ids',
  assert.equal(rows.length,480);assert.equal(rows.filter(i=>i.id.startsWith('new')).length,45);assert.equal(rows[1].id,'new0');
  assert.deepEqual(balancedItems([{items:[{id:'a'},{id:'b'}]},{items:[{id:'a'},{id:'c'}]}],3).map(i=>i.id),['a','b','c']);
 });
+test('a store that prices sizes differently: each size keeps its own price and page link',()=>{
+ const src=SOURCES.find(s=>s.id==='giordano'),v=(id,size,price,o={})=>({id,option1:'Navy',option2:size,price:String(price),compare_at_price:'1500',available:true,...o});
+ const product=variants=>[{id:5,title:"Men's Linen Shirt",handle:'linen',vendor:'Giordano',product_type:'Shirts',tags:[],options:[{name:'Color'},{name:'Size'}],images:[],variants}];
+ const [mixed]=parseShopify(src,product([v(11,'S',700),v(12,'M',1100),v(13,'L',1100,{available:false})]),AT_SIZES);
+ assert.equal(mixed.price,700);assert.equal(mixed.priceFrom,true);assert.match(mixed.url,/variant=11$/);
+ assert.deepEqual(mixed.sizeVariants,{S:'11',M:'12'});assert.deepEqual(mixed.sizePrices,{S:{price:700,originalPrice:1500},M:{price:1100,originalPrice:1500}});
+ const [flat]=parseShopify(src,product([v(11,'S',700),v(12,'M',700)]),AT_SIZES);
+ assert.equal(flat.priceFrom,undefined);assert.equal(flat.sizePrices,undefined,'one price needs no map');assert.deepEqual(flat.sizeVariants,{S:'11',M:'12'});
+ // On a saved item's own page a size back at full price is a price too.
+ const [full]=parseShopify(src,product([v(11,'S',700),v(12,'M',1500,{compare_at_price:null})]),AT_SIZES,{any:true});assert.deepEqual(full.sizePrices.M,{price:1500});
+ // Levi's sells a waist in two lengths: the lower price stands, marked "from".
+ const levi=SOURCES.find(s=>s.id==='levis'),leg=(id,w,l,price)=>({id,option1:w,option2:l,price:String(price),compare_at_price:'4000',available:true});
+ const [jeans]=parseShopify(levi,[{id:6,title:"Levi's® Men's 511 Slim Jeans",handle:'511',vendor:"Levi's",product_type:'Jeans',tags:['Black'],options:[{name:'Waist'},{name:'Length'}],images:[],variants:[leg(21,'31','30',2500),leg(22,'31','32',2000),leg(23,'32','32',2500)]}],AT_SIZES);
+ assert.deepEqual(jeans.sizePrices['31'],{price:2000,originalPrice:4000,priceFrom:true});assert.equal(jeans.sizeVariants['31'],'22');assert.deepEqual(jeans.sizePrices['32'],{price:2500,originalPrice:4000});
+});
+const AT_SIZES='2026-12-23T00:20:00.000Z';

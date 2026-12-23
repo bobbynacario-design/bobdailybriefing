@@ -76,3 +76,9 @@ test('the daily scan still drops full-price colours and keeps three at most',()=
   const v=['A','B','C','D'].map((c,i)=>variant(i+1,c,'M','1000.00',i===3?null:String(2000+i*100)));
   assert.deepEqual(parseShopify(hush,[list({variants:v})],AT).map(i=>i.color),['C','B','A']);assert.equal(parseShopify(hush,[list({variants:v})],AT,{any:true}).length,4);
 });
+test('the mark follows his size: another size falling is not his news, his own falling is',async()=>{
+  const priceOf=(s,now)=>now.sizePrices?.M?.price ?? now.price,run=(prior,prices)=>watchSaved({saved:[white],items:[],prior,checkedAt:AT,pause:0,priceOf,read:s=>readSaved(s,AT,answer(page(prices)))});
+  const other=await run({}, {1:1000,2:700}),mine=await run(other,{1:800,2:700});
+  assert.equal(other[white.id].now.price,700);assert.equal(other[white.id].now.sizeVariants.M,'1');assert.deepEqual(other[white.id].mark,{price:1000});
+  assert.deepEqual(mine[white.id].mark,{price:800,day:DAY});
+});
