@@ -62,6 +62,22 @@ function listFromRun(doc, dateKey) {
       generatedAt: doc.generatedAt || dateKey + 'T00:00:00.000Z', status: 'pending'}));
 }
 
+// The Wildcard picks (23 Dec 2026). Nothing had measured that box: on replay 5
+// of its 34 scored picks since 5 Oct beat their benchmark (mean -4.2). Its
+// peers are the other forming names on the same run that neither box took, so
+// a bad week for the whole market is not read as a bad pick.
+const WILDCARD_DOC = 'radar-wildcard-record';
+function wildcardFromRun(doc, dateKey) {
+  const wild = doc && doc.picks && Array.isArray(doc.picks.wildcard) ? doc.picks.wildcard : [];
+  const picks = picksFromRun({generatedAt: doc && doc.generatedAt, signals: doc && doc.signals, picks: {taker: wild}}, dateKey);
+  if (!picks.length) return {picks: [], peers: []};
+  const taken = new Set(wild.concat(Array.isArray(doc.picks.taker) ? doc.picks.taker : []));
+  const peers = doc.signals.filter((s) => s && s.symbol && s.benchmark && s.symbol !== s.benchmark && s.status === 'forming' && !taken.has(s.symbol))
+    .map((s) => ({key: pickKey(s.symbol, dateKey), symbol: s.symbol, benchmark: s.benchmark, dateKey,
+      generatedAt: doc.generatedAt || dateKey + 'T00:00:00.000Z', status: 'pending'}));
+  return {picks, peers};
+}
+
 // Returns a new object; a stored entry is never edited in place. The start is
 // a close after the day the pick was published, never one already known then.
 function resolvePick(entry, bars, now) {
@@ -119,4 +135,35 @@ function measureTakerRecord(prior, additions, bars, now, opts) {
   };
 }
 
-export { RECORD_DOC, LIST_DOC, LIST_KEEP_DAYS, LIST_MAX_ENTRIES, CHALLENGER_DOC, pickKey, picksFromRun, challengerFromRun, listFromRun, resolvePick, takerStats, measureTakerRecord };
+// Picks against peers day by day, each day counting once however many names it
+// had. A day counts only when nothing on it is still waiting for its sessions.
+function sameDayStats(picks, peers) {
+  const byDay = (entries) => entries.reduce((days, e) => { (days[e.dateKey] = days[e.dateKey] || []).push(e); return days; }, {});
+  const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length;
+  const a = byDay(picks), b = byDay(peers), rows = [];
+  for (const day of Object.keys(a)) {
+    const all = a[day].concat(b[day] || []);
+    if (all.some((e) => e.status === 'pending')) continue;
+    const mine = a[day].filter((e) => e.result), others = (b[day] || []).filter((e) => e.result);
+    if (mine.length && others.length) rows.push([mean(mine.map((e) => e.result.excessReturn)), mean(others.map((e) => e.result.excessReturn))]);
+  }
+  const round = (v) => Math.round(v * 100) / 100;
+  return {days: rows.length, ahead: rows.filter((r) => r[0] > r[1]).length,
+    picksMean: rows.length ? round(mean(rows.map((r) => r[0]))) : null, peersMean: rows.length ? round(mean(rows.map((r) => r[1]))) : null};
+}
+
+// The stored Wildcard record: both sides, and the stats the trust card reads.
+// Like the list record, runs over a year old drop out.
+function measureWildcardRecord(prior, additions, bars, now) {
+  const opts = {keepDays: LIST_KEEP_DAYS, maxEntries: LIST_MAX_ENTRIES};
+  const picks = measureTakerRecord(prior && prior.picks, additions.picks, bars, now, {...opts,
+    method: 'Every published Wildcard pick, scored as the Taker picks are.'});
+  const peers = measureTakerRecord(prior && prior.peers, additions.peers, bars, now, {...opts,
+    method: 'The other forming names on the same runs that neither box picked, scored the same way.'});
+  const s = picks.stats;
+  return {version: 1, horizon: HORIZON, generatedAt: now, picks, peers,
+    stats: {picks: s.picks, resolved: s.resolved, pending: s.pending, beat: s.beat, meanExcessReturn: s.meanExcessReturn, medianExcessReturn: s.medianExcessReturn,
+      effectiveSample: s.effectiveSample, since: s.since, sameDay: sameDayStats(Object.values(picks.entries), Object.values(peers.entries))}};
+}
+
+export { WILDCARD_DOC, wildcardFromRun, sameDayStats, measureWildcardRecord, RECORD_DOC, LIST_DOC, LIST_KEEP_DAYS, LIST_MAX_ENTRIES, CHALLENGER_DOC, pickKey, picksFromRun, challengerFromRun, listFromRun, resolvePick, takerStats, measureTakerRecord };

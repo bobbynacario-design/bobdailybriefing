@@ -37,7 +37,7 @@ import { safeThemeMoves } from './themes.js';
 import { tagCatalysts, focusPicks, challengerPicks, usageForLedger, DEFAULT_MODEL as CATALYST_DEFAULT_MODEL } from './catalysts.js';
 import { runForecastPanel } from './forecast.js';
 import { stageForecastJournal, JOURNAL_DOC } from './forecast-journal.js';
-import { RECORD_DOC as TAKER_RECORD_DOC, LIST_DOC, LIST_KEEP_DAYS, LIST_MAX_ENTRIES, CHALLENGER_DOC, picksFromRun, challengerFromRun, listFromRun, takerStats, measureTakerRecord } from './taker-record.js';
+import { RECORD_DOC as TAKER_RECORD_DOC, LIST_DOC, LIST_KEEP_DAYS, LIST_MAX_ENTRIES, CHALLENGER_DOC, WILDCARD_DOC, wildcardFromRun, measureWildcardRecord, picksFromRun, challengerFromRun, listFromRun, takerStats, measureTakerRecord } from './taker-record.js';
 import { recordUsage } from '../lib/llm-usage.js';
 import { recordRunHealth, makeStage } from '../lib/feed-health.js';
 import { fetchRetry } from '../lib/http.js';
@@ -614,17 +614,23 @@ async function main() {
   // The list record (every name not Invalidated, on the same runs) rides
   // with it, so the card can compare the picks with the list they came from.
   STAGE.set('taker-record');
-  var takerRecord = null, listRecord = null, challengerRecord = null;
+  var takerRecord = null, listRecord = null, challengerRecord = null, wildcardRecord = null;
   try {
-    var recordSnaps = await Promise.all([TAKER_RECORD_DOC, LIST_DOC, CHALLENGER_DOC].map(function (id) { return db.collection(COLL).doc(id).get(); }));
+    var recordSnaps = await Promise.all([TAKER_RECORD_DOC, LIST_DOC, CHALLENGER_DOC, WILDCARD_DOC].map(function (id) { return db.collection(COLL).doc(id).get(); }));
     var priorTaker = recordSnaps[0].exists ? recordSnaps[0].data() : null, priorList = recordSnaps[1].exists ? recordSnaps[1].data() : null;
     var priorChallenger = recordSnaps[2].exists ? recordSnaps[2].data() : null;
-    var takerFrom = priorTaker && priorList ? new Date(Date.parse(dateKey + 'T00:00:00Z') - 14 * 86400000).toISOString().slice(0, 10) : '2026-10-01';
+    var priorWildcard = recordSnaps[3].exists ? recordSnaps[3].data() : null;
+    var takerFrom = priorTaker && priorList && priorWildcard ? new Date(Date.parse(dateKey + 'T00:00:00Z') - 14 * 86400000).toISOString().slice(0, 10) : '2026-10-01';
     // Ids between 'radar-<from>' and 'radar-<today>' are only the dated run docs:
     // 'radar-drift-…', 'radar-journal' and the rest sort after the digits.
     var pastRuns = await db.collection(COLL).where(FieldPath.documentId(), '>=', 'radar-' + takerFrom)
       .where(FieldPath.documentId(), '<', 'radar-' + dateKey).get();
-    var takerAdds = [], listAdds = [], challengerAdds = [];
+    var takerAdds = [], listAdds = [], challengerAdds = [], wildcardAdds = {picks: [], peers: []};
+    var addWildcard = function (d, day) {
+      var w = wildcardFromRun(d, day);
+      wildcardAdds.picks = wildcardAdds.picks.concat(w.picks);
+      wildcardAdds.peers = wildcardAdds.peers.concat(w.peers);
+    };
     // How often the two rules picked differently: on 16-27 Nov 2026 they would
     // have differed on one run in ten, and only those runs can tell them apart.
     var challengerRuns = priorChallenger && priorChallenger.runs ? Object.assign({}, priorChallenger.runs) : {};
@@ -637,8 +643,10 @@ async function main() {
       listAdds = listAdds.concat(listFromRun(snap.data(), snap.id.slice(6)));
       challengerAdds = challengerAdds.concat(challengerFromRun(snap.data(), snap.id.slice(6)));
       noteRun(snap.data(), snap.id.slice(6));
+      addWildcard(snap.data(), snap.id.slice(6));
     });
     noteRun(doc, dateKey);
+    addWildcard(doc, dateKey);
     takerAdds = takerAdds.concat(picksFromRun(doc, dateKey));
     listAdds = listAdds.concat(listFromRun(doc, dateKey));
     challengerAdds = challengerAdds.concat(challengerFromRun(doc, dateKey));
@@ -666,6 +674,12 @@ async function main() {
       challenger: compact(cs2), taker: compact(takerStats(sameRuns)),
       runs: {total: runDays.length, differ: runDays.filter(function (k) { return challengerRuns[k]; }).length}};
     console.log('Challenger record: ' + cs2.picks + ' picks since ' + cs2.since + ', ' + cs2.resolved + ' scored, ' + cs2.beat + ' beat');
+    // The Wildcard box, against the other forming names on the same days.
+    wildcardRecord = measureWildcardRecord(priorWildcard, wildcardAdds, barsByAsset, recordNow);
+    doc.wildcardRecord = wildcardRecord.stats;
+    var ws = wildcardRecord.stats;
+    console.log('Wildcard record: ' + ws.picks + ' picks, ' + ws.resolved + ' scored, ' + ws.beat + ' beat' + (ws.meanExcessReturn == null ? '' : ', mean ' + ws.meanExcessReturn + ' pts') +
+      (ws.sameDay.days ? '; same days ' + ws.sameDay.picksMean + ' vs ' + ws.sameDay.peersMean + ' for other forming names, ahead on ' + ws.sameDay.ahead + ' of ' + ws.sameDay.days : ''));
   } catch (e) {
     console.warn('Taker record unavailable; Radar written without it:', e.message || e);
   }
@@ -681,6 +695,9 @@ async function main() {
   }
   if (challengerRecord) {
     try { await db.collection(COLL).doc(CHALLENGER_DOC).set(challengerRecord); } catch (e) { console.warn('Challenger record not saved (the next run re-reads these runs):', e.message || e); }
+  }
+  if (wildcardRecord) {
+    try { await db.collection(COLL).doc(WILDCARD_DOC).set(wildcardRecord); } catch (e) { console.warn('Wildcard record not saved (the next run re-reads these runs):', e.message || e); }
   }
   console.log('\nWrote briefings-bob/radar-' + dateKey + ', radar-latest = ' + dateKey + ', radar-journal' + (takerRecord ? ', ' + TAKER_RECORD_DOC : '') + (listRecord ? ' and ' + LIST_DOC : '') + '.');
 

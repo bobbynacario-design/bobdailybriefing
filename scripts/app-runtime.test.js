@@ -1228,7 +1228,7 @@ test('a card saved to Evidence points at the saved briefing, or the key autoSave
 // Wildcard Upside (October 2026): early forming names only, ranked by score.
 const WILD=['radarWildcardNearMiss','radarNearMissCard','radarUpsidePct','radarUpsideLabel','radarMedian','radarWildcardFloor','radarWildcardRank','radarWildcardWhy','radarWildcardCard','radarStatusClass','radarLevel','renderRadarWildcards','radarWildcardPicks','radarReadHtml','radarForecastHtml','radarForecastText','radarForecastBaselineHtml','radarWatchPlanHtml','radarSourceLink','radarSourceHost'];
 const EARLY_MIN=Number(html.match(/var RADAR_EARLY_MIN = ([\d.]+);/)[1]);
-const wildEnv=(signals,taker={})=>environment(WILD,{esc:v=>String(v ?? ''),uiIcon:()=>'',URL,radarSignals:signals,radarTakerSymbols:taker,radarFilter:'All',radarStatusFilter:'All',RADAR_EARLY_MIN:EARLY_MIN});
+const wildEnv=(signals,taker={},extra={})=>environment(WILD.concat('radarWildcardRecordLine'),{radarData:null,esc:v=>String(v ?? ''),uiIcon:()=>'',URL,radarSignals:signals,radarTakerSymbols:taker,radarFilter:'All',radarStatusFilter:'All',RADAR_EARLY_MIN:EARLY_MIN,...extra});
 const sig=(symbol,o)=>Object.assign({symbol,theme:'T',status:'forming',early:false,score:60,entry:100,stop:96,target:108,accumulation:1.2,relStrength20d:2},o);
 test('Wildcard picks only early forming names, by score, never a Taker name', () => {
   const list=[
@@ -1246,6 +1246,13 @@ test('Wildcard picks only early forming names, by score, never a Taker name', ()
   assert.match(out,/up-day volume 2\.1× down-day volume over 20 sessions/);
   assert.equal(context.radarWildcardRank(sig('X',{score:61})),61,'the rank is the score itself');
   assert.equal(context.radarWildcardRank(sig('X',{target:null})),-999,'no target, no rank');
+});
+test('the Wildcard box shows its own live record, and claims nothing from the back-test', () => {
+  const list=[sig('EARLY',{early:true,score:70,accumulation:2.1})];
+  const {context,element}=wildEnv(list,{},{radarData:{wildcardRecord:{resolved:34}},CallsScoreCore:{wildcardLine:w=>'Record: 5 of '+w.resolved+' beat their benchmark since 5 Oct.'}});
+  context.renderRadarWildcards(list);
+  assert.match(element('radar-wildcards').innerHTML,/screen lights up\. Record: 5 of 34 beat their benchmark since 5 Oct\.<\/div>/);
+  assert.ok(!html.includes('Historically they earned most') && !html.includes('have earned about nothing so far'));
 });
 test('Wildcard says when the radar doc predates the early flag, instead of showing an empty zone', () => {
   const old=[{symbol:'OLD',status:'forming',score:70,entry:100,stop:96,target:108}];

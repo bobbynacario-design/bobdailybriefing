@@ -448,6 +448,18 @@ if (radar && radar.themes && Array.isArray(radar.themes.rows)) {
   check('Radar: where money moved names only names on the run', radar.themes.rows.every((r) => (r.names || []).every((n) => onRun.has(n))), radar.themes.rows.length + ' themes');
 } else warn('Radar: where money moved', 'not on this run yet (first run with it: Wed 2 Dec 2026)');
 
+// The Wildcard record (radar/taker-record.js, 23 Dec 2026) against the list
+// record, which scores the same names on its own: every pick both hold must
+// have the same result, and the card's count must follow from them.
+if (radar && radar.wildcardRecord) {
+  const [wildDoc, listDoc] = await Promise.all([get(COLL, 'radar-wildcard-record'), get(COLL, 'radar-list-record')]);
+  const wild = Object.values((wildDoc && wildDoc.picks && wildDoc.picks.entries) || {}).filter((e) => e.result), listed = (listDoc && listDoc.entries) || {};
+  const both = wild.filter((e) => listed[e.key] && listed[e.key].result);
+  check('Radar: Wildcard results match the list record', both.length > 0 && both.every((e) => e.result.excessReturn === listed[e.key].result.excessReturn), both.length + ' of ' + wild.length + ' scored picks in both');
+  const w = radar.wildcardRecord;
+  check('Radar: Wildcard picks that beat their benchmark', wild.length === w.resolved && wild.filter((e) => e.result.excessReturn > 0).length === w.beat, w.beat + ' of ' + w.resolved);
+} else warn('Radar: Wildcard record', 'not on this run yet (starts with the first run after it ships)');
+
 // Today's badges (New, Day N, Seen <date>) and the seen-before line, for the
 // last 7 briefings, over the archive the app loads (its 30 newest saved
 // documents). Checked the way a person would: a headline repeated word for

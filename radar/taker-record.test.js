@@ -86,3 +86,33 @@ test('challenger picks are scored like Taker picks, and older runs have none', a
   assert.equal(challengerFromRun(doc, '2026-11-30')[0].benchmark, 'SPY');
   assert.deepEqual(challengerFromRun(run(['XLV']), '2026-11-27'), [], 'a run from before the challenger began adds nothing');
 });
+
+// 23 Dec 2026: the Wildcard picks, against the other forming names that day.
+test('Wildcard picks are scored, and set against forming names neither box took', async () => {
+  const {wildcardFromRun, measureWildcardRecord, WILDCARD_DOC} = await import('./taker-record.js');
+  assert.equal(WILDCARD_DOC, 'radar-wildcard-record');
+  const f = (symbol, status = 'forming') => ({symbol, benchmark: 'SPY', status, score: 50});
+  const doc = {generatedAt: '2026-11-02T04:01:00.000Z', picks: {taker: ['XLV'], wildcard: ['LMT']},
+    signals: [f('XLV'), f('LMT'), f('XOM'), f('CVX'), f('AMD', 'confirmed'), f('ETN', 'invalidated'), f('SPY'), {symbol: 'ODD', status: 'forming'}]};
+  const adds = wildcardFromRun(doc, '2026-11-02');
+  assert.deepEqual(adds.picks.map((e) => e.key), ['LMT|2026-11-02']);
+  assert.deepEqual(adds.peers.map((e) => e.symbol), ['XOM', 'CVX'], 'forming only, never a Taker or Wildcard name, never without a benchmark');
+  assert.deepEqual(wildcardFromRun({...doc, picks: {taker: ['XLV'], wildcard: []}}, '2026-11-02'), {picks: [], peers: []}, 'an empty box has nothing to compare');
+  assert.deepEqual(wildcardFromRun({signals: []}, '2026-11-02'), {picks: [], peers: []}); assert.deepEqual(wildcardFromRun(null, 'x'), {picks: [], peers: []});
+  const bars = {LMT: series('2026-11-02', 20, 100, 0), XOM: series('2026-11-02', 20, 100, 1), CVX: series('2026-11-02', 20, 100, 0.5), SPY: series('2026-11-02', 20, 100, 0.5)};
+  const waiting = measureWildcardRecord(null, adds, {...bars, CVX: bars.CVX.slice(0, 5)}, '2026-11-27T22:00:00.000Z');
+  assert.equal(waiting.stats.resolved, 1); assert.equal(waiting.stats.sameDay.days, 0, 'a day still waiting on one name is not compared yet');
+  assert.equal(waiting.stats.sameDay.picksMean, null);
+  const rec = measureWildcardRecord(waiting, {picks: [], peers: []}, bars, '2026-11-27T22:00:00.000Z');
+  assert.equal(rec.stats.picks, 1); assert.equal(rec.stats.beat, 0); assert.equal(rec.stats.since, '2026-11-02');
+  const got = (r, k) => r.entries[k + '|2026-11-02'].result.excessReturn;
+  assert.deepEqual(rec.stats.sameDay, {days: 1, ahead: 0, picksMean: got(rec.picks, 'LMT'), peersMean: Math.round((got(rec.peers, 'XOM') + got(rec.peers, 'CVX')) / 2 * 100) / 100});
+});
+
+test('each day counts once, however many names it had', async () => {
+  const {sameDayStats} = await import('./taker-record.js');
+  const e = (dateKey, excessReturn) => ({dateKey, status: 'resolved', result: {excessReturn}});
+  assert.deepEqual(sameDayStats([e('a', 6), e('a', 6), e('a', 6), e('b', -8), e('c', 1)], [e('a', 0), e('b', 0), e('b', 2)]),
+    {days: 2, ahead: 1, picksMean: -1, peersMean: 0.5}, 'day c has no peers, so it is left out');
+  assert.equal(sameDayStats([], []).days, 0);
+});

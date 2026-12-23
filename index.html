@@ -5015,7 +5015,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 
     <details class="help-card">
       <summary class="help-h"><svg class="ico" aria-hidden="true"><use href="#i-radar"/></svg> Radar — what's worth a look today</summary>
-      <p><b>Can you trust these calls?</b> at the top is Radar's track record in plain words. <b>Taker picks</b>: every published pick since 5 Oct 2026, scored ten sessions after the first close after it was published, against its benchmark (no trading costs); a verdict from 20 scored picks, and "ahead" or "behind" only when at least 55% (or at most 45%) beat their benchmark and the average is more than half a point either way. <b>Picks vs list</b>: the same picks against every name on the list that was not Invalidated, on the same runs and scored the same way, so you can see whether picking the top names adds anything over reading the whole list (a verdict from 20 picks and 50 list names). <b>Challenger</b>: from 30 Nov 2026 each run also records what a second rule would pick (the same ranking, but no name more than 5% above its 20-day average and at most one per theme), scored the same way and compared with the real picks on the same runs; it is never shown as picks, and gives a verdict from 20 scored picks of each, so it can settle whether skipping stretched names helps. <b>Forecasts</b>: the panel's probabilities against always saying 50/50. <b>Score</b> and <b>Status</b>: the back-tested journal, which the watchlist flatters. The last line says what that means for how far to lean on it.</p>
+      <p><b>Can you trust these calls?</b> at the top is Radar's track record in plain words. <b>Taker picks</b>: every published pick since 5 Oct 2026, scored ten sessions after the first close after it was published, against its benchmark (no trading costs); a verdict from 20 scored picks, and "ahead" or "behind" only when at least 55% (or at most 45%) beat their benchmark and the average is more than half a point either way. <b>Picks vs list</b>: the same picks against every name on the list that was not Invalidated, on the same runs and scored the same way, so you can see whether picking the top names adds anything over reading the whole list (a verdict from 20 picks and 50 list names). <b>Challenger</b>: from 30 Nov 2026 each run also records what a second rule would pick (the same ranking, but no name more than 5% above its 20-day average and at most one per theme), scored the same way and compared with the real picks on the same runs; it is never shown as picks, and gives a verdict from 20 scored picks of each, so it can settle whether skipping stretched names helps. <b>Wildcard</b>: every published Wildcard pick since 5 Oct 2026, scored like the Taker picks, then set against the other forming names on the same days (names neither box picked, each day counting once), so a bad stretch for the whole market is not blamed on the box. <b>Forecasts</b>: the panel's probabilities against always saying 50/50. <b>Score</b> and <b>Status</b>: the back-tested journal, which the watchlist flatters. The last line says what that means for how far to lean on it.</p>
       <p><b>Where money moved</b> (under the regime line, from the 2 Dec 2026 run) ranks each theme by how its Radar names did against SPY over the last 4 weeks, as a plain average in points. It names the three themes ahead and the three behind, and the biggest changes on a week ago (<b>gaining</b> or <b>slipping</b> by 1.5 points or more, otherwise <b>steady</b>). Open <b>All themes</b> for every theme, its names, and its 1-week figure. It is there because about half of a name&rsquo;s result is simply which sector moved, and the score cannot see that. It shows where money went, not where it goes next, and it never changes the score, the status or the picks.</p>
       <p>Each card is one asset, ranked by a <b>0–100 score</b> (higher = stronger setup right now on trend, volume, relative strength and <b>accumulation</b>: whether more shares trade on up days than on down days over the last 20 sessions). Read a card top to bottom:</p>
       <ul>
@@ -5043,7 +5043,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
       <p><b>Conditional watch plan</b> (collapsed on each card) — what the next daily snapshot must show to confirm the setup, which checks are still missing, and the close that breaks it. A plan lapses 36 hours after the morning run, so at weekends the plans are hidden until the next run.</p>
       <p><b>Wildcard Upside</b> is the edge-before-it's-obvious box. It never repeats a name already in Taker Nuggets, and it picks only from <b>early</b> names: still <b>forming</b>, but with volume on up days already at least 1.6× volume on down days over the last 20 sessions. Those names carry an <span class="help-pill" style="color:var(--green)">early</span> chip on their card. When nothing clears every bar, the box shows the <b>closest miss</b> on a dashed card: the forming name outside Taker that misses the fewest bars, then has the most up-day volume. It says which bar it missed and by how much, and it is a name to watch, not a pick.</p>
       <ul>
-        <li><b>Why that zone</b> — tested on about three years of history, early names earned most of what confirmed names did, and nearly half became confirmed within a week. Every other forming name earned about nothing.</li>
+        <li><b>Why that zone</b> — in the back-test to Sep 2026, early names earned most of what confirmed names did, and every other forming name earned about nothing. <b>Live it has gone the other way so far</b>: from 5 Oct to 23 Dec 2026, 5 of 34 scored Wildcard picks beat their benchmark, and on the same days the other forming names did better. Most of those picks were in October, so it is a warning, not proof. <b>Can you trust these calls?</b> keeps the current figures.</li>
         <li><b>Ranked by score</b> within the zone. The old ranking rewarded distance to target (mostly a measure of how jumpy a name is), names scoring under 75, and names <i>not</i> stretched above their average. All three pointed the wrong way when tested.</li>
         <li><b>Adaptive upside bar</b> (<span class="src">bar ≥X%</span>) — the minimum upside to qualify scales with the tape: low in a compressed risk-off field, higher when risk-on widens target distances.</li>
         <li><b>Top upside</b> — one slot is reserved for the biggest-upside early name, so a standout is never crowded out. The other two fill by score.</li>
@@ -9286,7 +9286,9 @@ function radarTakerCard(s) {
 // Wildcard (reworked October 2026): forming names in the EARLY zone, where up-day
 // volume already runs well ahead of down-day volume. Across ~694 scored dates
 // those earned most of what confirmed names did, while every other forming
-// name earned about nothing (radar/config.js EARLY_ACCUMULATION_MIN). Within
+// name earned about nothing (radar/config.js EARLY_ACCUMULATION_MIN). Live it
+// has gone the other way so far (23 Dec 2026: 5 of 34 picks beat their
+// benchmark), so the box and the trust card show its record. Within
 // the zone the rank is the score itself. The old rank barely sorted its pool,
 // and three of its terms pointed the wrong way when tested: target distance
 // (mostly volatility), a bonus for scoring under 75, and a penalty for names
@@ -9456,8 +9458,12 @@ function radarNearMissCard(nm, floor) {
     '</div>' +
     '<div class="radar-nugget-body">Missed on ' + esc(missed.join('; ')) + '.' + (clears.length ? ' Clears: ' + esc(clears.join(', ')) + '.' : '') + ' ' + esc(watch) + '</div>' +
     radarReadHtml(s) +
-    (nm.misses.indexOf('early') >= 0 ? '<div class="radar-nugget-risk">Watch, not a pick: forming names under the early line have earned about nothing so far.</div>' : '') +
+    (nm.misses.indexOf('early') >= 0 ? '<div class="radar-nugget-risk">Watch, not a pick: it has not reached the early line.</div>' : '') +
   '</div></div>';
+}
+// The box's own record (radar/taker-record.js), once there is enough of it.
+function radarWildcardRecordLine() {
+  return window.CallsScoreCore && radarData ? window.CallsScoreCore.wildcardLine(radarData.wildcardRecord) : '';
 }
 function renderRadarWildcards(list) {
   var el = document.getElementById('radar-wildcards');
@@ -9481,7 +9487,7 @@ function renderRadarWildcards(list) {
     .filter(Boolean).join(' / ');
   el.innerHTML = '<div class="radar-taker radar-wildcard">' +
     '<div class="radar-taker-head"><div><div class="radar-taker-title">Wildcard Upside</div>' +
-    '<div class="radar-taker-sub">Early edge — forming names where up-day volume already outweighs down-day volume, before the &ldquo;confirmed&rdquo; screen lights up. Historically they earned most of what confirmed names did; other forming names earned about nothing.</div></div>' +
+    '<div class="radar-taker-sub">Early edge — forming names where up-day volume already outweighs down-day volume, before the &ldquo;confirmed&rdquo; screen lights up. ' + esc(radarWildcardRecordLine()) + '</div></div>' +
     '<div class="radar-taker-sub">' + esc(activeFilter || 'Ahead of the crowd') + ' · bar &ge;' + upsideFloor.toFixed(1) + '%</div></div>' +
     '<div class="radar-nuggets">' + base.map(function (s) { return radarWildcardCard(s, s.symbol === standoutSym); }).join('') + '</div>' +
   '</div>';
