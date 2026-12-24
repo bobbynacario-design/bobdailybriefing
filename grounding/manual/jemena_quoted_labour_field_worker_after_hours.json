@@ -1,0 +1,138 @@
+[
+  {
+    "seriesId": "jemena_quoted_labour_field_worker_after_hours",
+    "title": "Jemena Field Worker labour rate, after hours (quoted services, excl GST)",
+    "observationKey": "2025-07-01",
+    "kind": "regulated_fee",
+    "basisCode": "regulated_fee_max",
+    "observationDate": "2025-07-01",
+    "publishedAt": "2025-06-19",
+    "effectiveFrom": "2025-07-01",
+    "effectiveTo": "2026-06-30",
+    "derivation": null,
+    "plausibilityOverride": null,
+    "captureMethod": "manual",
+    "value": 292.8,
+    "range": null,
+    "unitCode": "aud_per_hour",
+    "scope": {
+      "jurisdiction": "VIC",
+      "classification": "Jemena, Field Worker, after hours, quoted services, excl GST",
+      "period": {
+        "from": "2025-07-01",
+        "to": "2026-06-30"
+      }
+    },
+    "qualifications": [
+      {
+        "text": "For quoted services, the AER has placed a cap on the applicable labour rates (inclusive of margins and all overheads).",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "After hours are those hours that are outside business hours.",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "Jemena will apply the above rates. Materials for quoted services are recovered at cost.",
+        "evidenceId": "schedule"
+      }
+    ],
+    "valueBindings": [
+      {
+        "field": "value",
+        "token": "292.8",
+        "evidenceId": "schedule"
+      }
+    ],
+    "evidence": [
+      {
+        "evidenceId": "schedule",
+        "role": "release",
+        "url": "https://www.jemena.com.au/contentassets/a440c960e37a4eca8497cf44990ebe0b/jen---2025-26-acs-schedule-of-services.pdf",
+        "publisher": "Jemena",
+        "title": "Commonly Requested Distribution Services: Schedule of charges effective from 1 July 2025 to 30 June 2026",
+        "quote": "AER-approved Labour Rates effective 1 July 2025 to 30 June 2026 […] ii) Unit rate per field worker hour during after-hours is $292.8 (excluding GST).",
+        "locator": {
+          "page": "4 of 11",
+          "table": "AER-approved Labour Rates effective 1 July 2025 to 30 June 2026",
+          "row": "ii) field worker hour during after-hours"
+        },
+        "asOf": "2025-06-19",
+        "tier": "primary",
+        "retrievedAt": "2026-12-24T06:28:34Z",
+        "contentSha256": "2ff81374b3a075fabef69e170cd5a27adbff72fa9d63a6b623c3ea25180ce55a",
+        "licence": "© Jemena. Quoted in part for citation only (Copyright Act 1968); no licence to reproduce is given. Full document: https://www.jemena.com.au/contentassets/a440c960e37a4eca8497cf44990ebe0b/jen---2025-26-acs-schedule-of-services.pdf"
+      }
+    ]
+  },
+  {
+    "seriesId": "jemena_quoted_labour_field_worker_after_hours",
+    "title": "Jemena Field Worker labour rate, after hours (quoted services, excl GST)",
+    "observationKey": "2026-07-01",
+    "kind": "regulated_fee",
+    "basisCode": "regulated_fee_max",
+    "observationDate": "2026-07-01",
+    "publishedAt": "2026-06-17",
+    "effectiveFrom": "2026-07-01",
+    "effectiveTo": "2027-06-30",
+    "derivation": null,
+    "plausibilityOverride": null,
+    "captureMethod": "manual",
+    "value": 388.22,
+    "range": null,
+    "unitCode": "aud_per_hour",
+    "scope": {
+      "jurisdiction": "VIC",
+      "classification": "Jemena, Field Worker, after hours, quoted services, excl GST",
+      "period": {
+        "from": "2026-07-01",
+        "to": "2027-06-30"
+      }
+    },
+    "qualifications": [
+      {
+        "text": "For quoted services, the AER has placed a cap on the applicable labour rates (inclusive of margins and all overheads).",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "2026–27 price (inc. GST): Field Worker AH 427.04",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "After hours are those hours that are outside business hours.",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "Jemena will apply the above rates. Materials for quoted services are recovered at cost.",
+        "evidenceId": "schedule"
+      }
+    ],
+    "valueBindings": [
+      {
+        "field": "value",
+        "token": "388.22",
+        "evidenceId": "schedule"
+      }
+    ],
+    "evidence": [
+      {
+        "evidenceId": "schedule",
+        "role": "release",
+        "url": "https://www.jemena.com.au/contentassets/a440c960e37a4eca8497cf44990ebe0b/jen-2026-27-schedule-of-services---alternative-control-and-public-lighting.pdf",
+        "publisher": "Jemena",
+        "title": "Ancillary Network Services: Charges effective from 1 July 2026 to 30 June 2027",
+        "quote": "Labour rates for quoted services Unit 2026–27 price (ex. GST) 2026–27 price (inc. GST) […] Field Worker AH $dollars 388.22 427.04",
+        "locator": {
+          "page": "4 of 7",
+          "table": "Labour rates for quoted services, column \"2026–27 price (ex. GST)\"",
+          "row": "Field Worker AH"
+        },
+        "asOf": "2026-06-17",
+        "tier": "primary",
+        "retrievedAt": "2026-12-24T06:26:03Z",
+        "contentSha256": "7a6f526a696934c3f927e189a5aca951b6147d484967fb50750965ca7692f675",
+        "licence": "© Jemena. Quoted in part for citation only (Copyright Act 1968); no licence to reproduce is given. Full document: https://www.jemena.com.au/contentassets/a440c960e37a4eca8497cf44990ebe0b/jen-2026-27-schedule-of-services---alternative-control-and-public-lighting.pdf"
+      }
+    ]
+  }
+]

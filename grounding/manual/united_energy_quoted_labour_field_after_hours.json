@@ -1,0 +1,68 @@
+[
+  {
+    "seriesId": "united_energy_quoted_labour_field_after_hours",
+    "title": "United Energy Field labour rate, after hours (quoted services, excl GST)",
+    "observationKey": "2026-07-01",
+    "kind": "regulated_fee",
+    "basisCode": "regulated_fee_max",
+    "observationDate": "2026-07-01",
+    "publishedAt": "2026-05-07",
+    "effectiveFrom": "2026-07-01",
+    "effectiveTo": "2027-06-30",
+    "derivation": null,
+    "plausibilityOverride": null,
+    "captureMethod": "manual",
+    "value": 269.54,
+    "range": null,
+    "unitCode": "aud_per_hour",
+    "scope": {
+      "jurisdiction": "VIC",
+      "classification": "United Energy, Field, after hours, quoted services, excl GST",
+      "period": {
+        "from": "2026-07-01",
+        "to": "2027-06-30"
+      }
+    },
+    "qualifications": [
+      {
+        "text": "Quoted service labour categories are inclusive of allowable overheads",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "Business hours: 8am-5pm Monday to Friday (excluding public holidays). After hours: All other times and only where resources are available",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "All quoted services are based on the greater of actual hours worked or minimum chargeable hours, multiplied by the approved labour rates plus contractor service and materials used.",
+        "evidenceId": "schedule"
+      }
+    ],
+    "valueBindings": [
+      {
+        "field": "value",
+        "token": "269.54",
+        "evidenceId": "schedule"
+      }
+    ],
+    "evidence": [
+      {
+        "evidenceId": "schedule",
+        "role": "release",
+        "url": "https://media.unitedenergy.com.au/factsheets/United-Energy-2026-27-Pricing-07-May-2026-PUBLIC.pdf",
+        "publisher": "United Energy",
+        "title": "United Energy 2026/27 Pricing (7 May 2026)",
+        "quote": "TABLE 11 QUOTED SERVICES LABOUR RATES (GST EXCLUSIVE) Section reference Labour type Product code Business hours, $/hour Product code After hours, $/hour […] 4.2 Field N/A 218.97 N/A 269.54",
+        "locator": {
+          "page": "printed 20 (PDF page 21 of 25)",
+          "table": "Table 11 Quoted services labour rates (GST exclusive), column \"After hours, $/hour\" (read from the rendered page: the table has no usable text)",
+          "row": "Field"
+        },
+        "asOf": "2026-05-26",
+        "tier": "primary",
+        "retrievedAt": "2026-12-24T06:27:14Z",
+        "contentSha256": "33b945614272a5879ed63368f8fdf0057abeabea281ad7f76b59ceae9d7fb7f5",
+        "licence": "© United Energy. Quoted in part for citation only (Copyright Act 1968); no licence to reproduce is given. Full document: https://media.unitedenergy.com.au/factsheets/United-Energy-2026-27-Pricing-07-May-2026-PUBLIC.pdf"
+      }
+    ]
+  }
+]

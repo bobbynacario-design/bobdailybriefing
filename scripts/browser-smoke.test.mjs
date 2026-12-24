@@ -13,7 +13,7 @@
 // Run: npm run test:browser (builds _site first).
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import path from 'node:path';
@@ -265,6 +265,63 @@ test('signed in, phone width: the loss-date lookup reads the release, checks a b
   await page.locator('#loss-date').fill('2099-01-01');
   await page.locator('#lossdate-panel button[type=submit]').click();
   assert.match(await page.locator('#loss-status').innerText(), /has not happened yet/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('signed in, phone width: a Victorian loss names the networks with no rate on file and what AusNet’s rate is', {timeout: 60000}, async () => {
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  const sha = text => createHash('sha256').update(text).digest('hex');
+  const manual = new URL('../grounding/manual/', import.meta.url);
+  const captured = readdirSync(manual).filter(f => /^(powercor|citipower|united_energy|jemena|ausnet)_/.test(f)).flatMap(f => JSON.parse(readFileSync(new URL(f, manual), 'utf8')));
+  assert.equal(captured.length, 14);
+  const facts = JSON.stringify(captured.map(r => ({...r, recordId:r.seriesId+'@'+r.observationKey+'#r1', revision:1, lifecycle:'current'})));
+  const manifest = JSON.stringify({files:[{name:'facts.json', sha256:sha(facts)}]});
+  await page.route('https://raw.githubusercontent.com/**', route => route.fulfill({headers:{'access-control-allow-origin':'*'}, contentType:'application/json', body:route.request().url().endsWith('manifest.json') ? manifest : facts}));
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  await page.evaluate(digest => {
+    window._firebaseUid = window._firebaseUid || 'audit-fixture';
+    window.fbLoadGrounding = async () => ({schema:'daybook-grounding-mirror/1', sequence:7, manifestSha256:digest, releaseUrl:'https://raw.githubusercontent.com/x/y/grounding-data/grounding/latest.json', facts:[], watch:[]});
+    window.fbLoadBriefingsBetween = async () => [];
+    window.copyCardText = text => { window.copiedText = text; };
+    switchPage('evidence', document.querySelector('.ntab[data-page="evidence"]'));
+  }, sha(manifest));
+  const look = async (day, work = '') => {
+    await page.locator('#loss-date').fill(day);
+    await page.locator('#loss-work').fill(work);
+    await page.locator('#loss-state').selectOption('VIC');
+    await page.locator('#lossdate-panel button[type=submit]').click();
+    await page.locator('#loss-out .gn-group').last().waitFor();
+    return page.locator('#loss-out').innerText();
+  };
+  const now = await look('2026-12-10');
+  assert.equal(await page.locator('#loss-out .loss-row').count(), 10);
+  assert.doesNotMatch(now, /No rate on file/);
+  assert.match(now, /AusNet overhead construction labour rate, business hours/);
+  assert.match(now, /AusNet publishes no general field worker rate/);
+  await page.locator('#loss-billed').fill('169.97');
+  assert.match(await page.locator('#loss-against option').first().innerText(), /^CitiPower Field labour rate, business hours/);
+  await page.locator('#loss-against').selectOption({label:'AusNet overhead construction labour rate, business hours · $154.52/hour'});
+  assert.match(await page.locator('#loss-verdict').innerText(), /does not say whether that rate includes GST/);
+  // Last year: two networks answer, three are named in the open, not only in the folded list.
+  const last = await look('2026-03-10');
+  assert.equal(await page.locator('#loss-out .loss-row').count(), 4);
+  assert.match(last, /No rate on file for this day from CitiPower, Powercor or United Energy \(on file from 1 Jul 2026\)\./);
+  await page.locator('#loss-out .loss-head button').click();
+  const copied = await page.evaluate(() => window.copiedText);
+  for (const part of [/Jemena Field Worker labour rate, business hours \(quoted services, excl GST\): \$192\.38\/hour, effective 1 July 2025 to 30 June 2026 \(Jemena, published 19 June 2025\)\./, /AusNet overhead construction .*GST not stated\): \$148\.48/,
+    /Not on file for this date: .*CitiPower Field labour rate/, /AusNet publishes no general field worker rate/]) assert.match(copied, part);
+  // Repaired in the new rate year: every network answers for the work date.
+  const split = await look('2026-06-20', '2026-07-10');
+  assert.equal(await page.locator('#loss-out .loss-row').count(), 10);
+  assert.doesNotMatch(split, /No rate on file/);
+  // Before any of it is on file, the group is still there and says so.
+  const none = await look('2024-05-01');
+  assert.match(none, /network labour[\s\S]*No rate on file for this day from AusNet or Jemena \(on file from 1 Jul 2025\); CitiPower, Powercor or United Energy \(on file from 1 Jul 2026\)\./i);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors, []);
   await context.close();
 });

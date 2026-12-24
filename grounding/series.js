@@ -32,6 +32,7 @@ const absWpi = require('./sources/abs-wpi');
 const sapn = require('./sources/sapn-manual18');
 const aipTgp = require('./sources/aip-tgp');
 const nswLabour = require('./sources/nsw-ans-labour');
+const vicLabour = require('./sources/vic-quoted-labour');
 const bsp = require('./sources/bsp');
 const ncrWage = require('./sources/nwpc-ncr-wage');
 
@@ -276,6 +277,11 @@ module.exports = [
   // hours) and Essential Energy (normal time and overtime). Captured by hand
   // from each network's price list; each network's listing is watched.
   .concat(nswLabour.registryEntries())
+  // Phase H, H-7c: the five Victorian networks' quoted-service labour rates,
+  // business hours and after hours. AusNet's is its overhead construction
+  // rate: it publishes no general field worker one. Captured by hand from each
+  // network's price list; the page that links the list is watched.
+  .concat(vicLabour.registryEntries())
   // Philippine counterparts in Your numbers (December 2026), for Daybook and
   // RiskM8's Philippines pilot until a consumer maps them: headline inflation
   // beside the ABS CPI, the BSP policy rate beside the RBA's, and the NCR

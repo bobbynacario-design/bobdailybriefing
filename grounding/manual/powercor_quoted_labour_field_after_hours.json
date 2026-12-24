@@ -1,0 +1,68 @@
+[
+  {
+    "seriesId": "powercor_quoted_labour_field_after_hours",
+    "title": "Powercor Field labour rate, after hours (quoted services, excl GST)",
+    "observationKey": "2026-07-01",
+    "kind": "regulated_fee",
+    "basisCode": "regulated_fee_max",
+    "observationDate": "2026-07-01",
+    "publishedAt": "2026-05-07",
+    "effectiveFrom": "2026-07-01",
+    "effectiveTo": "2027-06-30",
+    "derivation": null,
+    "plausibilityOverride": null,
+    "captureMethod": "manual",
+    "value": 291.24,
+    "range": null,
+    "unitCode": "aud_per_hour",
+    "scope": {
+      "jurisdiction": "VIC",
+      "classification": "Powercor, Field, after hours, quoted services, excl GST",
+      "period": {
+        "from": "2026-07-01",
+        "to": "2027-06-30"
+      }
+    },
+    "qualifications": [
+      {
+        "text": "Quoted service labour categories are inclusive of allowable overheads",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "Business hours: 8am-5pm Monday to Friday (excluding public holidays). After hours: All other times and only where resources are available",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "All quoted services are based on the greater of actual hours worked or minimum chargeable hours, multiplied by the approved labour rates plus contractor service and materials used.",
+        "evidenceId": "schedule"
+      }
+    ],
+    "valueBindings": [
+      {
+        "field": "value",
+        "token": "291.24",
+        "evidenceId": "schedule"
+      }
+    ],
+    "evidence": [
+      {
+        "evidenceId": "schedule",
+        "role": "release",
+        "url": "https://media.powercor.com.au/documents/Migrated-Documents/Powercor-2026-27-Pricing-07-May-2026-PUBLIC.pdf",
+        "publisher": "Powercor",
+        "title": "Powercor 2026/27 Pricing (7 May 2026)",
+        "quote": "TABLE 11 QUOTED SERVICES LABOUR RATES (GST EXCLUSIVE) Section reference Labour type Product code Business hours, $/hour Product code After hours, $/hour […] 4.2 Field FIEBH 223.75 FIEAH 291.24",
+        "locator": {
+          "page": "printed 23 (PDF page 24 of 28)",
+          "table": "Table 11 Quoted services labour rates (GST exclusive), column \"After hours, $/hour\" (read from the rendered page: the table has no usable text)",
+          "row": "Field"
+        },
+        "asOf": "2026-06-02",
+        "tier": "primary",
+        "retrievedAt": "2026-12-24T06:28:56Z",
+        "contentSha256": "6b3ef0090fb68d52de5a85f85e2a67129d89b7fa6ac36f504c2801394951fe96",
+        "licence": "© Powercor. Quoted in part for citation only (Copyright Act 1968); no licence to reproduce is given. Full document: https://media.powercor.com.au/documents/Migrated-Documents/Powercor-2026-27-Pricing-07-May-2026-PUBLIC.pdf"
+      }
+    ]
+  }
+]

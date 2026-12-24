@@ -210,4 +210,6 @@ function registryEntries() {
 
 module.exports = {
   NETWORKS, SERIES, licenceFor, editionOf, parseAusgrid, parseEndeavour, capturedEditions, registryEntries,
+  // Shared with the Victorian networks' watch (vic-quoted-labour.js).
+  latestOf, once, pageText, status, header, httpDay,
 };

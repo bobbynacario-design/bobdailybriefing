@@ -1602,3 +1602,49 @@ network. That was not so for SA Power Networks.
   passed.
 - **Next, in BI-Assessor's session:** map the five series beside the SA Power
   Networks line (PR #10).
+
+## H-7c: Victorian networks' quoted-service labour rates (24 December 2026)
+
+Bob's call: all five networks, AusNet labelled as overhead construction, and
+years that are not on file shown as gaps. The design is H-7b's: reviewed
+captures, short quotes with attribution, no copy kept, an automated watch.
+
+### What each network publishes, $/hour
+
+| Network and row | 2025-26, business / after hours | 2026-27, business / after hours |
+|---|---|---|
+| Powercor, "Field" (excl GST) | Not on file | 223.75 / 291.24 |
+| CitiPower, "Field" (excl GST) | Not on file | 223.75 / 291.94 |
+| United Energy, "Field" (excl GST) | Not on file | 218.97 / 269.54 |
+| Jemena, "Field Worker" (excl GST) | 192.38 / 292.80 | 222.20 / 388.22 |
+| AusNet, "Construction Overhead Install" (GST not stated) | 148.48 / 180.33 | 154.52 / 270.40 |
+
+- **AusNet is not like for like.** Its Quoted sheet has no general field
+  worker, no GST basis and nothing on what the rate includes; its pricing
+  proposals do not say either. The other four state "excl GST" and that
+  overheads are included. So its series is named overhead construction, its
+  title ends "GST not stated", and the lookup says so beside the rates, in the
+  billed-rate verdict and in the copied limits. A billed rate 10% above it is
+  not called GST.
+- **The gaps.** Powercor, CitiPower and United Energy no longer link their
+  2025-26 lists. The lookup names a network with no rate on file for the day
+  under Network labour, not only in the folded list.
+- **1 July 2026 is a new determination (2026-31),** so rates moved far more
+  than in a usual year (Jemena's after hours by $95.42, AusNet's by $90.07).
+  The bounds allow it: a change of up to $40 ordinary and $110 after hours.
+
+### Built (H-7c)
+
+- **`grounding/sources/vic-quoted-labour.js`**, ten series and fourteen
+  records, jurisdiction VIC. One watch serves all five: each network links its
+  list from one public page and the file's name gives the year. A new year,
+  another file for the same year, or a later Last-Modified turns a series
+  stale. Four pages and five headers are read per run; no list is downloaded.
+- **`lib/loss-date.js`:** `labourMissing` and `labourCaveat`.
+  **`lib/command-center-core.js`:** AusNet's name and GST note in the folded
+  Today line; `deliverMorningFive` carries a copy of this file.
+- **Contract:** nothing changes. ClaimBench and RiskM8 skip the new series
+  until their own mappings add them.
+- **Queensland waits:** the AER, Energex and Ergon sites refuse automated
+  reading, and the AER replaced part of both networks' 2025-30 decisions in
+  November 2026.

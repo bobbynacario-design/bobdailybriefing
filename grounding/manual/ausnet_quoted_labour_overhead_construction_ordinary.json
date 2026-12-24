@@ -1,0 +1,132 @@
+[
+  {
+    "seriesId": "ausnet_quoted_labour_overhead_construction_ordinary",
+    "title": "AusNet overhead construction labour rate, business hours (quoted services, GST not stated)",
+    "observationKey": "2025-07-01",
+    "kind": "regulated_fee",
+    "basisCode": "regulated_fee_max",
+    "observationDate": "2025-07-01",
+    "publishedAt": "2025-03-31",
+    "effectiveFrom": "2025-07-01",
+    "effectiveTo": "2026-06-30",
+    "derivation": null,
+    "plausibilityOverride": null,
+    "captureMethod": "manual",
+    "value": 148.48,
+    "range": null,
+    "unitCode": "aud_per_hour",
+    "scope": {
+      "jurisdiction": "VIC",
+      "classification": "AusNet, Construction Overhead Install (no general field worker rate is published), business hours, quoted services, GST not stated",
+      "period": {
+        "from": "2025-07-01",
+        "to": "2026-06-30"
+      }
+    },
+    "qualifications": [
+      {
+        "text": "The Quoted sheet does not say whether its hourly rates include GST; the prices on the Fee based sheet are headed \"$ GST Excl\".",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "The sheet lists no general field worker: its wages rows are overhead, underground and substation construction, an electrical tester, a planner and a supervisor.",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "The sheet does not say what the hourly rate includes.",
+        "evidenceId": "schedule"
+      }
+    ],
+    "valueBindings": [
+      {
+        "field": "value",
+        "token": "148.48",
+        "evidenceId": "schedule"
+      }
+    ],
+    "evidence": [
+      {
+        "evidenceId": "schedule",
+        "role": "release",
+        "url": "https://cdn.prod.website-files.com/6b2858e34106368f1b507709/6b2a033c5a1312c301bcdc60_Alternative%20control%20services%202025-26.xlsx",
+        "publisher": "AusNet",
+        "title": "Alternative control services 2025-26, Date of Application 1 July 2025 (attachment to the Annual pricing proposal 2025-26 of 31 March 2025; this copy was last saved on 18 December 2026)",
+        "quote": "QUOTED ALTERNATIVE CONTROL SERVICES Date of Application - 1 July 2025 […] 2025-26 […] Labour category Service description $/hour rate - BH $/hour rate - AH Labour—wages Construction Overhead Install 148.48 180.33",
+        "locator": {
+          "table": "Sheet \"Quoted\", column \"$/hour rate - BH\"",
+          "row": "Row 11: Labour—wages, Construction Overhead Install"
+        },
+        "asOf": "2026-12-22",
+        "tier": "primary",
+        "retrievedAt": "2026-12-24T06:30:31Z",
+        "contentSha256": "b4b400135e1a822035d7847398edb2ef745300106fc7951f0db0cb58c0b986fe",
+        "licence": "© AusNet. Quoted in part for citation only (Copyright Act 1968); no licence to reproduce is given. Full document: https://cdn.prod.website-files.com/6b2858e34106368f1b507709/6b2a033c5a1312c301bcdc60_Alternative%20control%20services%202025-26.xlsx"
+      }
+    ]
+  },
+  {
+    "seriesId": "ausnet_quoted_labour_overhead_construction_ordinary",
+    "title": "AusNet overhead construction labour rate, business hours (quoted services, GST not stated)",
+    "observationKey": "2026-07-01",
+    "kind": "regulated_fee",
+    "basisCode": "regulated_fee_max",
+    "observationDate": "2026-07-01",
+    "publishedAt": "2026-05-29",
+    "effectiveFrom": "2026-07-01",
+    "effectiveTo": "2027-06-30",
+    "derivation": null,
+    "plausibilityOverride": null,
+    "captureMethod": "manual",
+    "value": 154.52,
+    "range": null,
+    "unitCode": "aud_per_hour",
+    "scope": {
+      "jurisdiction": "VIC",
+      "classification": "AusNet, Construction Overhead Install (no general field worker rate is published), business hours, quoted services, GST not stated",
+      "period": {
+        "from": "2026-07-01",
+        "to": "2027-06-30"
+      }
+    },
+    "qualifications": [
+      {
+        "text": "The Quoted sheet does not say whether its hourly rates include GST; the prices on the Fee based sheet are headed \"$ GST Excl\".",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "The sheet lists no general field worker: its wages rows are overhead, underground and substation construction, an electrical tester, a planner and a supervisor.",
+        "evidenceId": "schedule"
+      },
+      {
+        "text": "The sheet does not say what the hourly rate includes.",
+        "evidenceId": "schedule"
+      }
+    ],
+    "valueBindings": [
+      {
+        "field": "value",
+        "token": "154.52",
+        "evidenceId": "schedule"
+      }
+    ],
+    "evidence": [
+      {
+        "evidenceId": "schedule",
+        "role": "release",
+        "url": "https://cdn.prod.website-files.com/6b2858e34106368f1b507709/6b2a033c78cb5af9cb7b446d_Attachment%209%20-%20AusNet%20-%20Alternative%20control%20services%202026-27%20v2.xlsx",
+        "publisher": "AusNet",
+        "title": "Attachment 9 - AusNet - Alternative control services 2026-27 v2, Date of Application 1 July 2026 (last saved on 29 May 2026)",
+        "quote": "QUOTED ALTERNATIVE CONTROL SERVICES Date of Application - 1 July 2026 […] 2026-27 […] Labour category Service description $/hour rate - BH $/hour rate - AH Labour—wages Construction Overhead Install 154.52 270.40",
+        "locator": {
+          "table": "Sheet \"Quoted\", column \"$/hour rate - BH\"",
+          "row": "Row 11: Labour—wages, Construction Overhead Install"
+        },
+        "asOf": "2026-12-22",
+        "tier": "primary",
+        "retrievedAt": "2026-12-24T06:29:57Z",
+        "contentSha256": "18e5a9d339dbc14e478fd0426c870abeedd47e0cc609858f664a7e76ba228d30",
+        "licence": "© AusNet. Quoted in part for citation only (Copyright Act 1968); no licence to reproduce is given. Full document: https://cdn.prod.website-files.com/6b2858e34106368f1b507709/6b2a033c78cb5af9cb7b446d_Attachment%209%20-%20AusNet%20-%20Alternative%20control%20services%202026-27%20v2.xlsx"
+      }
+    ]
+  }
+]
