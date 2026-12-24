@@ -1950,7 +1950,7 @@ test('with no Daybook window open, a tap opens one; Mute and stray links stay in
 });
 // The app page opens from the cache and refreshes behind itself (sw.js
 // openShell, 17 Oct 2026): from the network it took 3–4 s after each release.
-function shellWorker({cached=null,network,windows=[]}={}){
+function shellWorker({cached=null,network,windows=[],others={}}={}){
   const handlers={}, store=new Map(), posted=[], fetched=[], added=[];
   if(cached) store.set(SCOPE,cached);
   store.set(SCOPE+'offline.html',page('',`offline`));
@@ -1958,7 +1958,7 @@ function shellWorker({cached=null,network,windows=[]}={}){
   const cache={match:async k=>store.get(key(k)),put:async(k,v)=>{store.set(key(k),v);},addAll:async reqs=>{reqs.forEach(r=>added.push([r.url,r.cache]));}};
   const self={addEventListener:(type,fn)=>{handlers[type]=fn;},registration:{scope:SCOPE},location:{origin:'https://bobbynacario-design.github.io'},skipWaiting:async()=>{}};
   const context={self,URL,Promise,console:{warn(){}},importScripts:()=>{throw new Error('offline');},
-    caches:{open:async()=>cache,match:async k=>store.get(key(k)),keys:async()=>[],delete:async()=>true},
+    caches:{open:async()=>cache,match:async k=>others[key(k)]||store.get(key(k)),keys:async()=>[],delete:async()=>true},
     Request:function(u,init){this.url=new URL(u,SCOPE).href;this.cache=init&&init.cache;},
     fetch:async(u,init)=>{fetched.push([typeof u==='string'?u:u.url,init&&init.cache]);if(network instanceof Error)throw network;return network;},
     clients:{matchAll:async()=>windows.map(w=>({url:w,postMessage:m=>posted.push(m.type+' '+w)}))}};
@@ -1999,6 +1999,18 @@ test('with nothing cached the app page comes from the network, or the offline pa
   // Another page under Daybook (the public sports page) is not the app shell.
   const other=shellWorker({cached:page('W/"v1"','old'),network:page('W/"s1"','sports page')});
   assert.equal((await other.open(SCOPE+'sports.html')).body,'sports page');
+});
+test('an outside library is never answered from another github.io app\'s cache',async()=>{
+  const lib='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+  // PokerHQ keeps the same address, saved without CORS: a script with an
+  // integrity check cannot use that copy, and Export PDF would stop working.
+  const w=shellWorker({others:{[lib]:page('','PokerHQ copy')},network:page('','fresh copy')});
+  assert.equal((await w.open(lib,'cors')).body,'fresh copy');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(w.store.get(lib).body,'fresh copy','kept in Daybook\'s own cache');
+  const kept=shellWorker({others:{[lib]:page('','PokerHQ copy')},network:new TypeError('offline')});
+  kept.store.set(lib,page('','own copy'));
+  assert.equal((await kept.open(lib,'cors')).body,'own copy','offline it still opens from its own');
 });
 test('a new release precaches past the browser cache, so it never stores the page it replaces',async()=>{
   const w=shellWorker();

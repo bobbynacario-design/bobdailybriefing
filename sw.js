@@ -2,7 +2,7 @@
    The app page opens from the cache and refreshes behind itself (openShell);
    other requests of Daybook's own are network-first, with the cache as the
    offline fallback. Firebase and Google auth traffic always bypasses the cache. */
-var CACHE_NAME = 'bob-briefing-shell-v418';
+var CACHE_NAME = 'bob-briefing-shell-v419';
 
 var briefingMessaging = null;
 try {
@@ -218,8 +218,12 @@ self.addEventListener('fetch', function(event) {
     return;
   }
 
+  // Outside libraries come from Daybook's own cache only. caches.match() also
+  // searches the other apps on github.io, and PokerHQ's copy of the PDF library
+  // was saved without CORS, which the browser refuses for a script that carries
+  // an integrity check (24 Dec 2026).
   event.respondWith(
-    caches.match(req).then(function(hit) {
+    caches.open(CACHE_NAME).then(function(own) { return own.match(req); }).then(function(hit) {
       var refresh = fetch(req).then(function(res) {
         if (res && (res.status === 200 || res.type === 'opaque')) {
           var copy = res.clone();
