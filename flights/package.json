@@ -21,12 +21,25 @@
     "@anthropic-ai/sdk": "^0.131.0",
     "bobdailybriefing": "file:..",
     "cheerio": "^1.1.2",
+    "cheerio-select": "file:vendor/cheerio-select",
     "firebase-admin": "^14.2.0"
   },
   "devDependencies": {
     "playwright": "^1.64.1"
   },
   "overrides": {
-    "parse5": "^8.1.1"
+    "parse5": "^8.1.1",
+    "cheerio-select": "$cheerio-select",
+    "boolbase": "^2.0.0",
+    "css-select": "^7.0.0",
+    "css-what": "^8.1.0",
+    "dom-serializer": "^3.2.0",
+    "domelementtype": "^3.0.0",
+    "domhandler": "^6.0.1",
+    "domutils": "^4.1.2",
+    "htmlparser2": "^12.0.0",
+    "nth-check": "^3.0.1",
+    "parse5-htmlparser2-tree-adapter": "^8.0.2",
+    "parse5-parser-stream": "^8.1.1"
   }
 }
