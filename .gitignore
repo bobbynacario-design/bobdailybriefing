@@ -3,6 +3,20 @@ firestore-debug.log*
 ui-debug.log*
 .firebase/
 
+# Credentials in any workspace, including new feed packages and local CI runs.
+.env
+.env.*
+!.env.example
+!.env.sample
+serviceAccountKey*.json
+*-firebase-adminsdk-*.json
+gha-creds-*.json
+*.p12
+*.pfx
+*.key
+*.pem
+.claude/settings.local.json
+
 # generated into the deployable Functions source from the browser-shared core
 functions/command-center-core.js
 functions/briefing-prompt-core.js

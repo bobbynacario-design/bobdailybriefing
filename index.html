@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon-180.png">
 <title>Daybook</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,300..700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js">// Account changes invalidate results still in flight from the old session.
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous">// Account changes invalidate results still in flight from the old session.
 Object.keys(window).filter(function(key) { return /^fbLoad/.test(key) && key !== 'fbLoadHistory'; }).forEach(function(key) {
   var load = window[key];
   window[key] = async function() { var uid = getUid(); var result = await load.apply(this,arguments); if (uid !== getUid()) throw new Error('Account changed'); return result; };
@@ -16249,6 +16249,8 @@ function loadMarked() {
   _markedLoading = new Promise(function(resolve, reject) {
     var sc = document.createElement('script');
     sc.src = 'https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js';
+    sc.integrity = 'sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi';
+    sc.crossOrigin = 'anonymous';
     sc.onload = function() { resolve(window.marked); };
     sc.onerror = function() { reject(new Error('Could not load the Markdown engine (offline?)')); };
     document.head.appendChild(sc);

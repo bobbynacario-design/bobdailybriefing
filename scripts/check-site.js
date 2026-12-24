@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync,readdirSync} from 'node:fs';
 import vm from 'node:vm';
+import {checkReleaseKeys} from './check-release-keys.js';
+checkReleaseKeys(new URL('../_site/',import.meta.url));
 // Scheduled publishers replace the entire site too. Every publishing path must
 // build the same complete artifact before uploading it.
 const workflowDir = new URL('../.github/workflows/',import.meta.url);
 for (const file of readdirSync(workflowDir).filter(name => /\.ya?ml$/.test(name))) {
   const workflow = readFileSync(new URL(file,workflowDir),'utf8');
+  for (const [,action] of workflow.matchAll(/^\s*(?:-\s*)?uses:\s*([^\s#]+)/gm)) {
+    if (!action.startsWith('./')) assert.match(action,/@[a-f0-9]{40}$/,file+' must pin external actions to a full commit');
+  }
   // A job chosen by `github.event.schedule == '<cron>'` silently stops when
   // its cron line changes and the condition does not (Radar moved to Mon, Wed
   // and Fri on 28 Nov 2026), so every cron must be named by a condition.
