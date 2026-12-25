@@ -20,7 +20,6 @@ commands on pushes and pull requests.
 
 Add these Actions secrets:
 
-- `FIREBASE_SERVICE_ACCOUNT_JSON`
 - `APCA_API_KEY_ID`
 - `APCA_API_SECRET_KEY`
 - `OPENAI_API_KEY`
@@ -33,8 +32,12 @@ Optional Actions variables configure watchlists:
 - `NBA_FOLLOW_PLAYERS`
 - `PBA_FOLLOW_TEAMS`
 
-The service account should have only the Firestore permissions required by the
-refresh documents. Do not use a project-owner key.
+There is no Firebase key among them. Each job that needs the database asks
+Google for a temporary pass (Workload Identity Federation, since 25 Dec 2026):
+pool `github`, provider `daybook`, project `pokerhq-a67e4`. Google gives one only
+to this repository, on `main`, for a scheduled, pushed or manually started run.
+So every such job needs `id-token: write`, and a run on another branch is refused.
+The laptop still uses its own key file, `radar/serviceAccountKey.json`.
 
 Enable GitHub Pages with **GitHub Actions** as its source before enabling the
 scheduled sports workflow. The workflow publishes an artifact and no longer

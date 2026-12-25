@@ -66,9 +66,11 @@ if (!keyFile) {
   alert('key', 'No service-account key, so nothing in the database was checked.');
   finish();
 }
-const {initializeApp, cert} = require('firebase-admin/app');
+const {initializeApp, cert, applicationDefault} = require('firebase-admin/app');
 const {getFirestore} = require('firebase-admin/firestore');
-initializeApp({projectId: 'pokerhq-a67e4', credential: cert(JSON.parse(readFileSync(keyFile, 'utf8')))});
+// On GitHub this file is a temporary pass, not a key; Google's own library reads it.
+const signIn = JSON.parse(readFileSync(keyFile, 'utf8'));
+initializeApp({projectId: 'pokerhq-a67e4', credential: signIn.type === 'service_account' ? cert(signIn) : applicationDefault()});
 const db = getFirestore();
 const COLL = 'briefings-bob';
 const get = (id, coll) => db.collection(coll || COLL).doc(id).get().then((s) => (s.exists ? s.data() : null));

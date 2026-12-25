@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  id-token: write # a temporary Google pass for this run, instead of a stored key
 concurrency:
   group: refresh-rentals
   cancel-in-progress: false
@@ -22,6 +23,7 @@ jobs:
           cache-dependency-path: flights/package-lock.json
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          workload_identity_provider: projects/91226487101/locations/global/workloadIdentityPools/github/providers/daybook
+          service_account: firebase-adminsdk-fbsvc@pokerhq-a67e4.iam.gserviceaccount.com
       - run: npm --prefix flights ci
       - run: node flights/refresh-rentals.js

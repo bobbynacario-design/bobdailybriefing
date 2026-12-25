@@ -32,7 +32,7 @@ const HealthCore = require('./health-core.js');
 const CheckupCore = require('./checkup-core.js');
 const LifestyleCore = require('./lifestyle-core.js');
 const ScoutCore = require('./scout-core.js');
-const {initializeApp, cert} = require('firebase-admin/app');
+const {initializeApp, cert, applicationDefault} = require('firebase-admin/app');
 const {getFirestore} = require('firebase-admin/firestore');
 
 function keyPath() {
@@ -48,7 +48,9 @@ if (!key) {
   console.error('No service-account key: set GOOGLE_APPLICATION_CREDENTIALS or put radar/serviceAccountKey.json in place.');
   process.exit(2);
 }
-initializeApp({projectId: 'pokerhq-a67e4', credential: cert(JSON.parse(readFileSync(key, 'utf8')))});
+// On GitHub this file is a temporary pass, not a key; Google's own library reads it.
+const signIn = JSON.parse(readFileSync(key, 'utf8'));
+initializeApp({projectId: 'pokerhq-a67e4', credential: signIn.type === 'service_account' ? cert(signIn) : applicationDefault()});
 const db = getFirestore();
 const COLL = 'briefings-bob';
 const get = (coll, id) => db.collection(coll).doc(id).get().then((s) => (s.exists ? s.data() : null));

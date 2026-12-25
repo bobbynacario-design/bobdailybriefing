@@ -42,7 +42,8 @@ jobs:
           cache-dependency-path: sports/package-lock.json
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          workload_identity_provider: projects/91226487101/locations/global/workloadIdentityPools/github/providers/daybook
+          service_account: firebase-adminsdk-fbsvc@pokerhq-a67e4.iam.gserviceaccount.com
       - run: npm --prefix sports ci
       - name: Select module
         id: module
