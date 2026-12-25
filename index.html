@@ -1233,15 +1233,22 @@ isMessagingSupported().then(function(supported) {
   onMessage(getMessaging(app), function(payload) {
     var data = payload && payload.data || {};
     if (!data.title || Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
+    var tag = data.signature || 'bob-morning-five', url = data.url || './#command';
+    var tap = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     navigator.serviceWorker.ready.then(function(registration) {
-      registration.showNotification(data.title, {
+      return registration.showNotification(data.title, {
         body: data.body || '',
         icon: './assets/icons/icon-192.png',
         badge: './assets/icons/icon-192.png',
-        tag: data.signature || 'bob-morning-five',
-        data: {url: data.url || './#command'}
+        tag: tag,
+        data: {url: url, tap: tap}
       });
-    });
+    }).then(function() {
+      // The same note the worker leaves for a push it shows (sw.js showPush).
+      return caches.open('bob-briefing-tap').then(function(cache) {
+        return cache.put('./push-note/' + encodeURIComponent(tag), new Response(JSON.stringify({url: url, tap: tap, at: Date.now()}), {headers: {'Content-Type': 'application/json'}}));
+      });
+    }).catch(function(error) { console.warn('Push note not kept:', error); });
   });
 }).catch(function(error) {
   console.warn('Briefing delivery unavailable:', error);
@@ -5535,7 +5542,7 @@ function consumePushTap() {
 }
 
 // One tap can reach the page three ways: the address, the worker's message, and
-// the note below. Whichever comes first counts it; the id marks it as counted.
+// a push gone from the phone's list. The first counts it; the id marks it as counted.
 var _pushTapId = '';
 function countPushTap(id) {
   if (id) {
@@ -5549,29 +5556,40 @@ function countPushTap(id) {
   return true;
 }
 
-// The iPhone raises the installed app on a push tap without moving or telling it
-// (25 Dec 2026), so the worker also leaves a note (sw.js leaveTapNote). It is taken
-// once. One left over two minutes ago still counts, but no longer moves the page.
-function readPushTapNote() {
-  if (!window.caches || !window._firebaseUid) return Promise.resolve(false);
-  return window.caches.open('bob-briefing-tap').then(function(cache) {
-    return cache.match('./push-tap').then(function(hit) {
-      if (!hit) return false;
-      return cache.delete('./push-tap').then(function(mine) { return mine ? hit.json() : null; }).then(function(note) {
-        if (!note || !note.tap || !countPushTap(note.tap)) return false;
-        if (Date.now() - note.at < 120000) openFromServiceWorker({type: 'daybook-open', url: note.url});
-        return true;
-      });
+// On an iPhone a tap raises the installed app without telling the page or the
+// worker, when Daybook was opened from its icon (WebKit bug 268797). The worker
+// notes each push it shows (sw.js showPush); one that is gone from the phone's list
+// when Daybook comes to the front was tapped. A push swiped away before Daybook is
+// opened looks the same, so it counts too. Only there: elsewhere a tap arrives.
+function readPushNotes() {
+  if (navigator.standalone !== true || !window.caches || !window._firebaseUid) return Promise.resolve(false);
+  return Promise.all([window.caches.open('bob-briefing-tap'), navigator.serviceWorker.getRegistration()]).then(function(got) {
+    var cache = got[0];
+    return Promise.all([cache.keys(), got[1].getNotifications()]).then(function(found) {
+      var showing = found[1].map(function(n) { return n.tag; });
+      return Promise.all(found[0].filter(function(key) {
+        var tag = key.url.split('/push-note/')[1];
+        return tag && showing.indexOf(decodeURIComponent(tag)) < 0;
+      }).map(function(key) {
+        return cache.match(key).then(function(hit) {
+          return cache.delete(key).then(function(mine) { return mine && hit ? hit.json() : null; });
+        });
+      }));
     });
+  }).then(function(notes) {
+    var last = notes.filter(function(n) { return n && n.tap && Date.now() - n.at < 86400000; }).sort(function(a, b) { return b.at - a.at; })[0];
+    if (!last || !countPushTap(last.tap)) return false;
+    openFromServiceWorker({type: 'daybook-open', url: new URL(last.url, window.location.href.split('#')[0]).href});
+    return true;
   }).catch(function() { return false; });
 }
 
-// The page can be in front before the worker has written its note: look again
-// for a few seconds each time Daybook comes to the front, and after sign-in.
+// The phone's list can lag behind the tap: look again for a few seconds each
+// time Daybook comes to the front, and after sign-in.
 var _pushTapTimers = [];
 function watchPushTap() {
   _pushTapTimers.forEach(clearTimeout);
-  _pushTapTimers = document.visibilityState === 'hidden' ? [] : [0, 1000, 3000, 6000].map(function(ms) { return setTimeout(readPushTapNote, ms); });
+  _pushTapTimers = document.visibilityState === 'hidden' ? [] : [0, 1000, 3000, 6000].map(function(ms) { return setTimeout(readPushNotes, ms); });
 }
 document.addEventListener('visibilitychange', watchPushTap);
 window.addEventListener('focus', watchPushTap);

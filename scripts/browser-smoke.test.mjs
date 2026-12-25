@@ -537,46 +537,39 @@ test('signed in, phone width: Today fits the screen and the briefing renders', {
   await context.close();
 });
 
-// 25 Dec 2026: the iPhone raised the installed app on a push tap, but the worker
-// could not find, move or tell it. The tap must still count and open its page.
-test('signed in: a push tap opens the Morning 5 and counts once, also when the worker cannot reach the page', {timeout: 60000}, async () => {
+// 25 Dec 2026: opened from its icon, the installed app on an iPhone is raised by a
+// push tap but told nothing. The real worker shows the push here; the phone's list
+// of notifications is stood in for, since a headless browser has none.
+test('signed in, as on the iPhone: a tapped push opens the Morning 5 and counts once; one left unread does neither', {timeout: 60000}, async () => {
   const context = await browser.newContext({serviceWorkers: 'allow', viewport: {width: 390, height: 844}});
   await localOnly(context, fixtureBase);
-  const page = await context.newPage();
-  // The fixture leaves the worker out; this test needs it, registered as the app does.
-  await page.addInitScript(() => window.addEventListener('load', () => registerBriefingServiceWorker()));
-  const ready = () => page.waitForFunction(() => window._firebaseUid && navigator.serviceWorker.controller && document.querySelector('#page-today .card'));
+  const page = await context.newPage(), errors = watchErrors(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', {value: true});
+    window.phoneList = [];
+    ServiceWorkerRegistration.prototype.getNotifications = async () => window.phoneList.map(tag => ({tag}));
+    // The fixture leaves the worker out; this test needs it, registered as the app does.
+    window.addEventListener('load', () => window.registerBriefingServiceWorker && registerBriefingServiceWorker());
+  });
   await page.goto(fixtureBase + '/');
   await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.reload(); await ready();
-  const worker = context.serviceWorkers()[0];
-  const tap = (iphone, delay = 0) => worker.evaluate(async ([iphone, delay]) => {
-    await new Promise(resolve => setTimeout(resolve, delay));
-    const real = [clients.matchAll, clients.openWindow];
-    if (iphone) { clients.matchAll = async () => []; clients.openWindow = async () => null; }
-    const pending = [], event = new Event('notificationclick');
-    Object.assign(event, {action: '', notification: {data: {url: './#command'}, close() {}}, waitUntil: p => pending.push(Promise.resolve(p).catch(() => {}))});
-    self.dispatchEvent(event); await Promise.all(pending);
-    if (iphone) { delete clients.matchAll; delete clients.openWindow; }
-    return real.length;
-  }, [iphone, delay]);
+  await page.reload();
+  await page.waitForFunction(() => window._firebaseUid && navigator.serviceWorker.controller && document.querySelector('#page-today .card'));
+  const push = tag => context.serviceWorkers()[0].evaluate(async tag => {
+    Object.defineProperty(self.registration, 'showNotification', {value: async () => {}, configurable: true});
+    await showPush({title: 'Your Morning 5 is ready', signature: tag, url: './#command'});
+  }, tag);
+  const front = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   const state = () => page.evaluate(() => ({taps: _usage.counts.push_open || 0, page: document.querySelector('.page.active').id}));
-  await page.evaluate(() => { switchPage('help'); _usage.counts = {}; });
-  assert.equal((await state()).page, 'page-help');
-  // In front first, the worker's note half a second later: as on the phone.
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await tap(true, 500);
+  await page.evaluate(() => { switchPage('help'); _usage.counts = {}; phoneList = ['morning-1']; });
+  await push('morning-1'); await front(); await page.waitForTimeout(1300);
+  assert.deepEqual(await state(), {taps: 0, page: 'page-help'}, 'opened from the icon with the push unread');
+  // Tapped: Daybook comes to the front, and the list drops the push a moment later.
+  await front(); await page.waitForTimeout(400); await page.evaluate(() => { phoneList = []; });
   await page.waitForFunction(() => _usage.counts.push_open);
-  await page.waitForTimeout(3500);
+  await front(); await page.waitForTimeout(1300);
   assert.deepEqual(await state(), {taps: 1, page: 'page-today'}, 'counted once, on the Morning 5');
-  // A browser where the worker does reach the page: still once, not twice.
-  await page.evaluate(() => { switchPage('help'); _usage.counts = {}; });
-  await tap(false).catch(() => {});
-  await page.waitForFunction(() => window._usage && _usage.counts.push_open, null, {timeout: 15000}); await ready();
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await page.waitForTimeout(3500);
-  assert.deepEqual(await state(), {taps: 1, page: 'page-today'});
-  assert.doesNotMatch(page.url(), /from=push|tap=/, 'the marks are off the address');
+  assert.deepEqual(errors, []);
   await context.close();
 });
 

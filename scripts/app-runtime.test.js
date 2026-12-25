@@ -1909,49 +1909,66 @@ test('the usage summary ranks the last 30 days and names what has gone unused',(
 // A tap on a push (sw.js notificationclick). The github.io address is shared
 // with PokerHQ and SonicVault, so their windows show up in matchAll too.
 const SCOPE='https://bobbynacario-design.github.io/bobdailybriefing/';
-const tapId=url=>String(url).replace(/([?&]tap=)[a-z0-9]{8,}/,'$1ID');
-function serviceWorker(windows,opened=[],notes=null){
+function serviceWorker(windows,opened=[]){
   const handlers={};
-  const caches=notes?{open:async name=>({put:async(url,res)=>{notes.push({cache:name,url,note:await res.json()});}})}:{};
   const self={addEventListener:(type,fn)=>{handlers[type]=fn;},registration:{scope:SCOPE},location:{origin:'https://bobbynacario-design.github.io'}};
-  const context={self,URL,Promise,console:{warn(){}},importScripts:()=>{throw new Error('offline');},caches,Response,
-    clients:{matchAll:async()=>windows,openWindow:async url=>{opened.push(tapId(url));return {url};}}};
+  const context={self,URL,Promise,console:{warn(){}},importScripts:()=>{throw new Error('offline');},caches:{},
+    clients:{matchAll:async()=>windows,openWindow:async url=>{opened.push(url);return {url};}}};
   vm.createContext(context);
   vm.runInContext(readFileSync(new URL('../sw.js',import.meta.url),'utf8'),context);
   return async(data,action='')=>{
-    const done=[]; const event={action,notification:{data,close(){}},waitUntil:p=>{done.push(p);}};
-    handlers.notificationclick(event); await Promise.all(done);
+    let done; const event={action,notification:{data,close(){}},waitUntil:p=>{done=p;}};
+    handlers.notificationclick(event); await done;
   };
 }
 function windowClient(url,calls,{canNavigate=true}={}){
   return {url,focus:async function(){calls.push('focus '+url);return this;},
-    navigate:async function(to){calls.push('navigate '+tapId(to));if(!canNavigate)throw new TypeError('not controlled');this.url=to;return this;},
-    postMessage:m=>calls.push('message '+m.type+' '+tapId(m.url))};
+    navigate:async function(to){calls.push('navigate '+to);if(!canNavigate)throw new TypeError('not controlled');this.url=to;return this;},
+    postMessage:m=>calls.push('message '+m.type+' '+m.url)};
 }
 test('a tap on a push raises Daybook first, then moves it to the page, and never touches another app’s window',async()=>{
   const calls=[];
   const tap=serviceWorker([windowClient('https://bobbynacario-design.github.io/pokerhq/#table',calls),windowClient(SCOPE+'#today',calls)]);
   await tap({url:SCOPE+'#command'});
-  assert.deepEqual(calls,['focus '+SCOPE+'#today','navigate '+SCOPE+'?from=push&tap=ID#command'],'raised while the tap allows it, then moved (marked as a push tap); PokerHQ left alone');
+  assert.deepEqual(calls,['focus '+SCOPE+'#today','navigate '+SCOPE+'?from=push#command'],'raised while the tap allows it, then moved (marked as a push tap); PokerHQ left alone');
   // Already there: raised and told (so the tap counts), not reloaded.
   const here=[]; await serviceWorker([windowClient(SCOPE+'#command',here)])({url:SCOPE+'#command'});
-  assert.deepEqual(here,['focus '+SCOPE+'#command','message daybook-open '+SCOPE+'?from=push&tap=ID#command']);
+  assert.deepEqual(here,['focus '+SCOPE+'#command','message daybook-open '+SCOPE+'?from=push#command']);
   // A Daybook window the worker does not control is told to go there itself.
   const loose=[]; await serviceWorker([windowClient(SCOPE+'#today',loose,{canNavigate:false})])({url:SCOPE+'#today'.replace('today','command')});
-  assert.deepEqual(loose,['focus '+SCOPE+'#today','navigate '+SCOPE+'?from=push&tap=ID#command','message daybook-open '+SCOPE+'?from=push&tap=ID#command']);
+  assert.deepEqual(loose,['focus '+SCOPE+'#today','navigate '+SCOPE+'?from=push#command','message daybook-open '+SCOPE+'?from=push#command']);
 });
-// 25 Dec 2026: on the iPhone the tap raised Daybook, but no way of moving or
-// telling it got through, so the tap was lost.
-test('every tap also leaves the page a note, even when no window can be raised, moved or told',async()=>{
-  const notes=[], dead={url:SCOPE+'#today',focus:async()=>{throw new Error('inert');},navigate:async()=>{throw new TypeError('inert');},postMessage(){}};
-  const tap=serviceWorker([dead],[],notes);
-  await tap({url:SCOPE+'#command'}); await tap({url:'https://bobbynacario-design.github.io/pokerhq/'});
-  assert.deepEqual(notes.map(n=>[n.cache,n.url,tapId(n.note.url)]),[['bob-briefing-tap',SCOPE+'push-tap',SCOPE+'?from=push&tap=ID#command'],['bob-briefing-tap',SCOPE+'push-tap',SCOPE+'?from=push&tap=ID#command']]);
-  notes.forEach(n=>{assert.equal(new URL(n.note.url).searchParams.get('tap'),n.note.tap); assert.ok(Math.abs(Date.now()-n.note.at)<5000);});
-  assert.notEqual(notes[0].note.tap,notes[1].note.tap,'each tap has its own id');
-  const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-  assert.ok(html.includes("window.caches.open('bob-briefing-tap')")&&sw.includes("var TAP_CACHE = 'bob-briefing-tap';"),'the page reads the cache the worker writes');
-  assert.ok(sw.includes("key.indexOf('bob-briefing-shell-') === 0"),'a new release does not clear the note');
+// 25 Dec 2026: the iPhone raises Daybook on a tap and tells nobody (WebKit bug
+// 268797), so each push shown leaves a note the page can check the list against.
+function pushWorker(show=async()=>{}){
+  const store=new Map(), shown=[], handlers={};
+  const cache={keys:async()=>[...store.keys()].map(url=>({url})),match:async k=>store.get(k.url||k)&&new Response(store.get(k.url||k)),delete:async k=>store.delete(k.url||k),put:async(k,res)=>{store.set(k,await res.text());}};
+  const self={addEventListener:(type,fn)=>{handlers[type]=fn;},registration:{scope:SCOPE,showNotification:async(title,o)=>{shown.push({title,...o});return show();}},location:{origin:'https://bobbynacario-design.github.io'}};
+  const context={self,URL,Promise,Response,Date,console:{warn(){}},importScripts:()=>{throw new Error('offline');},caches:{open:async()=>cache},clients:{}};
+  vm.createContext(context);
+  vm.runInContext(readFileSync(new URL('../sw.js',import.meta.url),'utf8'),context);
+  return {context,store,shown,handlers};
+}
+test('each push shown leaves one note per tag, with the id its tap will carry; old notes are cleared',async()=>{
+  const {context,store,shown,handlers}=pushWorker();
+  store.set(SCOPE+'push-note/morning-2026-12-20',JSON.stringify({url:'./#command',tap:'old',at:Date.now()-2*86400000})); store.set(SCOPE+'push-tap','not json');
+  await context.showPush({title:'Your Morning 5 is ready',body:'x',signature:'morning-2026-12-25',url:'./#command'});
+  await context.showPush({title:'Starting soon',signature:'soon-a|b/c',url:'./#today'});
+  await context.showPush({title:'Your Morning 5 is ready',signature:'morning-2026-12-25',url:'./#command'});
+  assert.deepEqual([...store.keys()].sort(),[SCOPE+'push-note/morning-2026-12-25',SCOPE+'push-note/soon-a%7Cb%2Fc']);
+  const note=JSON.parse(store.get(SCOPE+'push-note/morning-2026-12-25'));
+  assert.equal(note.tap,shown[2].data.tap,'the note is for the push now on the list'); assert.notEqual(shown[0].data.tap,shown[2].data.tap); assert.equal(note.url,'./#command'); assert.ok(Date.now()-note.at<5000);
+  assert.deepEqual([shown[0].tag,shown[0].renotify,shown[0].actions.length,shown[0].body],['morning-2026-12-25',true,2,'x'],'shown as before');
+  let done; handlers.notificationclose({notification:{tag:'soon-a|b/c'},waitUntil:p=>{done=p;}}); await done;
+  assert.deepEqual([...store.keys()],[SCOPE+'push-note/morning-2026-12-25'],'swiped away is not a tap');
+  // Noted only once it is on the list, and a full disk never costs the push.
+  const refused=pushWorker(async()=>{throw new TypeError('no permission');}); await assert.rejects(refused.context.showPush({title:'T'})); assert.equal(refused.store.size,0);
+  const full=pushWorker(); full.context.caches.open=async()=>{throw new Error('full');}; await full.context.showPush({title:'T'}); assert.equal(full.shown.length,1);
+  assert.ok(readFileSync(new URL('../sw.js',import.meta.url),'utf8').includes("key.indexOf('bob-briefing-shell-') === 0"),'a new release keeps the notes');
+});
+test('the tap a browser does report carries the same id',async()=>{
+  const calls=[]; await serviceWorker([windowClient(SCOPE+'#today',calls)])({url:'./#command',tap:'abc123'});
+  assert.deepEqual(calls,['focus '+SCOPE+'#today','navigate '+SCOPE+'?from=push&tap=abc123#command']);
 });
 test('with no Daybook window open, a tap opens one; Mute and stray links stay inside Daybook',async()=>{
   const opened=[], calls=[];
@@ -1960,7 +1977,7 @@ test('with no Daybook window open, a tap opens one; Mute and stray links stay in
   await tap({url:SCOPE+'#command'},'mute');
   await tap({url:'https://bobbynacario-design.github.io/pokerhq/'});
   await tap(undefined);
-  assert.deepEqual(opened,[SCOPE+'?from=push&tap=ID#today',SCOPE+'?mute=delivery&from=push&tap=ID#command',SCOPE+'?from=push&tap=ID#command',SCOPE+'?from=push&tap=ID#command']);
+  assert.deepEqual(opened,[SCOPE+'?from=push#today',SCOPE+'?mute=delivery&from=push#command',SCOPE+'?from=push#command',SCOPE+'?from=push#command']);
   assert.deepEqual(calls,[],'the other app’s window is never raised or moved');
 });
 // The app page opens from the cache and refreshes behind itself (sw.js
@@ -2065,7 +2082,7 @@ test('a Daybook window told to open a page goes there, and only within Daybook',
   assert.equal(context.openFromServiceWorker({type:'daybook-open',url:SCOPE+'?mute=delivery&from=push#command'}),true); assert.equal(loc.assigned,SCOPE+'?mute=delivery#command','Mute loads the page so it can act, without the mark');
   assert.deepEqual(used,['push_open','push_open']);
   loc.assigned=null;
-  ['#today','#today'].forEach(hash=>{loc.hash=hash;context.openFromServiceWorker({type:'daybook-open',url:SCOPE+'?from=push&tap=abc12345#command'});});
+  ['#today','#today'].forEach(hash=>{loc.hash=hash;context.openFromServiceWorker({type:'daybook-open',url:SCOPE+'?from=push&tap=abc123#command'});});
   assert.deepEqual(used,['push_open','push_open','push_open'],'the same tap told twice counts once'); assert.equal(loc.hash,'#command'); assert.equal(loc.assigned,null,'the id never reloads the page');
   ['https://bobbynacario-design.github.io/pokerhq/#x','https://evil.example.com/bobdailybriefing/','not a url'].forEach(url=>assert.equal(context.openFromServiceWorker({type:'daybook-open',url}),false,url));
   assert.equal(context.openFromServiceWorker({type:'other',url:SCOPE}),false); assert.equal(context.openFromServiceWorker(null),false);
@@ -2159,36 +2176,43 @@ test('a page opened by a push tap counts it once and takes the mark off the addr
   context.window={location:{href:SCOPE+'#command'}};
   assert.equal(context.consumePushTap(),false); assert.deepEqual(used,['push_open'],'an ordinary visit is not a push tap');
   assert.ok(/consumePushTap\(\);\s*consumeBriefingDeliveryMute\(\);/.test(html),'run on sign-in, before the mute handler');
-  context.window={location:{href:SCOPE+'?from=push&tap=abc12345#command'}};
+  context.window={location:{href:SCOPE+'?from=push&tap=abc123#command'}};
   assert.equal(context.consumePushTap(),true); assert.equal(replaced.at(-1),'/bobdailybriefing/#command','the id goes with the mark');
   assert.deepEqual(used,['push_open','push_open']);
 });
-test('a note left by a push tap is taken once, counts once, and moves the page only while it is fresh',async()=>{
-  const used=[], opened=[], store={note:null};
-  const cache={match:async()=>{const note=store.note;return note?{json:async()=>note}:undefined;},delete:async()=>{const had=!!store.note;store.note=null;return had;}};
-  const {context}=environment(['readPushTapNote','countPushTap'],{_pushTapId:'',_firebaseUid:'u',caches:{open:async()=>cache},trackUse:name=>used.push(name),openFromServiceWorker:m=>opened.push(m)});
-  const leave=(tap,age=0)=>{store.note={tap,at:Date.now()-age,url:SCOPE+'?from=push&tap='+tap+'#command'};};
-  assert.equal(await context.readPushTapNote(),false,'no tap, nothing happens');
-  leave('one'); assert.equal(await context.readPushTapNote(),true);
-  assert.deepEqual(used,['push_open']); assert.equal(opened.length,1); assert.equal(opened[0].url,SCOPE+'?from=push&tap=one#command');
-  assert.equal(await context.readPushTapNote(),false,'taken'); assert.equal(used.length,1);
-  // The address or the worker's message already counted it: he may have moved on.
-  context.countPushTap('two'); leave('two'); assert.equal(await context.readPushTapNote(),false);
-  assert.equal(used.length,2); assert.equal(opened.length,1,'not pulled back'); assert.equal(store.note,null);
-  leave('old',10*60000); assert.equal(await context.readPushTapNote(),true); assert.equal(used.length,3,'a late note still counts'); assert.equal(opened.length,1,'but does not move the page');
-  // Two reads at once (coming to the front and focus together) count one tap.
-  leave('three'); await Promise.all([context.readPushTapNote(),context.readPushTapNote()]); assert.equal(used.length,4); assert.equal(opened.length,2);
-  context._firebaseUid=null; leave('four'); assert.equal(await context.readPushTapNote(),false); assert.ok(store.note,'kept until he is signed in');
-  context._firebaseUid='u'; context.caches={open:async()=>{throw new Error('blocked');}}; assert.equal(await context.readPushTapNote(),false,'no cache, no error');
+test('on the iPhone, a push gone from the phone’s list was tapped: counted once, and its page opens',async()=>{
+  const used=[], opened=[], store=new Map(); let showing=[];
+  const cache={keys:async()=>[...store.keys()].map(url=>({url})),match:async k=>{const v=store.get(k.url);return v&&{json:async()=>v};},delete:async k=>store.delete(k.url)};
+  const navigator={standalone:true,serviceWorker:{getRegistration:async()=>({getNotifications:async()=>showing.map(tag=>({tag}))})}};
+  const {context}=environment(['readPushNotes','countPushTap'],{URL,navigator,_pushTapId:'',_firebaseUid:'u',location:{href:SCOPE+'#sports'},caches:{open:async()=>cache},trackUse:name=>used.push(name),openFromServiceWorker:m=>opened.push(m.url)});
+  const leave=(tag,tap,age=0,url='./#command')=>store.set(SCOPE+'push-note/'+encodeURIComponent(tag),{url,tap,at:Date.now()-age});
+  const read=()=>context.readPushNotes();
+  assert.equal(await read(),false,'no push, nothing happens');
+  leave('morning-1','a',90*60000); showing=['morning-1'];
+  assert.equal(await read(),false,'still on the list: opened from the icon, not tapped'); assert.equal(store.size,1);
+  showing=[]; assert.equal(await read(),true); assert.deepEqual(used,['push_open']); assert.deepEqual(opened,[SCOPE+'#command']);
+  assert.equal(await read(),false,'taken'); assert.equal(used.length,1);
+  // Two pushes: the one tapped is the one that is gone.
+  leave('morning-2','b',3600000); leave('soon-a|b','c',0,'./#today'); showing=['morning-2'];
+  assert.equal(await read(),true); assert.equal(opened.at(-1),SCOPE+'#today'); assert.deepEqual([...store.keys()],[SCOPE+'push-note/morning-2']);
+  // A tap the worker did report has been counted under the same id.
+  showing=[]; context.countPushTap('b'); assert.equal(await read(),false); assert.equal(used.length,3); assert.equal(opened.length,2);
+  leave('morning-0','z',2*86400000); assert.equal(await read(),false,'over a day old'); assert.equal(store.size,0);
+  leave('morning-3','d'); await Promise.all([read(),read()]); assert.equal(used.length,4,'two looks at once count one tap'); assert.equal(opened.length,3);
+  leave('morning-4','e'); context._firebaseUid=null; assert.equal(await read(),false,'kept until he is signed in'); context._firebaseUid='u';
+  navigator.standalone=undefined; assert.equal(await read(),false,'elsewhere the browser reports the tap'); assert.equal(store.size,1);
+  navigator.standalone=true; context.caches={open:async()=>{throw new Error('blocked');}}; assert.equal(await read(),false,'no cache, no error');
 });
-test('Daybook looks for a tap note each time it comes to the front, and for a few seconds after',()=>{
+test('Daybook checks for a tapped push each time it comes to the front, and for a few seconds after',()=>{
   const timers=new Map(); let n=0;
-  const {context}=environment(['watchPushTap'],{_pushTapTimers:[],readPushTapNote(){},setTimeout:(fn,ms)=>{timers.set(++n,ms);return n;},clearTimeout:id=>timers.delete(id)});
+  const {context}=environment(['watchPushTap'],{_pushTapTimers:[],readPushNotes(){},setTimeout:(fn,ms)=>{timers.set(++n,ms);return n;},clearTimeout:id=>timers.delete(id)});
   context.document.visibilityState='visible'; context.watchPushTap(); context.watchPushTap();
-  assert.deepEqual([...timers.values()],[0,1000,3000,6000],'the worker may write its note after the page is in front; one set of looks at a time');
+  assert.deepEqual([...timers.values()],[0,1000,3000,6000],'one set of looks at a time');
   context.document.visibilityState='hidden'; context.watchPushTap(); assert.equal(timers.size,0);
   assert.ok(html.includes("document.addEventListener('visibilitychange', watchPushTap);")&&html.includes("window.addEventListener('focus', watchPushTap);"));
   assert.match(html,/consumeBriefingDeliveryMute\(\);\s*watchPushTap\(\);/,'and after sign-in');
+  // A push that arrives while Daybook is open is shown by the page, with the same note.
+  assert.match(html,/cache\.put\('\.\/push-note\/' \+ encodeURIComponent\(tag\)/);
 });
 
 

@@ -2,7 +2,7 @@
    The app page opens from the cache and refreshes behind itself (openShell);
    other requests of Daybook's own are network-first, with the cache as the
    offline fallback. Firebase and Google auth traffic always bypasses the cache. */
-var CACHE_NAME = 'bob-briefing-shell-v422';
+var CACHE_NAME = 'bob-briefing-shell-v423';
 
 var briefingMessaging = null;
 try {
@@ -20,22 +20,53 @@ try {
   briefingMessaging.onBackgroundMessage(function(payload) {
     var data = payload && payload.data || {};
     if (!data.title) return;
-    return self.registration.showNotification(data.title, {
-      body: data.body || '',
-      icon: './assets/icons/icon-192.png',
-      badge: './assets/icons/icon-192.png',
-      tag: data.signature || 'bob-morning-five',
-      renotify: true,
-      actions: [
-        {action: 'open', title: data.type === 'watch-reminders' ? 'Open Today' : 'Open Command Center'},
-        {action: 'mute', title: 'Mute delivery'}
-      ],
-      data: {url: data.url || './#command'}
-    });
+    return showPush(data);
   });
 } catch (error) {
   console.warn('[BobBriefing] Background messaging unavailable:', error);
 }
+
+// Shows a push, then leaves a note of it in a cache of Daybook's own. When
+// Daybook was opened from its icon, the iPhone raises it on a tap but tells
+// neither this worker nor the page (WebKit bug 268797, still open on iOS 27).
+// So the page works it out: a noted push that is gone from the phone's list was
+// tapped (index.html readPushNotes). The id keeps a tap from counting twice.
+var PUSH_NOTES = 'bob-briefing-tap';
+function showPush(data) {
+  var tag = data.signature || 'bob-morning-five', url = data.url || './#command';
+  var tap = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  return self.registration.showNotification(data.title, {
+    body: data.body || '',
+    icon: './assets/icons/icon-192.png',
+    badge: './assets/icons/icon-192.png',
+    tag: tag,
+    renotify: true,
+    actions: [
+      {action: 'open', title: data.type === 'watch-reminders' ? 'Open Today' : 'Open Command Center'},
+      {action: 'mute', title: 'Mute delivery'}
+    ],
+    data: {url: url, tap: tap}
+  }).then(function() { return leavePushNote(tag, {url: url, tap: tap, at: Date.now()}); });
+}
+function pushNoteUrl(tag) { return new URL('./push-note/' + encodeURIComponent(tag), self.registration.scope).href; }
+function leavePushNote(tag, note) {
+  return caches.open(PUSH_NOTES).then(function(cache) {
+    // One per tag, as on the phone's list; those over a day old are cleared here.
+    return cache.keys().then(function(keys) {
+      return Promise.all(keys.map(function(key) {
+        return cache.match(key).then(function(res) { return res.json(); }).then(function(old) {
+          return Date.now() - old.at < 86400000 ? null : cache.delete(key);
+        }).catch(function() { return cache.delete(key); });
+      }));
+    }).then(function() {
+      return cache.put(pushNoteUrl(tag), new Response(JSON.stringify(note), {headers: {'Content-Type': 'application/json'}}));
+    });
+  }).catch(function() {});
+}
+// Swiped away without a tap: not a tap, where the browser says so.
+self.addEventListener('notificationclose', function(event) {
+  event.waitUntil(caches.open(PUSH_NOTES).then(function(cache) { return cache.delete(pushNoteUrl(event.notification.tag)); }).catch(function() {}));
+});
 
 var PRECACHE = [
   './',
@@ -112,17 +143,6 @@ self.addEventListener('message', function(event) {
 // The window is raised first, while the tap still allows it (a raise after a
 // slow load is refused), then moved; a window this worker cannot move is told
 // to go there itself (index.html openFromServiceWorker).
-// On an iPhone none of that reached the installed app: the tap raised it, but it
-// was not moved, told or counted (25 Dec 2026). So the tap also leaves a note in
-// a cache of Daybook's own, which the page reads when it comes to the front
-// (index.html readPushTapNote). The tap's id keeps it from counting twice.
-var TAP_CACHE = 'bob-briefing-tap';
-function leaveTapNote(note) {
-  return Promise.resolve().then(function() { return caches.open(TAP_CACHE); }).then(function(cache) {
-    return cache.put(new URL('./push-tap', self.registration.scope).href,
-      new Response(JSON.stringify(note), { headers: { 'Content-Type': 'application/json' } }));
-  }).catch(function() {});
-}
 self.addEventListener('notificationclick', function(event) {
   event.notification.close();
   var scope = self.registration.scope;
@@ -132,10 +152,8 @@ self.addEventListener('notificationclick', function(event) {
   var url = target.href;
   // The app counts the tap (push_open) from this mark, then removes it.
   target.searchParams.set('from', 'push');
-  var tap = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  target.searchParams.set('tap', tap);
+  if (event.notification.data && event.notification.data.tap) target.searchParams.set('tap', event.notification.data.tap);
   var marked = target.href;
-  event.waitUntil(leaveTapNote({ url: marked, tap: tap, at: Date.now() }));
   event.waitUntil(clients.matchAll({type: 'window', includeUncontrolled: true}).then(function(windows) {
     // Most recently focused first, so this is the Daybook window he used last.
     var mine = windows.filter(function(w) { return w.url && w.url.indexOf(scope) === 0; })[0];
