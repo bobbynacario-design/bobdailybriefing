@@ -395,7 +395,10 @@ if (fl && flights && Array.isArray(flights.offers)) {
     const events = Object.values((scoutCalendar && scoutCalendar.items) || {}).filter((v) => v && v.url && v.title && /^\d{4}-\d{2}-\d{2}$/.test(v.start || '')).map((v) => {
       const m = manila(v.start, v.time, v.zone), day = m ? m[0] : v.start;
       const span = /^\d{4}-\d{2}-\d{2}$/.test(v.end || '') ? Math.round((Date.parse(v.end) - Date.parse(v.start)) / 86400000) : 0;
-      return {v, day, end: plusDays(day, Math.max(0, span)), clock: m && m[1], hidden: !!(choices[v.id] && choices[v.id].hidden)};
+      // One that runs past midnight here is still to come until it finishes.
+      const last = manila(v.start, v.endTime, v.zone), late = m && !span && (last ? last[1] < m[1] && last[1] !== '00:00' : m[1] > '23:00');
+      const on = late && now < Date.parse(plusDays(day, 1) + 'T' + (last ? last[1] : ('00' + m[1].slice(2))) + ':00+08:00');
+      return {v, day, end: plusDays(day, Math.max(0, span) + (on ? 1 : 0)), clock: m && m[1], hidden: !!(choices[v.id] && choices[v.id].hidden)};
     });
     const ahead = events.filter((e) => !e.hidden && e.end >= today), online = ahead.filter((e) => e.v.format !== 'in-person');
     const c = /: (\d+) upcoming events? you can join online from Manila and (\d+) in person/.exec(ov.body);

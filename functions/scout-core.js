@@ -43,15 +43,24 @@
   // US sessions belong to the following day in Manila, including for CPE.
   function timing(v){
     v=v||{};var day=date(v.start),t=/^([01]?\d|2[0-3]):([0-5]\d)$/.exec(text(v.time,5)),z=zoneInfo(v.timezone||v.zone,v.location);
-    if(!day||!t||!z)return {startAt:'',endAt:'',localDate:day,localEnd:date(v.end)||day};
+    if(!day||!t||!z)return {startAt:'',endAt:'',localDate:day,localEnd:date(v.end)||day,lastDay:date(v.end)||day};
     var at=new Date(Date.parse(day+'T00:00:00Z')+(+t[1]*60+(+t[2])-z[0])*60000);
     var local=new Date(+at+480*60000).toISOString().slice(0,10),days=Math.round((Date.parse(date(v.end)||day)-Date.parse(day))/86400000);
     // The published end time, on the event's last day (the next day if it
     // would otherwise come before the start).
     var e=/^([01]?\d|2[0-3]):([0-5]\d)$/.exec(text(v.endTime,5)),endAt='';
     if(e){var fin=new Date(Date.parse((date(v.end)||day)+'T00:00:00Z')+(+e[1]*60+(+e[2])-z[0])*60000);if(+fin<=+at)fin=new Date(+fin+86400000);endAt=fin.toISOString();}
-    return {startAt:at.toISOString(),endAt:endAt,localDate:local,localEnd:shift(local,days)};
+    var localEnd=shift(local,days),last=manilaDay(finishAt({startAt:at.toISOString(),endAt:endAt})-1);
+    return {startAt:at.toISOString(),endAt:endAt,localDate:local,localEnd:localEnd,lastDay:last>localEnd?last:localEnd};
   }
+  function manilaDay(ms){return new Date(ms+480*60000).toISOString().slice(0,10);}
+  // When a timed session is over: its published end, else an hour after it
+  // starts, as its calendar file says.
+  function finishAt(t){return t.endAt?Date.parse(t.endAt):Date.parse(t.startAt)+3600000;}
+  // One evening's session that runs past midnight in Manila (23:30 to 00:30):
+  // still on the next day until it finishes. now, the time in ms, settles it to
+  // the minute; it counts only when it falls on that day.
+  function pastMidnight(t,day,now){return !!t.startAt&&t.localEnd===t.localDate&&t.localDate<day&&t.lastDay>=day&&!(now!=null&&today(now)===day&&finishAt(t)<=now);}
   function sortKey(v){var t=timing(v);return t.startAt||t.localDate+'T23:59:59Z';}
   var MONTHS=['january','february','march','april','may','june','july','august','september','october','november','december'],CHECKS=['confirmed','not-found','unchecked'];
   // A page's visible words plus the ISO dates in its scripts (event data in
@@ -162,8 +171,8 @@
       if(seen[source])return no('duplicate');
       if(previewHost(new URL(source).hostname))return no('host');
       if((v.kind!=='community'&&!start)||(start&&end<start))return no('date');
-      if(day&&((end&&end<day)||(deadline&&deadline<day)))return no('past');
       var time=text(v.time,5),zone=text(v.timezone||v.zone,40),location=text(v.location,180)||'Location not listed';
+      if(day&&((end&&timing({start:start,end:end,time:time,endTime:v.endTime,zone:zone,location:location}).lastDay<day)||(deadline&&deadline<day)))return no('past');
       var item={id:'s'+hash(source),title:title,lane:v.lane,kind:v.kind==='community'?'community':'event',url:source,
         start:start,end:end,deadline:deadline,when:text(v.when,160),format:formats[v.format]?v.format:'',time:time,endTime:/^([01]?\d|2[0-3]):([0-5]\d)$/.test(text(v.endTime,5))?text(v.endTime,5):'',zone:zone,pht:phtTime(start,time,zone,location),location:location,
         cost:text(v.cost,140)||'Cost not listed',access:access[v.access]?v.access:'',organizer:text(v.organizer,140),why:why(v.why),topic:text(v.topic,100)};
@@ -221,10 +230,13 @@
   // collection (everything is "new" on the day a list starts).
   function isNew(v,startedOn,day){return !!(v&&date(v.firstSeen)&&startedOn&&v.firstSeen>startedOn&&v.firstSeen>=shift(day,-7));}
   // The weekly search finds one thing at several links (25 Dec: a Met Museum
-  // show at three addresses, AICLA's own site three times). Events are the same
-  // when they start the same day and their titles agree, or when they run a week
-  // or more over the very same dates and share two telling words. Groups are the
-  // same when they share a website, unless it is one that hosts many groups.
+  // show at three addresses, AICLA's own site three times). Two cards for one
+  // event cost little; hiding a different event costs more, so events are the
+  // same only when they start the same day, nothing published tells them apart
+  // (start time, organiser, place, part number) and their titles agree: nearly
+  // every telling word, or, for a run of a week or more over the very same dates,
+  // one's main title opening the other. Groups are the same when they share a
+  // website, unless it is one that hosts many groups.
   var SHARED_HOST=/(?:^|\.)(?:meetup|facebook|fb|linkedin|eventbrite|lu|luma|discord|google|github|medium|substack|linktr|allevents)\.[a-z.]+$/i;
   function siteOf(v){try{return new URL(v.url).hostname.toLowerCase().replace(/^www\./,'');}catch(e){return '';}}
   function sameThing(a,b){
@@ -232,10 +244,32 @@
     if(a.lane!==b.lane||group!==(b.kind==='community'))return false;
     if(group?!siteOf(a)||siteOf(a)!==siteOf(b):!a.start||a.start!==b.start)return false;
     if(group&&!SHARED_HOST.test(siteOf(a)))return true;
+    if(!group&&toldApart(a,b))return false;
     if(words(a.title).join(' ')===words(b.title).join(' '))return true;
-    var one=titleWords(a.title),two=titleWords(b.title),few=one.length<=two.length?one:two,many=few===one?two:one;
-    var shared=few.filter(function(w){return many.indexOf(w)>=0;}).length;
-    return shared>=2&&(shared/few.length>=0.7||(!group&&!!a.end&&a.end===b.end&&a.end>=shift(a.start,7)));
+    var one=titleWords(a.title),two=titleWords(b.title),shared=one.filter(function(w){return two.indexOf(w)>=0;}).length;
+    if(shared>=2&&shared/Math.max(one.length,two.length)>=0.7)return true;
+    return !group&&!!a.end&&a.end===b.end&&a.end>=shift(a.start,7)&&(opens(a.title,b.title)||opens(b.title,a.title));
+  }
+  function opens(a,b){var main=String(a).split(/[:|(\u2013\u2014]| - /)[0];return titleWords(main).length>=2&&(words(b).join(' ')+' ').indexOf(words(main).join(' ')+' ')===0;}
+  // The same body under two names: "College of Law" and "The College of Law
+  // Australia", or "AICLA" and the name it stands for. null: one is not given.
+  function sameBody(a,b){
+    var small={the:1,of:1,and:1,for:1,'in':1,at:1},place={australia:1,australian:1,australasia:1,australasian:1,philippines:1,philippine:1,manila:1,zealand:1,'new':1,ltd:1,inc:1,limited:1,pty:1};
+    var one=words(a).filter(function(w){return !small[w];}),two=words(b).filter(function(w){return !small[w];});
+    if(!one.length||!two.length)return null;
+    if(one.join(' ')===two.join(' '))return true;
+    var first=function(list){return list.map(function(w){return w.charAt(0);}).join('');};
+    if((one.length===1&&one[0]===first(two))||(two.length===1&&two[0]===first(one)))return true;
+    var x=one.filter(function(w){return !place[w];}),y=two.filter(function(w){return !place[w];}),few=x.length<=y.length?x:y,many=few===x?y:x;
+    return few.length>0&&few.every(function(w){return many.indexOf(w)>=0;});
+  }
+  // What an organiser publishes that shows two events are not one.
+  function toldApart(a,b){
+    if(a.time&&b.time){var s=timing(a).startAt,t=timing(b).startAt;if(s&&t?s!==t:a.time!==b.time)return true;}
+    var body=sameBody(a.organizer,b.organizer);if(body===false||(body===null&&siteOf(a)!==siteOf(b)))return true;
+    var number=function(v){return words(v.title).filter(function(w){return /^\d{1,3}$/.test(w);}).join(' ');};if(number(a)&&number(b)&&number(a)!==number(b))return true;
+    var place=function(v){return v.format==='online'||v.location==='Location not listed'?[]:words(v.location);},p=place(a),q=place(b),few=p.length<=q.length?p:q,many=few===p?q:p;
+    return few.length>0&&few.filter(function(w){return many.indexOf(w)>=0;}).length/few.length<0.7;
   }
   // One card for each thing. The first copy stays, unless he saved, hid or
   // logged another (mine): his own copy is never dropped. The card keeps the
@@ -307,33 +341,50 @@
     var m=/^(Up to )?([\d.]+)\s*CIP points?$/i.exec(v.cpd);
     return (m?'ANZIIF CIP: '+(m[1]?'up to ':'')+m[2]+' point'+(+m[2]===1?'':'s'):v.cpd)+' (not your CPD)';
   }
-  // The sessions he tapped Going on that are still to come, by log entry id.
-  function going(entries,day){var out={};Object.keys(entries||{}).forEach(function(id){var e=cpeEntry(entries[id],day);if(e.status==='planned'&&date(e.date)&&e.date>=day)out[id]=e;});return out;}
+  // The sessions he tapped Going on that have not finished, by log entry id.
+  function going(entries,day,now){var out={};Object.keys(entries||{}).forEach(function(id){var e=cpeEntry(entries[id],day);if(e.status!=='planned'||!date(e.date))return;
+    var t={startAt:e.startAt,endAt:e.endAt,localDate:e.date,localEnd:e.date};t.lastDay=e.startAt?manilaDay(finishAt(t)-1):e.date;
+    if(e.date>=day||pastMidnight(t,day,now))out[id]=e;});return out;}
+  // Is he going to this event, by its own published times?
+  function goingTo(v,day,entries,now){var id=cpeIdFor(entries,v),e=id&&cpeEntry(entries[id],day);
+    return !!e&&e.status==='planned'&&(e.date>=day||(e.date===timing(v).localDate&&!ended(v,day,now)));}
   // Registration closing ends an event for him, unless he is going to it.
-  function over(v,day,entries){return going(entries,day)[cpeIdFor(entries,v)]?ended(v,day):expired(v,day);}
+  function over(v,day,entries,now){return goingTo(v,day,entries,now)?ended(v,day,now):expired(v,day,now);}
+  // Has the stored entry moved on from what his screen showed (seen)? With
+  // nothing to compare, a confirmed credit is taken as moved on.
+  function cpeMoved(entry,seen,day){
+    if(!seen)return entry.status==='confirmed';
+    var a=cpeEntry(entry,day),b=cpeEntry(seen,day);
+    return ['status','date','hours','ethics','eligible','evidence'].some(function(k){return String(a[k]||'')!==String(b[k]||'');});
+  }
+  // Nothing is saved; the page shows the latest log it carries instead.
+  function stale(doc){var e=new Error('This record was changed on another screen, so nothing was saved. The latest is shown now: make your change again if it is still right.');e.latest=doc;return e;}
   // One change to the CPE log: start (hours already earned in a year, from his
   // IIA record), add (Going, or attended), cancel (no longer going), attend,
   // edit, remove. Each says what he meant, so a screen left open on another
   // device cannot undo later work: adding twice changes nothing, cancel only
-  // takes away a plan, attend never lowers a confirmed credit, and remove takes
-  // a confirmed one only when his screen showed it confirmed (change.seen).
+  // takes away a plan, and attend never lowers a confirmed credit. An edit, a
+  // removal and new starting hours carry the record as his screen showed it
+  // (change.seen) and are refused when the stored one has moved on.
   function applyCpe(doc,change,now){
     change=change||{};
     var next={uid:(doc&&doc.uid)||'',kind:'cpe',years:Object.assign({},doc&&doc.years),entries:Object.assign({},doc&&doc.entries)},id=text(change.id,40);
     var day=today(now),at=now==null?Date.now():now;
     if(change.op==='start'&&/^\d{4}$/.test(String(change.year))){
+      if(Object.prototype.hasOwnProperty.call(change,'seen')){var was=next.years[change.year]||{},shown=change.seen||{};if(hrs(was.start,200)!==hrs(shown.start,200)||hrs(was.ethics,200)!==hrs(shown.ethics,200))throw stale(doc);}
       var base=hrs(change.start,200),ethics=hrs(change.ethics,200);if(ethics>base)throw new Error('Ethics hours cannot exceed total starting hours.');
       next.years[change.year]={start:base,ethics:ethics};
     }
     else if(change.op==='add'&&id){
-      if(!cpeIdFor(next.entries,Object.assign({},change.item,{id:id}))){var v=change.item||{},d=cpeDefault(v),t=timing(v);next.entries[id]={title:text(v.title,180)||'Untitled session',url:url(v.url),date:t.localDate||day,startAt:t.startAt,
+      if(!cpeIdFor(next.entries,Object.assign({},change.item,{id:id}))){var v=change.item||{},d=cpeDefault(v),t=timing(v);next.entries[id]={title:text(v.title,180)||'Untitled session',url:url(v.url),date:t.localDate||day,startAt:t.startAt,endAt:t.endAt,
         status:(t.startAt?Date.parse(t.startAt)>at:(t.localDate||day)>day)?'planned':'attended',hours:d.hours,ethics:d.ethics,eligible:false,evidence:'',organizer:text(v.organizer,60),iia:+v.cpeHours>0};}
     }
     else if(change.op==='edit'&&next.entries[id]){
+      if(cpeMoved(next.entries[id],change.seen,day))throw stale(doc);
       var entry=cpeEntry(next.entries[id],day);
       ['hours','ethics','eligible','evidence','status','date'].forEach(function(k){if(!Object.prototype.hasOwnProperty.call(change,k))return;
         if(k==='hours')entry.hours=hrs(change.hours,40);else if(k==='evidence')entry.evidence=text(change.evidence,600);
-        else if(k==='date'){if(!date(change.date))throw new Error('Enter a valid session date.');if(entry.date!==change.date)entry.startAt='';entry.date=change.date;}
+        else if(k==='date'){if(!date(change.date))throw new Error('Enter a valid session date.');if(entry.date!==change.date){entry.startAt='';entry.endAt='';}entry.date=change.date;}
         else if(k==='status'){if(!['planned','attended','confirmed'].includes(change.status))throw new Error('Choose a valid attendance status.');entry.status=change.status;}
         else entry[k]=change[k]===true;});
       if(!Object.prototype.hasOwnProperty.call(change,'status')&&entry.status==='confirmed'&&(!entry.eligible||!entry.hours))entry.status='attended';
@@ -343,8 +394,8 @@
       next.entries[id]=entry;
     }
     else if(change.op==='cancel'&&next.entries[id]){if(cpeEntry(next.entries[id],day).status==='planned')delete next.entries[id];}
-    else if(change.op==='attend'&&next.entries[id]){if(['planned','needs-review'].includes(cpeEntry(next.entries[id],day).status))return applyCpe(doc,{op:'edit',id:id,status:'attended'},now);}
-    else if(change.op==='remove'&&next.entries[id]){if(next.entries[id].status!=='confirmed'||change.seen==='confirmed')delete next.entries[id];}
+    else if(change.op==='attend'&&next.entries[id]){if(['planned','needs-review'].includes(cpeEntry(next.entries[id],day).status))return applyCpe(doc,{op:'edit',id:id,status:'attended',seen:next.entries[id]},now);}
+    else if(change.op==='remove'&&next.entries[id]){if(cpeMoved(next.entries[id],change.seen,day))throw stale(doc);delete next.entries[id];}
     if(Object.keys(next.entries).length>300)throw new Error('Your CPE log is full (300). Remove an older entry first.');
     return next;
   }
@@ -371,34 +422,36 @@
   function choiceDetails(v){return {note:text(v&&v.note,1000),followUp:date(v&&v.followUp)};}
   // Today's Scout lines: due follow-ups, registration closing, and what is
   // coming up in seven days among what he saved, marked Interested or is Going
-  // to. A Going session still shows after registration closes, and from its log
-  // entry when its listing or pick has gone.
-  function reminders(items,choices,day,entries){var until=shift(day,7),out=[],plans=going(entries,day),seen={};items.forEach(function(v){var c=choices[v.id]||{},t=timing(v),id=cpeIdFor(entries,v),plan=!!plans[id];
-    if(plan)seen[id]=true;
+  // to. A Going session still shows after registration closes, until it finishes,
+  // and from its log entry when its listing or pick has gone. Five lines at most,
+  // but a session he is Going to is never the one left out.
+  function reminders(items,choices,day,entries,now){var until=shift(day,7),out=[],plans=going(entries,day,now),seen={},others=0;items.forEach(function(v){var c=choices[v.id]||{},t=timing(v),id=cpeIdFor(entries,v),plan=goingTo(v,day,entries,now);
+    if(id)seen[id]=true;
     if(c.hidden)return;
     if(c.followUp&&c.followUp<=day)out.push({item:v,date:c.followUp,label:'Follow up',priority:0});
-    if(!(c.saved||c.interested||plan)||over(v,day,entries))return;
-    if(v.deadline&&v.deadlineCheck!=='not-found'&&v.deadline>=day&&v.deadline<=until)out.push({item:v,date:v.deadline,label:'Register by',priority:1});
-    else if(t.localDate>=day&&t.localDate<=until&&(plan||v.dateCheck!=='not-found'))out.push({item:v,date:t.localDate,at:t.startAt,label:plan?'Going':'Coming up',priority:2});
+    if(!(c.saved||c.interested||plan)||over(v,day,entries,now))return;
+    if(v.deadline&&v.deadlineCheck!=='not-found'&&v.deadline>=day&&v.deadline<=until)out.push({item:v,date:v.deadline,label:'Register by',priority:1,plan:plan});
+    else if((t.localDate>=day||pastMidnight(t,day,now))&&t.localDate<=until&&(plan||v.dateCheck!=='not-found'))out.push({item:v,date:t.localDate,at:t.startAt,label:plan?'Going':'Coming up',priority:2,plan:plan});
     });
     Object.keys(plans).forEach(function(id){var e=plans[id];if(seen[id]||(choices[id]||{}).hidden||e.date>until)return;
-      out.push({item:{id:id,title:e.title,url:url(e.url)},date:e.date,at:e.startAt||'',label:'Going',priority:2});});
-    return out.sort(function(a,b){return a.priority-b.priority||a.date.localeCompare(b.date);}).slice(0,5);}
+      out.push({item:{id:id,title:e.title,url:url(e.url)},date:e.date,at:e.startAt||'',label:'Going',priority:2,plan:true});});
+    return out.sort(function(a,b){return a.priority-b.priority||a.date.localeCompare(b.date);}).filter(function(r){return r.plan||++others<=5;});}
   // Why something belongs in the week ahead, with its date: registration closes,
   // it starts, a group meets, or a longer run ends, in the next seven days. An
   // exhibit that opened months ago and a group with no meeting set do not (25
   // Dec: those were the only two cards under "Coming up this week").
-  function weekReason(v,day,plan){var until=shift(day,7),t=timing(v),rows=[],add=function(d,label){if(d&&d>=day&&d<=until)rows.push({date:d,label:label});};
+  function weekReason(v,day,plan,now){var until=shift(day,7),t=timing(v),rows=[],add=function(d,label){if(d&&d>=day&&d<=until)rows.push({date:d,label:label});};
     if(v.kind==='community'){if(v.activityCheck!=='not-found')add(v.nextActive,'Meets');}
     else if(plan||v.dateCheck!=='not-found'){
       if(v.deadlineCheck!=='not-found')add(v.deadline,'Register by');
+      if(pastMidnight(t,day,now))rows.push({date:t.localDate,label:plan?'Going':'On now'});
       add(t.localDate,plan?'Going':'Starts');if(t.localEnd!==t.localDate)add(t.localEnd,'Last day');
     }
     return rows.sort(function(a,b){return a.date.localeCompare(b.date);})[0]||null;}
   // The soonest of these in each lane, his own choices first.
-  function weeklyPicks(items,choices,day,entries){var plans=going(entries,day);
-    var rows=items.map(function(v){var c=choices[v.id]||{},plan=!!plans[cpeIdFor(entries,v)];return {v:v,hidden:!!c.hidden,mine:+!!c.saved+ +!!c.interested+ +plan,week:weekReason(v,day,plan)};})
-      .filter(function(r){return r.week&&!r.hidden&&!over(r.v,day,entries);});
+  function weeklyPicks(items,choices,day,entries,now){
+    var rows=items.map(function(v){var c=choices[v.id]||{},plan=goingTo(v,day,entries,now);return {v:v,hidden:!!c.hidden,mine:+!!c.saved+ +!!c.interested+ +plan,week:weekReason(v,day,plan,now)};})
+      .filter(function(r){return r.week&&!r.hidden&&!over(r.v,day,entries,now);});
     return Object.keys(lanes).map(function(lane){return rows.filter(function(r){return r.v.lane===lane;})
       .sort(function(a,b){return b.mine-a.mine||a.week.date.localeCompare(b.week.date)||sortKey(a.v).localeCompare(sortKey(b.v));})[0];}).filter(Boolean).map(function(r){return Object.assign({},r.v,{week:r.week});});}
   function ics(v){var t=timing(v);if(!t.localDate)throw new Error('This opportunity has no scheduled date.');
@@ -412,10 +465,10 @@
     // RFC 5545 lines fold at 75 UTF-8 octets, without splitting a character.
     return rows.map(function(line){var out='',n=0;for(var c of line){var bytes=unescape(encodeURIComponent(c)).length;if(n+bytes>75){out+='\r\n ';n=1;}out+=c;n+=bytes;}return out;}).join('\r\n')+'\r\n';}
   function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);}
-  function ended(v,day){var end=timing(v).localEnd;return !!(end&&end<day);}
-  function expired(v,day){return ended(v,day)||!!(v.deadline&&v.deadline<day);}
+  function ended(v,day,now){var t=timing(v);return !!(t.localEnd&&t.localEnd<day)&&!pastMidnight(t,day,now);}
+  function expired(v,day,now){return ended(v,day,now)||!!(v.deadline&&v.deadline<day);}
   function due(items,choices,day){var until=new Date(Date.parse(day+'T00:00:00Z')+7*86400000).toISOString().slice(0,10);return items.filter(function(v){var c=choices[v.id]||{};return (c.saved||c.interested)&&!c.hidden&&!expired(v,day)&&v.deadline&&v.deadlineCheck!=='not-found'&&v.deadline>=day&&v.deadline<=until;}).sort(function(a,b){return a.deadline.localeCompare(b.deadline);}).slice(0,3);}
-  var api={dateHits:dateHits,titleWords:titleWords,coverage:coverage,headline:headline,cpeEntry:cpeEntry,cpePending:cpePending,cpeIdFor:cpeIdFor,creditLabel:creditLabel,timing:timing,sortKey:sortKey,restore:restore,calendarItem:calendarItem,choiceItem:choiceItem,choiceDetails:choiceDetails,reminders:reminders,weeklyPicks:weeklyPicks,ics:ics,cpeCsv:cpeCsv,lanes:lanes,formats:formats,url:url,date:date,today:today,prefs:prefs,phtTime:phtTime,pageText:pageText,dateOnPage:dateOnPage,dateCheck:dateCheck,active:active,access:access,membersOnly:membersOnly,previewHost:previewHost,reasons:reasons,drop:drop,kept:kept,laneNote:laneNote,calendarId:calendarId,mergeCalendar:mergeCalendar,isNew:isNew,rollPicks:rollPicks,mergeRepeats:mergeRepeats,going:going,over:over,weekReason:weekReason,workMatch:workMatch,cpeDefault:cpeDefault,applyCpe:applyCpe,cpeSummary:cpeSummary,theme:theme,clean:clean,expired:expired,due:due};
+  var api={dateHits:dateHits,titleWords:titleWords,coverage:coverage,headline:headline,cpeEntry:cpeEntry,cpePending:cpePending,cpeIdFor:cpeIdFor,creditLabel:creditLabel,timing:timing,sortKey:sortKey,restore:restore,calendarItem:calendarItem,choiceItem:choiceItem,choiceDetails:choiceDetails,reminders:reminders,weeklyPicks:weeklyPicks,ics:ics,cpeCsv:cpeCsv,lanes:lanes,formats:formats,url:url,date:date,today:today,prefs:prefs,phtTime:phtTime,pageText:pageText,dateOnPage:dateOnPage,dateCheck:dateCheck,active:active,access:access,membersOnly:membersOnly,previewHost:previewHost,reasons:reasons,drop:drop,kept:kept,laneNote:laneNote,calendarId:calendarId,mergeCalendar:mergeCalendar,isNew:isNew,rollPicks:rollPicks,mergeRepeats:mergeRepeats,going:going,goingTo:goingTo,over:over,ended:ended,weekReason:weekReason,workMatch:workMatch,cpeDefault:cpeDefault,applyCpe:applyCpe,cpeSummary:cpeSummary,theme:theme,clean:clean,expired:expired,due:due};
   if(typeof module==='object'&&module.exports)module.exports=api;
   root.ScoutCore=api;
 })(typeof window!=='undefined'?window:globalThis);
