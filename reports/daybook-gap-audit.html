@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Daybook gap audit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Mono&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{color-scheme:light dark;
+--paper:#FAF8F3;--surface:#FFF;--surface2:#F3F0E7;--ink:#1B1815;--ink2:#57514A;--line:#E2DCCD;--line2:#CFC7B4;
+--gold:#7A5D10;--green:#17693A;--green-bg:#E3F1E8;--red:#A83224;--red-bg:#F8E6E3;--amber:#7F5200;--amber-bg:#F8ECD2;--blue:#1A5F92;--blue-bg:#E2EEF7;
+--serif:'Playfair Display',Georgia,serif;--mono:'DM Mono',Consolas,monospace;--sans:'DM Sans',system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root{--paper:#0C0E13;--surface:#13171F;--surface2:#1A1F29;--ink:#F2F0EB;--ink2:#B4B0A8;--line:#272D39;--line2:#3A4251;
+--gold:#D9B95F;--green:#6FD3A0;--green-bg:#143226;--red:#F19A90;--red-bg:#3B1C1A;--amber:#EBC274;--amber-bg:#372A12;--blue:#8CC4EE;--blue-bg:#142C3F}}
+body{background:var(--paper);color:var(--ink);font:400 16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+.page{max-width:1360px;margin:0 auto;padding:2.5rem clamp(16px,3vw,44px) 4rem}
+header{border-bottom:1px solid var(--line2);padding-bottom:1.5rem;margin-bottom:2rem}
+h1{font:700 clamp(1.8rem,3.4vw,2.6rem)/1.12 var(--serif);letter-spacing:-.01em;margin-bottom:.9rem}
+h2{font:700 1.5rem/1.2 var(--serif);margin:2.75rem 0 .5rem}
+h3{font:600 1.05rem/1.35 var(--sans)}
+.lead{font-size:1.08rem;max-width:74ch}.lead+.lead{margin-top:.7rem}
+.sub{color:var(--ink2);max-width:80ch;margin-bottom:1.1rem}
+a{color:var(--blue)}
+.wrap{border:1px solid var(--line2);border-radius:12px;background:var(--surface);overflow:hidden}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.92rem}
+col.a{width:15%}col.b{width:43%}col.c{width:13%}col.d{width:15%}col.e{width:14%}
+thead th{background:var(--surface2);font:600 .82rem/1.3 var(--sans);color:var(--ink2);text-align:left;padding:.7rem .9rem;border-bottom:1px solid var(--line2)}
+tbody th,tbody td{vertical-align:top;text-align:left;padding:1rem .9rem;border-top:1px solid var(--line);overflow-wrap:anywhere}
+tbody tr:first-child th,tbody tr:first-child td{border-top:0}
+tbody th{font-weight:400}
+.num{display:block;font:400 .8rem var(--mono);color:var(--gold)}
+.cap{display:block;font-weight:600;font-size:1rem;line-height:1.3}
+.ask{display:block;color:var(--ink2);font-size:.86rem;line-height:1.4;margin-top:.3rem}
+td p{margin-top:.5rem;line-height:1.45}
+td ul{list-style:none;margin-top:.15rem}
+td li{padding:.28rem 0 .28rem .85rem;position:relative;line-height:1.45}
+td li::before{content:"";position:absolute;left:0;top:.86em;width:5px;height:1.5px;background:var(--line2)}
+.k{font-weight:600;font-size:.83rem;color:var(--ink2);margin-top:.7rem}
+.note{background:var(--surface2);border-radius:8px;padding:.6rem .75rem;margin-top:.7rem}
+.refs{display:inline}
+.ref,.refs{font:400 .74rem/1.5 var(--mono)}
+.ref{color:var(--blue);text-decoration:none;white-space:normal;margin-right:.45rem}
+.ln{white-space:nowrap}
+.ref:hover,.ref:focus-visible{text-decoration:underline}
+.pill,.rec{display:inline-block;font-weight:600;font-size:.82rem;line-height:1.3;border-radius:6px;padding:.2rem .55rem}
+.pill.good{background:var(--green-bg);color:var(--green)}.pill.mid{background:var(--amber-bg);color:var(--amber)}.pill.bad{background:var(--red-bg);color:var(--red)}
+.pill.strong{background:var(--ink);color:var(--paper)}.pill.soft{background:var(--surface2);color:var(--ink2)}
+.rec.build{background:var(--green-bg);color:var(--green)}.rec.assist{background:var(--blue-bg);color:var(--blue)}.rec.skip{background:var(--surface2);color:var(--ink2)}
+.gaps{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;counter-reset:g}
+.gap{background:var(--surface);border:1px solid var(--line2);border-radius:12px;padding:1.2rem;display:flex;flex-direction:column;gap:.65rem}
+.gap .from{color:var(--ink2);font-size:.86rem}.gap .rec{align-self:flex-start}
+.gap p{font-size:.95rem}
+.list{display:grid;grid-template-columns:repeat(3,1fr);gap:1.1rem 1.6rem}
+.list{margin-top:1rem}.list h3{margin-bottom:.15rem}.list p{font-size:.93rem;color:var(--ink2)}
+.basis{max-width:84ch}.basis li{margin:.45rem 0 .45rem 1.1rem;font-size:.95rem}
+@media(max-width:1000px){.gaps,.list{grid-template-columns:1fr}
+table,tbody,tr,th,td{display:block;width:100%}thead,colgroup{display:none}
+tbody tr{border-top:1px solid var(--line2);padding:.6rem 0}tbody tr:first-child{border-top:0}
+tbody th,tbody td{border-top:0;padding:.5rem 1rem}
+td::before{content:attr(data-label);display:block;font-weight:600;font-size:.83rem;color:var(--ink2);margin-bottom:.25rem}}
+@media print{body{background:#fff;color:#000}tr,.gap{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+<h1>Daybook gap audit</h1>
+<p class="lead">Of the eight capabilities, Daybook fully covers one, partly covers six and lacks one. None of the three gaps that matter most needs a Daybook build now. Claim documents and your inbox are cheaper to leave to the assistant, and the energy regulator already publishes a dated record of network outages.</p>
+<p class="lead">Two starting points on your list are out of date. The briefing hasn’t depended on pasted Gemini output for some time: it builds itself at 05:40. Your calendars are already connected too, though your inbox isn’t.</p>
+</header>
+
+<h2 style="margin-top:0">The eight capabilities</h2>
+<p class="sub">Value is to you as a BI and property-damage claims assessor. Effort is to build it into Daybook: S is one small change, M is a new job or list, L needs new sign-ins or someone else’s approval.</p>
+<div class="wrap"><table>
+<colgroup><col class="a"><col class="b"><col class="c"><col class="d"><col class="e"></colgroup>
+<thead><tr><th scope="col">Capability</th><th scope="col">Daybook today</th><th scope="col">Value to you</th><th scope="col">Effort in Daybook</th><th scope="col">Recommendation</th></tr></thead>
+<tbody>
+<tr id="cap-1">
+<th scope="row"><span class="num">1</span><span class="cap">Open-loop state</span><span class="ask">Status, age and owner kept across days</span></th>
+<td data-label="Daybook today"><span class="pill mid ">Partly</span>
+<p class="k">Does now</p><ul><li>A logged decision stays open or closed, with a review date, days open and a verdict. Close out removes it. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/command-center-core.js#L132-L159">lib/command-center-core.js<span class="ln">:132–159</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L11140">index.html<span class="ln">:11140</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L11484">index.html<span class="ln">:11484</span></a></span></li><li>A reminder can be checked off or snoozed for a week, and shows how overdue it is. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/daily-boost.js#L1601-L1607">lib/daily-boost.js<span class="ln">:1601–1607</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/daily-boost.js#L1659">lib/daily-boost.js<span class="ln">:1659</span></a></span></li></ul>
+<p class="k">Missing</p><ul><li>Nothing records an owner or who you are waiting on.</li><li>Acted, Reviewed and Ignored are stored per day. A story’s id is its position in the section, so a mark can’t follow it to tomorrow. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/command-review-core.js#L119">lib/command-review-core.js<span class="ln">:119</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/command-center-core.js#L35">lib/command-center-core.js<span class="ln">:35</span></a></span></li></ul>
+<p class="note">Your “revisit Oct 18” example looks like an item the code mentions: an experiment due 18 Oct that rode every push for a month. Pushes now drop one after 7 days. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/delivery-core.js#L379-L382">functions/delivery-core.js<span class="ln">:379–382</span></a></span></p></td>
+<td data-label="Value to you"><span class="pill strong ">High</span><p>Unanswered RFIs and replies are what hold a claim file open.</p></td>
+<td data-label="Effort in Daybook"><span class="pill soft">M</span><p>Add “owner” and “waiting on” to decisions and reminders, and show both in one Open list on Today. </p></td>
+<td data-label="Recommendation"><span class="rec assist">Use assistant</span><p>For claim follow-ups. Keep decisions and reminders in Daybook as they are.</p></td>
+</tr>
+<tr id="cap-2">
+<th scope="row"><span class="num">2</span><span class="cap">Change detection</span><span class="ask">What changed since yesterday, not a fresh digest</span></th>
+<td data-label="Daybook today"><span class="pill mid ">Partly</span>
+<p class="k">Does now</p><ul><li>Every story is marked New, Day N or Seen, with any figures that are new since last time. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/story-runs-core.js#L125-L147">lib/story-runs-core.js<span class="ln">:125–147</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/story-runs-core.js#L162">lib/story-runs-core.js<span class="ln">:162</span></a></span></li><li>A story you were given in the last 14 days is dropped unless it is marked as an update. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/briefing-prompt-core.js#L909-L921">lib/briefing-prompt-core.js<span class="ln">:909–921</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/briefing-prompt-core.js#L922">lib/briefing-prompt-core.js<span class="ln">:922</span></a></span></li><li>Yesterday’s watch item is graded: advanced, stalled, resolved, dead or no news. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/briefing-prompt-core.js#L88-L101">lib/briefing-prompt-core.js<span class="ln">:88–101</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L15559">index.html<span class="ln">:15559</span></a></span></li><li>What’s changed on Today compares the feeds with what you last reviewed. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/today-dashboard.js#L24-L33">lib/today-dashboard.js<span class="ln">:24–33</span></a></span></li></ul>
+<p class="k">Missing</p><ul><li>No line says which of yesterday’s stories ended or dropped out.</li><li>What’s changed is remembered on each device, not across them. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/today-dashboard.js#L37">lib/today-dashboard.js<span class="ln">:37</span></a></span></li></ul>
+</td>
+<td data-label="Value to you"><span class="pill mid ">Med</span><p>It saves reading time, and most of that is already saved.</p></td>
+<td data-label="Effort in Daybook"><span class="pill soft">S</span><p>Compare today’s saved briefing with yesterday’s and add one “no longer running” line. </p></td>
+<td data-label="Recommendation"><span class="rec skip">Skip</span><p>What is left is small.</p></td>
+</tr>
+<tr id="cap-3">
+<th scope="row"><span class="num">3</span><span class="cap">Follow-through actions</span><span class="ask">From an item to an email, file note, RFI or code task in one step</span></th>
+<td data-label="Daybook today"><span class="pill mid ">Partly</span>
+<p class="k">Does now</p><ul><li>Each story has Note, Follow, Copy citation, Evidence and Go deeper. Those with something to check also have Remind me. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L15649">index.html<span class="ln">:15649</span></a></span></li><li>Go deeper leads to a drafted email that opens in Gmail or Outlook. Daybook never sends it. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L1068">functions/index.js<span class="ln">:1068</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/client-note.js#L36-L37">lib/client-note.js<span class="ln">:36–37</span></a></span></li><li>An insight can open as a prefilled decision. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L11329">index.html<span class="ln">:11329</span></a></span></li></ul>
+<p class="k">Missing</p><ul><li>No claim file note, RFI or Claude Code task.</li><li>The email takes two steps, because it is written from the Go deeper page. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L1081">functions/index.js<span class="ln">:1081</span></a></span></li></ul>
+</td>
+<td data-label="Value to you"><span class="pill strong ">High</span><p>This is the work you bill for.</p></td>
+<td data-label="Effort in Daybook"><span class="pill soft">M</span><p>Add file note and RFI templates. Daybook holds no claim facts, so you would type those in each time. </p></td>
+<td data-label="Recommendation"><span class="rec assist">Use assistant</span><p>Your Claude setup already has RFI, claim summary, settlement email and BI report skills.</p></td>
+</tr>
+<tr id="cap-4">
+<th scope="row"><span class="num">4</span><span class="cap">Scheduled watches</span><span class="ask">Watch one source and alert only on a threshold or change</span></th>
+<td data-label="Daybook today"><span class="pill mid ">Partly</span>
+<p class="k">Does now</p><ul><li>19 GitHub schedules and 9 timed cloud functions already run. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/.github/workflows/refresh-intelligence.yml#L6-L14">.github/workflows/refresh-intelligence.yml<span class="ln">:6–14</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L2379">functions/index.js<span class="ln">:2379</span></a></span></li><li>Fares alert at or under your target. PSE stocks alert at your price, on a 4% day or at a 52-week high or low. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/delivery-core.js#L158-L184">functions/delivery-core.js<span class="ln">:158–184</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/radar/ph-metrics.js#L282-L297">radar/ph-metrics.js<span class="ln">:282–297</span></a></span></li><li>Ausgrid’s fee schedule is checked, and a replaced file is flagged. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/grounding/sources/nsw-ans-labour.js#L145-L156">grounding/sources/nsw-ans-labour.js<span class="ln">:145–156</span></a></span></li></ul>
+<p class="k">Missing</p><ul><li>No outage figures are collected for any network. Outages reach you only as news stories. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/loss-date.js#L141-L155">lib/loss-date.js<span class="ln">:141–155</span></a></span></li><li>The ASX is the index only, with no single stocks. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L435">functions/index.js<span class="ln">:435</span></a></span></li><li>Alerts wait for the one morning push. Only a meeting about to start goes out later. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/delivery-core.js#L249-L259">functions/delivery-core.js<span class="ln">:249–259</span></a></span></li></ul>
+</td>
+<td data-label="Value to you"><span class="pill strong ">High</span><p>For outages: a dated record supports or tests a small-business BI claim months later. An ASX ticker is Low.</p></td>
+<td data-label="Effort in Daybook"><span class="pill soft">M</span><p>Load the energy regulator’s yearly outage files into the loss-date lookup. No live watch is needed. </p></td>
+<td data-label="Recommendation"><span class="rec skip">Skip</span><p>The record already exists. Load it only if outage claims come up often.</p></td>
+</tr>
+<tr id="cap-5">
+<th scope="row"><span class="num">5</span><span class="cap">Personal context</span><span class="ask">Tie items to your calendar and inbox</span></th>
+<td data-label="Daybook today"><span class="pill mid ">Partly</span>
+<p class="k">Does now</p><ul><li>Google and Outlook calendars are read at 06:00 and 18:00, 90 days ahead. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L2318">functions/index.js<span class="ln">:2318</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/calendar.js#L32">functions/calendar.js<span class="ln">:32</span></a></span></li><li>A meeting whose title names one of your accounts gets a brief built from your saved material and a web search, up to 3 a day. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/calendar.js#L228-L238">functions/calendar.js<span class="ln">:228–238</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L2207">functions/index.js<span class="ln">:2207</span></a></span></li><li>Stories that name an account are badged. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L7156">index.html<span class="ln">:7156</span></a></span></li></ul>
+<p class="k">Missing</p><ul><li>No inbox access of any kind. I searched the code for mail services and found only links that open a draft.</li><li>The briefing is built without seeing your calendar. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L332-L354">functions/index.js<span class="ln">:332–354</span></a></span></li><li>Matching uses the account name in the title only, so “the claim you have a call on at 2 PM” can’t be recognised.</li></ul>
+</td>
+<td data-label="Value to you"><span class="pill strong ">High</span><p>It turns general news into something about today’s file.</p></td>
+<td data-label="Effort in Daybook"><span class="pill soft">L</span><p>The inbox needs mail sign-in, Google’s review and your firm’s IT approval. Passing today’s meetings to the briefing alone is S. </p></td>
+<td data-label="Recommendation"><span class="rec assist">Use assistant</span><p>Work mail needs your firm’s approval first, whichever tool reads it.</p></td>
+</tr>
+<tr id="cap-6">
+<th scope="row"><span class="num">6</span><span class="cap">Generation pipeline</span><span class="ask">How the briefing is made, and what automating it would cost</span></th>
+<td data-label="Daybook today"><span class="pill good ">Yes</span>
+<p class="k">Does now</p><ul><li>You no longer need to paste. At 05:40 Manila a cloud function builds it with Claude Opus 5.5 and up to 60 web searches. GPT-5.5 takes over if that fails. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L782">functions/index.js<span class="ln">:782</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L146-L152">functions/index.js<span class="ln">:146–152</span></a></span></li><li>Numbers start at 05:20 and news at 05:30, so both are normally in first. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L2371">functions/index.js<span class="ln">:2371</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L2339">functions/index.js<span class="ln">:2339</span></a></span></li><li>The Gemini paste box still works as a backup. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L4137">index.html<span class="ln">:4137</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L15580">index.html<span class="ln">:15580</span></a></span></li></ul>
+
+<p class="note"><strong>Cost:</strong> about US$1.32 a build, or US$40 a month. All of Daybook’s AI is about US$57 a month. A GitHub Action would pay the same API fees and start late: from mid-October to early November GitHub ran the Numbers job 2 to 6 hours behind. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/news-dispatch.js#L10-L12">functions/news-dispatch.js<span class="ln">:10–12</span></a></span></p></td>
+<td data-label="Value to you"><span class="pill strong ">High</span><p>It is the page you open every day.</p></td>
+<td data-label="Effort in Daybook"><span class="pill soft">None</span><p>Already built. It pauses after 3 days unopened and stops at 5 builds a day. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/morning-briefing.js#L14">functions/morning-briefing.js<span class="ln">:14</span></a></span></p></td>
+<td data-label="Recommendation"><span class="rec skip">Skip</span><p>Nothing left to build.</p></td>
+</tr>
+<tr id="cap-7">
+<th scope="row"><span class="num">7</span><span class="cap">Memory of preferences</span><span class="ask">Adapts to what you acted on or ignored</span></th>
+<td data-label="Daybook today"><span class="pill mid ">Partly</span>
+<p class="k">Does now</p><ul><li>Your “more like this” and “less like this” votes from the last 30 days shape the next briefing. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/briefing-prompt-core.js#L687-L705">lib/briefing-prompt-core.js<span class="ln">:687–705</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L306">functions/index.js<span class="ln">:306</span></a></span></li><li>So do your profile, accounts, followed stories and open decisions. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L453-L462">functions/index.js<span class="ln">:453–462</span></a></span></li></ul>
+<p class="k">Missing</p><ul><li>Acted, Ignored, Mark read and the count of stories you saw are recorded, but the builder never sees them. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L6951">index.html<span class="ln">:6951</span></a></span></li></ul>
+</td>
+<td data-label="Value to you"><span class="pill mid ">Med</span><p>Your votes and profile already carry most of the signal.</p></td>
+<td data-label="Effort in Daybook"><span class="pill soft">S</span><p>Add a per-section tally of opened and ignored stories to the feedback the builder gets. </p></td>
+<td data-label="Recommendation"><span class="rec skip">Skip</span><p>You read nearly every briefing to the end, so what you skip says little.</p></td>
+</tr>
+<tr id="cap-8">
+<th scope="row"><span class="num">8</span><span class="cap">Reach into dev work</span><span class="ask">See or steer Claude Code sessions</span></th>
+<td data-label="Daybook today"><span class="pill bad ">No</span>
+
+<p class="k">Missing</p><ul><li>As you expected. Its only reach into GitHub is starting its own feed refreshes. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/news-dispatch.js#L16">functions/news-dispatch.js<span class="ln">:16</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/index.js#L139">functions/index.js<span class="ln">:139</span></a></span></li></ul>
+</td>
+<td data-label="Value to you"><span class="pill soft ">Low</span><p>It doesn’t touch claims work.</p></td>
+<td data-label="Effort in Daybook"><span class="pill soft">L</span><p>It would need a live link from your PC to the cloud, and permission to act on it. </p></td>
+<td data-label="Recommendation"><span class="rec assist">Use assistant</span><p>Test it first: Anthropic’s Duet page doesn’t say it can steer Claude Code.</p></td>
+</tr>
+</tbody></table></div>
+
+<h2>Verdict: the three gaps worth most</h2>
+<p class="sub">In order of value to your claims work.</p>
+<div class="gaps">
+<div class="gap"><h3>1. Claim file notes and RFIs from an item</h3><span class="from">Capability 3</span><span class="rec assist">Assistant is cheaper</span><p>The house formats already exist as Claude skills, and the claim facts are in your files, not in Daybook. Building this into Daybook would mean writing the templates again and typing the facts in each time.</p><p><strong>Next:</strong> Try it on one real story: paste the item in and ask for the RFI. If you use it more than a few times, a “Copy for Claude” button on each story is a small Daybook change.</p></div>
+<div class="gap"><h3>2. Claim follow-ups tied to your inbox and calendar</h3><span class="from">Capabilities 1 and 5</span><span class="rec assist">Assistant is cheaper</span><p>Who owes you a reply lives in email. Daybook would need mail sign-in, Google’s review and a new list to manage. Anthropic says Duet checks connected accounts every few hours and names Gmail as a connector. Its page doesn’t name Outlook.</p><p><strong>Next:</strong> Your firm’s approval comes first. You set work Outlook aside in October for that reason, and Duet doesn’t remove the need. Without work mail, this gap stays mostly open.</p></div>
+<div class="gap"><h3>3. A dated record of network outages</h3><span class="from">Capability 4</span><span class="rec skip">Neither: already published</span><p>The energy regulator publishes every outage over three minutes, with start and end times, cause and customers. I checked the last two years for 13 networks in NSW (<a href="https://www.aer.gov.au/documents/ausgrid-2025-26-annual-information-order">Ausgrid</a>, <a href="https://www.aer.gov.au/documents/essential-energy-2025-26-annual-information-order">Essential</a>, <a href="https://www.aer.gov.au/documents/endeavour-energy-2025-26-annual-information-order">Endeavour</a>), the ACT (<a href="https://www.aer.gov.au/documents/evoenergy-2025-26-annual-information-orders">Evoenergy</a>), Queensland (<a href="https://www.aer.gov.au/documents/energex-2025-26-annual-information-order">Energex</a>, <a href="https://www.aer.gov.au/documents/ergon-energy-2025-26-annual-information-order">Ergon</a>), Victoria (<a href="https://www.aer.gov.au/documents/ausnet-services-ed-2025-26-annual-information-order">AusNet</a>, <a href="https://www.aer.gov.au/documents/citipower-2025-26-annual-information-order">CitiPower</a>, <a href="https://www.aer.gov.au/documents/jemena-2025-26-annual-information-order">Jemena</a>, <a href="https://www.aer.gov.au/documents/powercor-2025-26-annual-information-order">Powercor</a>, <a href="https://www.aer.gov.au/documents/united-energy-2025-26-annual-information-order">United Energy</a>), South Australia (<a href="https://www.aer.gov.au/documents/sa-power-networks-2025-26-annual-information-order">SA Power Networks</a>) and Tasmania (<a href="https://www.aer.gov.au/documents/tasnetworks-d-2025-26-annual-information-order">TasNetworks</a>). All use the same table and together cover July 2024 to June 2026.</p><p><strong>Next:</strong> Use the files on a real claim before building anything. Energex can be searched by suburb, Essential and Evoenergy by local supply line, Ausgrid, Jemena and United Energy by substation, and TasNetworks by community. AusNet and Powercor use substation codes that their planning reports mostly spell out. Ergon, Endeavour and SA Power Networks give only a region. CitiPower gives codes I couldn’t match to names. A line covers a group of customers, not one business. Powercor’s and United Energy’s 2024–25 files have day and month swapped on many dates. Losses since 1 July 2026 aren’t in yet.</p></div>
+</div>
+
+<h2>What Daybook does better than a chat</h2>
+<div class="list">
+<div><h3>A fixed page you can scan</h3><p>Seven news sections plus One thing to watch, in the same place each day, filtered by relevance or group. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L5220-L5229">index.html<span class="ln">:5220–5229</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L14951">index.html<span class="ln">:14951</span></a></span></p></div>
+<div><h3>Facts checked by code</h3><p>Links are matched to pages the search really returned, and market figures are overwritten with fetched ones. A chat answer has no such check. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/briefing-evidence.js#L286">functions/briefing-evidence.js<span class="ln">:286</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/functions/market-facts.js#L243">functions/market-facts.js<span class="ln">:243</span></a></span></p></div>
+<div><h3>Published rates by date</h3><p>40 tracked series and a loss-date lookup that shows the rates in force on a given day and compares a billed rate. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/loss-date.js#L109">lib/loss-date.js<span class="ln">:109</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/grounding/series.js">grounding/series.js</a></span></p></div>
+<div><h3>Markets with a track record</h3><p>Radar, Markets and PSE pages, with a scorecard of how past calls did. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L9570">index.html<span class="ln">:9570</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L9654">index.html<span class="ln">:9654</span></a></span></p></div>
+<div><h3>Sports</h3><p>NBA, tennis, boxing and UFC, with the teams you follow. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L14528">index.html<span class="ln">:14528</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L14190">index.html<span class="ln">:14190</span></a></span></p></div>
+<div><h3>An archive</h3><p>Every briefing is saved and searchable, with trends and PDF export. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L16029">index.html<span class="ln">:16029</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L16095">index.html<span class="ln">:16095</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L16862">index.html<span class="ln">:16862</span></a></span></p></div>
+<div><h3>At a glance</h3><p>One line each for calendar, sports, trips, money and rentals at the top of Today. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L8054">index.html<span class="ln">:8054</span></a></span></p></div>
+<div><h3>Histories built over time</h3><p>Prices for fares, rentals and saved clothes, collected on a schedule. A chat can’t go back and collect them. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/flights/refresh-rentals.js#L13">flights/refresh-rentals.js<span class="ln">:13</span></a> <a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/lib/shopping-core.js#L260">lib/shopping-core.js<span class="ln">:260</span></a></span></p></div>
+<div><h3>Works offline</h3><p>The app opens from the copy on your device. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/sw.js#L2">sw.js<span class="ln">:2</span></a></span></p></div>
+</div>
+
+<h2>The assistant can’t read Daybook on its own</h2>
+<p class="basis">Its scheduled morning brief runs in the cloud and can’t sign in, and your briefings need a sign-in to read. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/firestore.rules#L46-L49">firestore.rules<span class="ln">:46–49</span></a></span> Two feeds are open without one: the sports file and the published Numbers. For anything else, Share briefing copies the day as plain text for you to paste. <span class="refs"><a class="ref" href="https://github.com/bobbynacario-design/bobdailybriefing/blob/689dcbe08c0eb0020455641947ca200674253e5f/index.html#L15365">index.html<span class="ln">:15365</span></a></span> Anthropic says saved 1Password sign-ins are coming to Duet, which could change this.</p>
+
+<h2>How this was checked</h2>
+<ul class="basis">
+<li>The code is commit 689dcbe, which is what the live site was serving on 25 December 2026 (version 421). Every line reference links to that commit.</li>
+<li>I read the code only. I didn’t open the signed-in app or your saved data.</li>
+<li>Costs come from Daybook’s own cost ledger for 10 to 24 December, read on 24 December. The reading habit in row 7 comes from the same review.</li>
+<li>Duet’s abilities come from <a href="https://claude.com/blog/claude-duet">Anthropic’s launch page</a>. I didn’t test them, or check that Duet is available in the Philippines.</li>
+<li>I read Ausgrid’s outage list twice on 25 December, from a laptop. GitHub’s servers already read another page on the same site, but the outage address itself hasn’t been tried from there. From the regulator I opened the 2024–25 and 2025–26 files for those 13 networks, but no other network’s. I also read the Powercor, AusNet and SA Power Networks planning reports for their codes. SA’s doesn’t list them.</li>
+<li>The database rules file in this repository is a reference copy. The live rules are kept with SonicVault, and I didn’t check those.</li>
+</ul>
+</div>
+</body>
+</html>
