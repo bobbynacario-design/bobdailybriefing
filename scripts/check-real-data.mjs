@@ -376,6 +376,13 @@ if (fl && flights && Array.isArray(flights.offers)) {
     const s = /On Scout you saved (nothing|(\d+):)/.exec(ov.body);
     check('Scout: saved events match his Save taps counted by hand', s && (saved.length ? Number(s[2]) === saved.length : s[1] === 'nothing'), 'by hand ' + saved.length + ' · overview ' + (s ? s[2] || 0 : 'not found'));
 
+    // Every session he is Going to is on Today the day before it, counted from the log itself.
+    const calItems = Object.values((scoutCalendar && scoutCalendar.items) || {}).map(ScoutCore.calendarItem).filter(Boolean);
+    const onPage = ScoutCore.restore(scoutLatest && scoutLatest.items).concat(calItems), log = (scoutCpe && scoutCpe.entries) || {};
+    const coming = entries.filter((e) => e.status === 'planned' && e.date > today && !(choices[e.id] && choices[e.id].hidden));
+    const silent = coming.filter((e) => { const eve = new Date(Date.parse(e.date) - 86400000).toISOString().slice(0, 10); return !ScoutCore.reminders(onPage, choices, eve, log).some((r) => r.item.id === e.id && (r.label === 'Going' || r.label === 'Register by')); });
+    check('Scout: every session he is Going to is on Today the day before', !silent.length, coming.length + ' planned' + (silent.length ? '; missing: ' + silent.map((e) => e.date).join(', ') : ''));
+
     // A published time moved to Manila by hand: [the Manila day, HH:MM] or null.
     const ZONES = {PHT: 480, PHST: 480, AEDT: 660, AEST: 600, ACDT: 630, ACST: 570, AWST: 480, NZDT: 780, NZST: 720, EDT: -240, EST: -300, CDT: -300, PDT: -420, UTC: 0, GMT: 0, BST: 60};
     const manila = (day, time, zone) => {

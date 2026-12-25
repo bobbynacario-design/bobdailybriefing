@@ -83,3 +83,12 @@ test("Scout reads the IIA's webinars: date, CPE hours and title, then each webin
   const nextDay=await S.collect(fetchImpl,"2026-11-05",{ms:1000,sources:[iia]});
   assert.ok(nextDay.events.some(e=>e.title.startsWith('Coordinated')),'the Nov 4 US session is retained on its Nov 5 Manila date');
 });
+test("a stand-in page that answers 200 is a failed read, not an empty calendar", async () => {
+  const blank = async () => ({ok: true, status: 200, text: async () => "<html><body>We will be back soon</body></html>"});
+  const out = await S.collect(blank, "2026-12-26", {ms: 1000});
+  assert.deepEqual(out.sources.map((s) => s.ok), [false, false, false, false]);
+  const iia = S.SOURCES.find((s) => s.id === "iia-webinars"), aicla = S.SOURCES.find((s) => s.id === "aicla"), anziif = S.SOURCES[0];
+  assert.throws(() => S.parseIia("<p>Down for maintenance</p>", iia), /webinar list not found/);
+  assert.throws(() => S.parseTribe({message: "error"}, aicla), /no event list/);assert.throws(() => S.parseSxa({}, anziif), /no result list/);
+  assert.deepEqual(S.parseTribe({events: []}, aicla), [], "a real empty answer is empty");assert.deepEqual(S.parseSxa({Results: []}, anziif), []);
+});

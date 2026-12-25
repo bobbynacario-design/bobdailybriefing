@@ -28,7 +28,7 @@ async function makeScout(db, uid) {
   const read = async prefix => { const s=await db.collection(BRIEFINGS_COLL).doc(prefix+uid).get(); return s.exists?s.data():{}; };
   // The calendar refreshes alongside the search, so a build is never older than its listings.
   const calendarRun=refreshScoutCalendar(db,uid).catch(e=>{logger.warn('Scout calendar not refreshed',{message:e.message});return null;});
-  const [profile,prefs,saved,accountsDoc,previous]=await Promise.all([loadProfile(db,uid),read('scout-prefs-'),read('scout-saved-'),read('accounts-').catch(()=>({})),read('scout-latest-')]);
+  const [profile,prefs,saved,accountsDoc,previous,cpe]=await Promise.all([loadProfile(db,uid),read('scout-prefs-'),read('scout-saved-'),read('accounts-').catch(()=>({})),read('scout-latest-'),read('cpe-').catch(()=>({}))]);
   // His insurers and solicitors name the work-lane organisers to look for.
   const kept=cleanAccounts(accountsDoc.accounts),accounts=kept.length?kept:DEFAULT_ACCOUNTS;
   const response=await fetch('https://api.openai.com/v1/responses',{
@@ -53,8 +53,10 @@ async function makeScout(db, uid) {
   const fresh=checked.filter(v=>{if(v.lane!=='work'||!listed.has(v.url))return true;ScoutCore.drop(stats,v.lane,'calendar');return false;});
   const checks=ScoutCore.kept(stats,fresh),day=phtDateKey();
   if(raw.items.length&&!fresh.length){logger.warn('Scout: nothing passed the checks',checks);throw new HttpsError('internal','No opportunities passed source and date checks. Your previous shortlist is kept.');}
-  // Earlier picks roll on until they end, keeping when each was first seen.
-  const items=ScoutCore.rollPicks(previous.items,fresh,day);
+  // Earlier picks roll on until they end, keeping when each was first seen. One
+  // found again at another link is merged, never the copy he saved or logged.
+  const mine=v=>!!(saved.items||{})[v.id]||!!ScoutCore.cpeIdFor(cpe.entries,v);
+  const items=ScoutCore.rollPicks(previous.items,fresh,day,mine);
   const result={uid,kind:'scout-latest',items,checks,startedOn:previous.startedOn||day,generatedAt:new Date().toISOString(),week:WeeklyReviewCore.weekStart(day)};
   await db.collection(BRIEFINGS_COLL).doc('scout-latest-'+uid).set(result);
   return result;

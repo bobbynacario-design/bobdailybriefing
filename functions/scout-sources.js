@@ -118,7 +118,8 @@ function sxaQuery(html) {
   return q ? {s: q.s, itemid: q.itemid, v: q.v, o: q.defaultSortOrder || "Anziif Date,Ascending"} : null;
 }
 function parseSxa(json, src) {
-  return ((json && json.Results) || []).map((r) => {
+  if (!json || !Array.isArray(json.Results)) throw new Error("no result list in the answer");
+  return json.Results.map((r) => {
     const h = String(r.Html || "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<svg[\s\S]*?<\/svg>/gi, "");
     const pick = (re) => { const m = re.exec(h); return m ? plain(m[1]) : ""; };
     const title = pick(/class="(?:field-title|event-title)"[^>]*>([\s\S]*?)<\/h[1-6]>/);
@@ -138,7 +139,8 @@ function parseSxa(json, src) {
 
 // AICLA (WordPress, The Events Calendar): a JSON list with local start times and zones.
 function parseTribe(json, src) {
-  return ((json && json.events) || []).map((e) => {
+  if (!json || !Array.isArray(json.events)) throw new Error("no event list in the answer");
+  return json.events.map((e) => {
     const title = plain(e.title), venue = plain(e.venue && e.venue.venue), city = plain(e.venue && e.venue.city), desc = plain(e.description);
     const online = /webinar|online|virtual|zoom|teams|live ?stream/i.test(title + " " + venue);
     const start = Core.date(String(e.start_date || "").slice(0, 10)), end = Core.date(String(e.end_date || "").slice(0, 10)) || start;
@@ -156,8 +158,10 @@ function parseTribe(json, src) {
 // credits (archived recordings have no date and are left out); the full title
 // is the card image's alt text. A webinar's own page gives its time in US time.
 function parseIia(html, src) {
-  const seen = {};
-  return String(html || "").split('<div class="article-wrap">').slice(1).map((card) => {
+  const seen = {}, cards = String(html || "").split('<div class="article-wrap">').slice(1);
+  // A stand-in page also answers 200: with no cards at all, it was not the listing.
+  if (!cards.length) throw new Error("webinar list not found on the page");
+  return cards.map((card) => {
     const pick = (re) => { const m = re.exec(card); return m ? plain(m[1]) : ""; };
     let link = ""; try { link = new URL((/href="([^"]+)"/.exec(card) || [])[1], src.origin).href; } catch (e) { link = ""; }
     const when = parseWhen(pick(/class="res-article-date"[^>]*>(?:\s*<img[^>]*>)?\s*([^<]+)</));
