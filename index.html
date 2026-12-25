@@ -4228,6 +4228,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
           <div><div class="command-delivery-title">Morning delivery</div><div class="command-delivery-status" id="command-delivery-status">Muted until enabled on this device</div></div>
           <div class="command-settings-actions" id="command-delivery-actions"></div>
         </div>
+        <div class="command-settings-note" id="command-delivery-check" style="white-space:pre-line" hidden></div>
         <div class="command-delivery-grid">
           <div class="command-delivery-card">
             <span class="command-delivery-label">Quiet hours · PHT</span>
@@ -5567,6 +5568,7 @@ function readPushNotes() {
     var cache = got[0];
     return Promise.all([cache.keys(), got[1].getNotifications()]).then(function(found) {
       var showing = found[1].map(function(n) { return n.tag; });
+      pushLook(found[0].filter(function(key) { return key.url.indexOf('/push-note/') > 0; }).length + ' noted, ' + showing.length + ' on the phone\u2019s list');
       return Promise.all(found[0].filter(function(key) {
         var tag = key.url.split('/push-note/')[1];
         return tag && showing.indexOf(decodeURIComponent(tag)) < 0;
@@ -5579,17 +5581,55 @@ function readPushNotes() {
   }).then(function(notes) {
     var last = notes.filter(function(n) { return n && n.tap && Date.now() - n.at < 86400000; }).sort(function(a, b) { return b.at - a.at; })[0];
     if (!last || !countPushTap(last.tap)) return false;
+    pushLog('tap worked out, opening ' + last.url);
     openFromServiceWorker({type: 'daybook-open', url: new URL(last.url, window.location.href.split('#')[0]).href});
     return true;
-  }).catch(function() { return false; });
+  }).catch(function(error) { pushLook('look failed: ' + (error && error.message || error)); return false; });
+}
+
+// The Notification check under Morning delivery (iPhone only): what the page
+// and the worker saw around the last pushes. Kept on the phone, never sent. Added
+// 25 Dec 2026 to find why a tap did not open its page; remove once that is settled.
+var _pushLook = '';
+function pushLook(what) { if (what !== _pushLook) { _pushLook = what; pushLog(what); } }
+function pushCheckOn() { return navigator.standalone === true || /iPhone|iPad/.test(navigator.userAgent || ''); }
+function pushLog(what) {
+  if (!pushCheckOn()) return;
+  try {
+    var rows = JSON.parse(localStorage.getItem('daybook_push_log') || '[]');
+    rows.push({at: Date.now(), what: what});
+    localStorage.setItem('daybook_push_log', JSON.stringify(rows.slice(-24)));
+  } catch (e) {}
+}
+function renderPushCheck() {
+  var el = document.getElementById('command-delivery-check');
+  if (!el || !pushCheckOn() || !window.caches) return Promise.resolve();
+  var meta = document.querySelector('meta[name="app-version"]'), rows = [];
+  try { rows = JSON.parse(localStorage.getItem('daybook_push_log') || '[]'); } catch (e) {}
+  return Promise.all([window.caches.keys(), window.caches.open('bob-briefing-tap').then(function(cache) {
+    return cache.keys().then(function(keys) {
+      return Promise.all(keys.filter(function(key) { return key.url.indexOf('/push-log/') > 0; }).map(function(key) {
+        return cache.match(key).then(function(hit) { return hit.json(); }).catch(function() { return null; });
+      }));
+    });
+  })]).then(function(got) {
+    var files = got[0].filter(function(name) { return name.indexOf('bob-briefing-shell-') === 0; }).map(function(name) { return name.split('-').pop(); });
+    var log = rows.concat(got[1].filter(Boolean)).sort(function(a, b) { return b.at - a.at; }).slice(0, 14);
+    el.textContent = ['Notification check \u00b7 page ' + (meta ? meta.content.slice(0, 6) : 'unknown') + ' \u00b7 files ' + (files.join(', ') || 'none') + ' \u00b7 installed app ' + (navigator.standalone === true ? 'yes' : 'no')].concat(log.map(function(row) {
+      return new Date(row.at).toLocaleTimeString('en-GB', {timeZone: 'Asia/Manila'}) + ' ' + row.what;
+    })).join('\n');
+    el.hidden = false;
+  }).catch(function(error) { el.textContent = 'Notification check failed: ' + (error && error.message || error); el.hidden = false; });
 }
 
 // The phone's list can lag behind the tap: look again for a few seconds each
 // time Daybook comes to the front, and after sign-in.
 var _pushTapTimers = [];
-function watchPushTap() {
+function watchPushTap(event) {
+  _pushLook = '';
+  pushLog(document.visibilityState === 'hidden' ? 'left Daybook' : !event ? 'signed in' : event.type === 'focus' ? 'focus' : 'came to the front');
   _pushTapTimers.forEach(clearTimeout);
-  _pushTapTimers = document.visibilityState === 'hidden' ? [] : [0, 1000, 3000, 6000].map(function(ms) { return setTimeout(readPushNotes, ms); });
+  _pushTapTimers = document.visibilityState === 'hidden' ? [] : [0, 1000, 3000, 6000].map(function(ms) { return setTimeout(function() { readPushNotes().then(renderPushCheck); }, ms); });
 }
 document.addEventListener('visibilitychange', watchPushTap);
 window.addEventListener('focus', watchPushTap);
@@ -10514,6 +10554,7 @@ function renderCommandDeliveryControls() {
       ? 'One Morning 5 push each morning from 06:00 PHT, and later only for a meeting about to start. Tap to mute. Send test, quiet hours and thresholds are under Personal priority controls.'
       : 'Tap to get the Morning 5 as one notification each morning on this device, from 06:00 PHT.';
   }
+  renderPushCheck();
   var audit = document.getElementById('command-delivery-audit');
   var entries = commandPreferences.deliveryState.audit || [];
   if (audit) audit.innerHTML = entries.length ? entries.slice(0, 8).map(function (entry) {
