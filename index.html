@@ -5513,6 +5513,7 @@ function onSignedIn() {
   }
   consumePushTap();
   consumeBriefingDeliveryMute();
+  watchPushTap();
   renderInvitesPanel();  // the owner's Invites card on Help; hidden for anyone else
   loadAboutProfile();    // his profile, for the copied AI prompt; About you renders it
   navFromHash();  // open the deep-linked tab (e.g. a shared #sports link)
@@ -5520,17 +5521,60 @@ function onSignedIn() {
   if (!location.hash || location.hash === '#today') trackUse('page_today');
 }
 
-// A push tap opens Daybook with ?from=push (sw.js notificationclick): count it
-// as push_open, then take the mark off the address so a reload doesn't count again.
+// A push tap opens Daybook with ?from=push&tap=<id> (sw.js notificationclick): count
+// it as push_open, then take the mark off the address so a reload doesn't count again.
 function consumePushTap() {
   var url;
   try { url = new URL(window.location.href); } catch (e) { return false; }
   if (url.searchParams.get('from') !== 'push') return false;
-  trackUse('push_open');
+  countPushTap(url.searchParams.get('tap'));
   url.searchParams.delete('from');
+  url.searchParams.delete('tap');
   history.replaceState(null, '', url.pathname + url.search + url.hash);
   return true;
 }
+
+// One tap can reach the page three ways: the address, the worker's message, and
+// the note below. Whichever comes first counts it; the id marks it as counted.
+var _pushTapId = '';
+function countPushTap(id) {
+  if (id) {
+    var last = _pushTapId;
+    try { last = localStorage.getItem('daybook_push_tap') || last; } catch (e) {}
+    if (last === id) return false;
+    _pushTapId = id;
+    try { localStorage.setItem('daybook_push_tap', id); } catch (e) {}
+  }
+  trackUse('push_open');
+  return true;
+}
+
+// The iPhone raises the installed app on a push tap without moving or telling it
+// (25 Dec 2026), so the worker also leaves a note (sw.js leaveTapNote). It is taken
+// once. One left over two minutes ago still counts, but no longer moves the page.
+function readPushTapNote() {
+  if (!window.caches || !window._firebaseUid) return Promise.resolve(false);
+  return window.caches.open('bob-briefing-tap').then(function(cache) {
+    return cache.match('./push-tap').then(function(hit) {
+      if (!hit) return false;
+      return cache.delete('./push-tap').then(function(mine) { return mine ? hit.json() : null; }).then(function(note) {
+        if (!note || !note.tap || !countPushTap(note.tap)) return false;
+        if (Date.now() - note.at < 120000) openFromServiceWorker({type: 'daybook-open', url: note.url});
+        return true;
+      });
+    });
+  }).catch(function() { return false; });
+}
+
+// The page can be in front before the worker has written its note: look again
+// for a few seconds each time Daybook comes to the front, and after sign-in.
+var _pushTapTimers = [];
+function watchPushTap() {
+  _pushTapTimers.forEach(clearTimeout);
+  _pushTapTimers = document.visibilityState === 'hidden' ? [] : [0, 1000, 3000, 6000].map(function(ms) { return setTimeout(readPushTapNote, ms); });
+}
+document.addEventListener('visibilitychange', watchPushTap);
+window.addEventListener('focus', watchPushTap);
 
 function consumeBriefingDeliveryMute() {
   var requested = false;
@@ -17649,7 +17693,7 @@ function openFromServiceWorker(message) {
   var base = here.href.split('#')[0].split('?')[0];
   if (url.origin !== here.origin || url.href.indexOf(base.replace(/[^\/]*$/, '')) !== 0) return false;
   // The tap is counted here, so the mark never reaches the address.
-  if (url.searchParams.get('from') === 'push') { trackUse('push_open'); url.searchParams.delete('from'); }
+  if (url.searchParams.get('from') === 'push') { countPushTap(url.searchParams.get('tap')); url.searchParams.delete('from'); url.searchParams.delete('tap'); }
   if (url.pathname === here.pathname && url.search === here.search) here.hash = url.hash;
   else here.href = url.href;
   return true;
