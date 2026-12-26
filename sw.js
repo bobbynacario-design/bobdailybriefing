@@ -2,7 +2,7 @@
    The app page opens from the cache and refreshes behind itself (openShell);
    other requests of Daybook's own are network-first, with the cache as the
    offline fallback. Firebase and Google auth traffic always bypasses the cache. */
-var CACHE_NAME = 'bob-briefing-shell-v424';
+var CACHE_NAME = 'bob-briefing-shell-v425';
 
 var briefingMessaging = null;
 try {
@@ -46,17 +46,7 @@ function showPush(data) {
       {action: 'mute', title: 'Mute delivery'}
     ],
     data: {url: url, tap: tap}
-  }).then(function() { return leavePushNote(tag, {url: url, tap: tap, at: Date.now()}); })
-    .then(function() { return logPush('shown ' + tag); });
-}
-// What this worker did, for the Notification check on Today (index.html
-// renderPushCheck). Cleared with the notes after a day.
-function logPush(what) {
-  var at = Date.now(), row = {at: at, what: what + ' (worker ' + CACHE_NAME.split('-').pop() + ')'};
-  return Promise.resolve().then(function() { return caches.open(PUSH_NOTES); }).then(function(cache) {
-    return cache.put(new URL('./push-log/' + at + '-' + what.split(' ')[0], self.registration.scope).href,
-      new Response(JSON.stringify(row), {headers: {'Content-Type': 'application/json'}}));
-  }).catch(function() {});
+  }).then(function() { return leavePushNote(tag, {url: url, tap: tap, at: Date.now()}); });
 }
 function pushNoteUrl(tag) { return new URL('./push-note/' + encodeURIComponent(tag), self.registration.scope).href; }
 function leavePushNote(tag, note) {
@@ -75,7 +65,6 @@ function leavePushNote(tag, note) {
 }
 // Swiped away without a tap: not a tap, where the browser says so.
 self.addEventListener('notificationclose', function(event) {
-  event.waitUntil(logPush('swiped-away reported'));
   event.waitUntil(caches.open(PUSH_NOTES).then(function(cache) { return cache.delete(pushNoteUrl(event.notification.tag)); }).catch(function() {}));
 });
 
@@ -155,7 +144,6 @@ self.addEventListener('message', function(event) {
 // slow load is refused), then moved; a window this worker cannot move is told
 // to go there itself (index.html openFromServiceWorker).
 self.addEventListener('notificationclick', function(event) {
-  event.waitUntil(logPush('tap-reported to the worker'));
   event.notification.close();
   var scope = self.registration.scope;
   var target = new URL(event.notification.data && event.notification.data.url || './#command', scope);

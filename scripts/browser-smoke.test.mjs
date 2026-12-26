@@ -569,9 +569,6 @@ test('signed in, as on the iPhone: a tapped push opens the Morning 5 and counts 
   await page.waitForFunction(() => _usage.counts.push_open);
   await front(); await page.waitForTimeout(1300);
   assert.deepEqual(await state(), {taps: 1, page: 'page-today'}, 'counted once, on the Morning 5');
-  const check = await page.evaluate(async () => { await renderPushCheck(); return document.getElementById('command-delivery-check').textContent; });
-  assert.match(check, new RegExp('^Notification check · page .+ · files ' + cacheName.split('-').pop()));
-  ['came to the front', '1 noted, 1 on the phone’s list', 'tap worked out, opening ./#command', 'shown morning-1 (worker '].forEach(line => assert.ok(check.includes(line), line + ' in ' + check));
   assert.deepEqual(errors, []);
   await context.close();
 });

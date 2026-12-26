@@ -359,7 +359,7 @@ test('a member gets the member view: the AI controls hide, the notes show, nothi
 });
 test('Command: the Morning push switch shows the delivery state, and waits for preferences to load',async()=>{
   const calls=[];
-  const {context,element}=environment(['renderCommandDeliveryControls','toggleCommandDelivery'],{renderPushCheck(){},esc:v=>String(v ?? ''),commandSources:['Radar'],commandAuditTime:()=>'',commandPrefsAvailable:false,
+  const {context,element}=environment(['renderCommandDeliveryControls','toggleCommandDelivery'],{esc:v=>String(v ?? ''),commandSources:['Radar'],commandAuditTime:()=>'',commandPrefsAvailable:false,
     commandPreferences:{delivery:{enabled:false,quietStart:'22:00',quietEnd:'06:00',sourceThresholds:{}},deliveryState:{audit:[]}}});
   context.enableCommandDelivery=async()=>{calls.push('enable');context.commandPreferences.delivery.enabled=true;};
   context.muteCommandDelivery=async()=>{calls.push('mute');context.commandPreferences.delivery.enabled=false;};
@@ -1957,15 +1957,11 @@ test('each push shown leaves one note per tag, with the id its tap will carry; o
   await context.showPush({title:'Your Morning 5 is ready',signature:'morning-2026-12-25',url:'./#command'});
   const notes=()=>[...store.keys()].filter(k=>k.includes('/push-note/')).sort();
   assert.deepEqual(notes(),[SCOPE+'push-note/morning-2026-12-25',SCOPE+'push-note/soon-a%7Cb%2Fc']); assert.equal(store.has(SCOPE+'push-tap'),false);
-  // What the worker did, for the Notification check, with the version that did it.
-  const log=()=>[...store].filter(([k])=>k.includes('/push-log/')).map(([,v])=>JSON.parse(v).what);
-  const version=/CACHE_NAME = '[^']*-(v\d+)'/.exec(readFileSync(new URL('../sw.js',import.meta.url),'utf8'))[1];
-  assert.ok(log().includes('shown morning-2026-12-25 (worker '+version+')'),log().join());
   const note=JSON.parse(store.get(SCOPE+'push-note/morning-2026-12-25'));
   assert.equal(note.tap,shown[2].data.tap,'the note is for the push now on the list'); assert.notEqual(shown[0].data.tap,shown[2].data.tap); assert.equal(note.url,'./#command'); assert.ok(Date.now()-note.at<5000);
   assert.deepEqual([shown[0].tag,shown[0].renotify,shown[0].actions.length,shown[0].body],['morning-2026-12-25',true,2,'x'],'shown as before');
   const done=[]; handlers.notificationclose({notification:{tag:'soon-a|b/c'},waitUntil:p=>{done.push(p);}}); await Promise.all(done);
-  assert.deepEqual(notes(),[SCOPE+'push-note/morning-2026-12-25'],'swiped away is not a tap'); assert.ok(log().some(w=>/^swiped-away/.test(w)));
+  assert.deepEqual(notes(),[SCOPE+'push-note/morning-2026-12-25'],'swiped away is not a tap');
   // Noted only once it is on the list, and a full disk never costs the push.
   const refused=pushWorker(async()=>{throw new TypeError('no permission');}); await assert.rejects(refused.context.showPush({title:'T'})); assert.equal(refused.store.size,0);
   const full=pushWorker(); full.context.caches.open=async()=>{throw new Error('full');}; await full.context.showPush({title:'T'}); assert.equal(full.shown.length,1);
@@ -2186,10 +2182,10 @@ test('a page opened by a push tap counts it once and takes the mark off the addr
   assert.deepEqual(used,['push_open','push_open']);
 });
 test('on the iPhone, a push gone from the phone’s list was tapped: counted once, and its page opens',async()=>{
-  const used=[], opened=[], looks=[], store=new Map(); let showing=[];
+  const used=[], opened=[], store=new Map(); let showing=[];
   const cache={keys:async()=>[...store.keys()].map(url=>({url})),match:async k=>{const v=store.get(k.url);return v&&{json:async()=>v};},delete:async k=>store.delete(k.url)};
   const navigator={standalone:true,serviceWorker:{getRegistration:async()=>({getNotifications:async()=>showing.map(tag=>({tag}))})}};
-  const {context}=environment(['readPushNotes','countPushTap'],{URL,navigator,pushLook:w=>looks.push(w),pushLog:w=>looks.push(w),_pushTapId:'',_firebaseUid:'u',location:{href:SCOPE+'#sports'},caches:{open:async()=>cache},trackUse:name=>used.push(name),openFromServiceWorker:m=>opened.push(m.url)});
+  const {context}=environment(['readPushNotes','countPushTap'],{URL,navigator,_pushTapId:'',_firebaseUid:'u',location:{href:SCOPE+'#sports'},caches:{open:async()=>cache},trackUse:name=>used.push(name),openFromServiceWorker:m=>opened.push(m.url)});
   const leave=(tag,tap,age=0,url='./#command')=>store.set(SCOPE+'push-note/'+encodeURIComponent(tag),{url,tap,at:Date.now()-age});
   const read=()=>context.readPushNotes();
   assert.equal(await read(),false,'no push, nothing happens');
@@ -2207,26 +2203,10 @@ test('on the iPhone, a push gone from the phone’s list was tapped: counted onc
   leave('morning-4','e'); context._firebaseUid=null; assert.equal(await read(),false,'kept until he is signed in'); context._firebaseUid='u';
   navigator.standalone=undefined; assert.equal(await read(),false,'elsewhere the browser reports the tap'); assert.equal(store.size,1);
   navigator.standalone=true; context.caches={open:async()=>{throw new Error('blocked');}}; assert.equal(await read(),false,'no cache, no error');
-  assert.deepEqual([looks[0],looks[1],looks.at(-1)],['0 noted, 0 on the phone’s list','1 noted, 1 on the phone’s list','look failed: blocked']); assert.ok(looks.includes('tap worked out, opening ./#command'));
-});
-test('the Notification check shows the version and what page and worker saw, on an iPhone only',async()=>{
-  const at=Date.UTC(2026,11,25,12,19,50), saved={}, navigator={standalone:true};
-  const cache={keys:async()=>[{url:SCOPE+'push-log/1-shown'},{url:SCOPE+'push-note/x'}],match:async()=>({json:async()=>({at:at+1000,what:'shown test (worker v9)'})})};
-  const {context,element}=environment(['renderPushCheck','pushLog','pushLook','pushCheckOn'],{navigator,_pushLook:'',localStorage:{getItem:k=>saved[k]||null,setItem:(k,v)=>{saved[k]=v;}},
-    caches:{keys:async()=>['bob-briefing-shell-v9','bob-briefing-tap','pokerhq-shell-v1'],open:async()=>cache}});
-  context.document.querySelector=()=>({content:'abcdef123456'});
-  const el=element('command-delivery-check'); el.hidden=true;
-  saved.daybook_push_log=JSON.stringify([{at,what:'left Daybook'},{at:at+5000,what:'came to the front'}]);
-  await context.renderPushCheck();
-  assert.equal(el.hidden,false); assert.deepEqual(el.textContent.split('\n'),['Notification check · page abcdef · files v9 · installed app yes','20:19:55 came to the front','20:19:51 shown test (worker v9)','20:19:50 left Daybook']);
-  context.pushLook('1 noted, 0 on the list'); context.pushLook('1 noted, 0 on the list'); assert.equal(JSON.parse(saved.daybook_push_log).length,3,'the same look is written once');
-  for(let i=0;i<40;i++) context.pushLog('x'); assert.equal(JSON.parse(saved.daybook_push_log).length,24);
-  navigator.standalone=false; navigator.userAgent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)'; await context.renderPushCheck(); assert.match(el.textContent,/installed app no/,'a Safari tab says so');
-  navigator.userAgent='Mozilla/5.0 (Windows NT 10.0)'; el.hidden=true; const before=saved.daybook_push_log; context.pushLog('y'); await context.renderPushCheck(); assert.equal(el.hidden,true); assert.equal(saved.daybook_push_log,before,'nothing kept or shown elsewhere');
 });
 test('Daybook checks for a tapped push each time it comes to the front, and for a few seconds after',()=>{
   const timers=new Map(); let n=0;
-  const {context}=environment(['watchPushTap'],{_pushTapTimers:[],_pushLook:'',pushLog(){},readPushNotes:async()=>{},renderPushCheck(){},setTimeout:(fn,ms)=>{timers.set(++n,ms);return n;},clearTimeout:id=>timers.delete(id)});
+  const {context}=environment(['watchPushTap'],{_pushTapTimers:[],readPushNotes(){},setTimeout:(fn,ms)=>{timers.set(++n,ms);return n;},clearTimeout:id=>timers.delete(id)});
   context.document.visibilityState='visible'; context.watchPushTap(); context.watchPushTap();
   assert.deepEqual([...timers.values()],[0,1000,3000,6000],'one set of looks at a time');
   context.document.visibilityState='hidden'; context.watchPushTap(); assert.equal(timers.size,0);
