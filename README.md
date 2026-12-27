@@ -276,9 +276,10 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   (12 at most, 25 reports each). Later briefings are compared with it by the
   words they share, weighted by how rare each is in the last 30 briefings: a
   clear match joins by itself, a doubtful one asks first, and **Not this story**
-  keeps a wrong one out (`lib/story-follow.js`). The build's prompt names
-  the eight most recently active, so the model looks for news on them and labels
-  a story that continues one (`follows`, kept only when it is an id the prompt
+  keeps a wrong one out (`lib/story-follow.js`). The build's prompt lists
+  them all: the model searches for news on the eight most recently active, spends
+  no search on the rest (the panel says which those are), and labels
+  a story that continues any of them (`follows`, kept only when it is an id the prompt
   listed); a labelled story asks first, however different its wording.
 - **Command Center** — a zero-extra-cost cross-feed “Morning 5” and attention
   queue. It ranks current briefing items, Radar setups, Markets changes, open

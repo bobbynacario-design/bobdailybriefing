@@ -486,6 +486,15 @@ test('signed in, phone width: following a story marks its next report, asks abou
   assert.deepEqual(await page.evaluate(() => Object.keys(window.saved)), []);
   const counts = await page.evaluate(() => window._usage.counts);
   assert.deepEqual([counts.card_follow, counts.follow_add, counts.follow_not, counts.follow_timeline, counts.follow_stop], [1, 1, 1, 2, 2]);
+  // Nine followed: the quietest is shown last, and said to be left out of the searches.
+  await page.evaluate(() => { window.saved = Object.fromEntries(Array.from({length:9}, (_, i) => ['f'+i, {headline:'Followed story '+i, body:'', day:'2026-12-0'+(i+1), at:i, updates:[], not:[]}])); resetStoryFollows(); applyStoryFollows(); });
+  await page.locator('#follow-list > summary').click();
+  const rows = page.locator('#follow-list > .follow-row');
+  assert.equal(await rows.count(), 10);
+  assert.match(await rows.nth(8).innerText(), /Followed story 0[^]*Not searched for now\. Still marked if news on it turns up\./);
+  assert.equal(await page.getByText('Not searched for now').locator('visible=true').count(), 1);
+  assert.match(await rows.nth(9).innerText(), /searches for the 8 stories with the latest reports/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors.filter(e => !/offline/.test(e)), []);
   await context.close();
 });
