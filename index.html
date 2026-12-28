@@ -2648,6 +2648,11 @@ summary.flights-group{font-size:14px}
 .dec-live-econ{margin-top:.5rem;padding-top:.45rem;border-top:1px solid var(--rim);font-family:var(--sans);font-size:11.5px;color:var(--txt2);display:flex;gap:.9rem;flex-wrap:wrap}
 .dec-live-cat{margin-top:.45rem;font-size:11.5px;line-height:1.55;color:var(--txt3)}
 .dec-live-drift{margin-top:.5rem;padding:.45rem .55rem;border-radius:var(--r-sm);font-size:11.5px;line-height:1.5;background:var(--red-dim);border:1px solid rgba(232,92,92,.28);color:var(--txt2)}
+.open-call{border-top:1px solid var(--rim)}.open-call:last-child{border-bottom:1px solid var(--rim)}
+.open-call>summary{display:flex;align-items:center;gap:.4rem .8rem;flex-wrap:wrap;padding:.6rem 0;cursor:pointer}
+.open-call-name{font-family:var(--serif);font-size:16px;font-weight:700;color:var(--txt);min-width:3.4rem;overflow-wrap:anywhere}.open-call>summary>.decision-mini{min-width:8rem}
+.open-call-review{margin-left:auto;font-size:12px;color:var(--txt2)}.open-call-review.none{color:var(--amber)}
+.open-call>.decision-row{border:0;background:none;padding:0 0 .8rem;margin:0}.open-call .decision-asset,.open-call .decision-top>.decision-mini{display:none}
 .decision-review-hint{font-size:12px;line-height:1.6;color:var(--txt2);margin:-.15rem 0 .65rem}
 @media(max-width:960px){.decision-deck{grid-template-columns:1fr}.decision-pulse{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){.decision-grid{grid-template-columns:1fr 1fr}.decision-wide{grid-column:span 2}}
@@ -5015,6 +5020,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
       <summary class="help-h"><svg class="ico" aria-hidden="true"><use href="#i-decisions"/></svg> Called it? &amp; the meeting brief</summary>
       <ul>
         <li><b>Called it?</b> — every decision keeps the conviction (1–5) you gave it. When its <b>Review on</b> date comes, the row asks whether the read <b>Held</b>, <b>Broke</b> or stayed <b>Unclear</b> (or <b>Check in a week</b>). A call logged from Radar gets that date by itself, two weeks on; change it with <b>Edit</b>. When a share has split since you logged it, the old price is shown on today’s scale and the row says so. A question opened from an insight is settled by its answer; a market call keeps its status.</li>
+        <li><b>Open Calls</b> on Decisions lists every call still open that is not already under Today’s Calls or Needs Review: when you logged it, how it has moved and when it is due for review. Tap one to review it, edit it or close it out. A call with <b>no review date</b> never comes up by itself, so it can be reviewed there at any time.</li>
         <li>The <b>Called it?</b> panel on Decisions compares how your very-sure, fairly-sure and tentative reads turned out, and says plainly whether being sure has meant being right. Conviction is compared band against band, never treated as a probability. Your weekly read sees the verdicts you gave that week.</li>
         <li><b>Meeting brief</b> — on Evidence, name a client, insurer or topic and tap <b>Build brief</b>. It gathers your last six weeks on it (briefing stories, dossiers, saved evidence, notes, decisions; at most six of any one kind), says what it used, searches the web for what is new, and gives where things stand, what happened lately (each with its source), your threads, three questions to ask and one thing to watch afterwards.</li>
         <li><b>Your threads</b> keep straight whose words are whose: <b>you noted</b> is only for your own notes and journal, a dossier or page is <b>you saved…</b>, and a briefing story is at most <b>your briefing flagged…</b>. The watch item only gives a date a source states.</li>
@@ -11632,7 +11638,9 @@ function buildDecisionStats(entries) {
   };
   entries.forEach(function (e) {
     var action = e.action || 'watched';
-    stats[action] = (stats[action] || 0) + 1;
+    // The action is 'took', the tile's count is 'taken': it read 0 until 28 Dec 2026.
+    var tally = action === 'took' ? 'taken' : action;
+    stats[tally] = (stats[tally] || 0) + 1;
     var status = e.status || 'open';
     stats[status] = (stats[status] || 0) + 1;
     var src = e.source || 'manual';
@@ -11946,7 +11954,9 @@ function decisionVerdictHtml(e) {
   var cls = {held:'rel-high', broke:'rel-low', unclear:'rel-med'};
   if (VERDICT_LABELS[e.verdict]) return '<div class="decision-verdict"><b>Called it?</b> ' + decisionPill(VERDICT_LABELS[e.verdict], cls[e.verdict]) + (e.verdictDate ? ' <span class="decision-mini">' + esc(shortDayLabel(e.verdictDate)) + '</span>' : '') + '</div>';
   var open = (e.status || 'open') !== 'closed', due = open && e.reviewDate && e.reviewDate <= manilaDateKey();
-  if (!due && !(open && decisionIsInsight(e))) return '';
+  // A call nobody dated never comes due, so it can be reviewed from the next day on.
+  var undated = open && !e.reviewDate && (e.createdDate || '') < manilaDateKey();
+  if (!due && !undated && !(open && decisionIsInsight(e))) return '';
   var id = esc(e.id), btn = function(verdict, label) { return '<button class="btn-sec" onclick="setDecisionVerdict(\'' + id + '\',\'' + verdict + '\')">' + label + '</button>'; };
   return '<div class="decision-verdict"><b>Called it?</b> Did the read hold' + (e.invalidator ? ' — wrong if ' + esc(String(e.invalidator).slice(0, 140)) : '') + '?' +
     '<div class="decision-buttons">' + btn('held','Held') + btn('broke','Broke') + btn('unclear','Unclear') + btn('later','Check in a week') + '</div></div>';
@@ -12067,6 +12077,32 @@ function renderDecisionPanel(title, rows, sub, extraClass) {
     (rows.length ? rows.map(decisionRow).join('') : '<div class="decision-empty">Nothing here yet.</div>') +
   '</div>';
 }
+// ── Open calls ──
+// A watched call had no row on this page until its review date, and the four
+// logged before calls were given one (20 Dec 2026) had none to wait for: they
+// counted in the Open Book and could not be opened, reviewed or closed. Every
+// open call the lists above do not show, one line each, undated ones first.
+function decisionOpenCalls(entries, shown) {
+  return entries.filter(function (e) { return (e.status || 'open') !== 'closed' && shown.indexOf(e) < 0; })
+    .sort(function (a, b) {
+      var ka = (a.verdict ? '2' : a.reviewDate ? '1' + a.reviewDate : '0') + (a.createdDate || ''), kb = (b.verdict ? '2' : b.reviewDate ? '1' + b.reviewDate : '0') + (b.createdDate || '');
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+}
+function decisionOpenCallHtml(e) {
+  var L = decisionLive(e), move = L ? (L.pnlPct != null ? L.pnlPct : L.assetMove) : null;
+  var flags = !L ? '' : (L.drift === 'weakened' ? decChip('setup weakened', 'bad') : '') + (L.belowStop ? decChip('below stop', 'bad') : '');
+  var review = VERDICT_LABELS[e.verdict] ? 'read ' + VERDICT_LABELS[e.verdict] : e.reviewDate ? 'review ' + shortDayLabel(e.reviewDate) : 'no review date';
+  return '<details class="open-call"><summary><span class="open-call-name">' + esc(e.asset || 'Untitled') + '</span>' +
+    '<span class="decision-mini">' + esc((e.action || 'watched') + ' ' + shortDayLabel(e.createdDate)) + '</span>' +
+    (move == null ? '' : '<span class="dec-live-move">' + jSign(move) + '</span>') + flags +
+    '<span class="open-call-review' + (e.reviewDate || e.verdict ? '' : ' none') + '">' + esc(review) + '</span></summary>' + decisionRow(e) + '</details>';
+}
+function decisionOpenCallsHtml(rows, above) {
+  if (!rows.length) return '';
+  return '<div class="decision-panel"><div class="decision-panel-title">Open Calls<span>' + rows.length + (above ? ' more' : '') +
+    ' &middot; tap one to review or close it</span></div>' + rows.map(decisionOpenCallHtml).join('') + '</div>';
+}
 function renderDecisions() {
   ensureDecisionMistakeOptions();
   var out = document.getElementById('decisions-out');
@@ -12094,14 +12130,16 @@ function renderDecisions() {
       return (e.status || 'open') !== 'closed' && ((e.reviewDate && e.reviewDate <= today && !e.verdict) || (e.action === 'took' && (e.createdDate || '') !== today));
     });
     var closed = decisionEntries.filter(function (e) { return (e.status || 'open') === 'closed'; });
-    if (sub) sub.textContent = todaysCalls.length + ' today / ' + needsReview.length + ' needs review / ' + stats.closed + ' closed';
     var openCalls = decisionEntries.filter(function (e) { return (e.status || 'open') !== 'closed'; });
+    var otherOpen = decisionOpenCalls(openCalls, todaysCalls.concat(needsReview));
+    if (sub) sub.textContent = todaysCalls.length + ' today / ' + needsReview.length + ' needs review / ' + openCalls.length + ' open / ' + stats.closed + ' closed';
     out.innerHTML = decisionPulseHtml(stats, todaysCalls.length, needsReview.length) +
       '<div class="decision-deck">' +
         '<div>' +
           decisionOpenBookHtml(decisionOpenBook(openCalls)) +
           renderDecisionPanel("Today's Calls", todaysCalls, 'captured from Radar or manual notes') +
-          renderDecisionPanel('Needs Review', needsReview, 'older taken calls still open', 'warn') +
+          renderDecisionPanel('Needs Review', needsReview, 'review date reached, or taken and still open', 'warn') +
+          decisionOpenCallsHtml(otherOpen, openCalls.length - otherOpen.length) +
           renderDecisionPanel('Closed / Learned', closed.slice(0, 16), 'latest reviewed decisions', 'learned') +
         '</div>' +
         '<div>' + calledItHtml(calledItSummary(decisionEntries, today)) + decisionVsRadarHtml(stats, decisionRadarJournal) +

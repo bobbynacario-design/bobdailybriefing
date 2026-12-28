@@ -1001,6 +1001,9 @@ test('a read due for review gets one-tap verdicts; an insight is settled by its 
   const due=context.decisionVerdictHtml(decisions[0]);
   assert.ok(due.includes('wrong if The record is produced') && due.includes("setDecisionVerdict('q1','held')") && due.includes('Check in a week'));
   assert.equal(context.decisionVerdictHtml({id:'x',status:'open',source:'radar',reviewDate:'2026-10-09'}),'','a market call not yet due has no buttons');
+  assert.ok(context.decisionVerdictHtml({id:'x',status:'open',source:'radar',createdDate:'2026-09-20'}).includes('Check in a week'),'one nobody dated can be reviewed at any time');
+  assert.equal(context.decisionVerdictHtml({id:'x',status:'open',source:'radar',createdDate:'2026-09-26'}),'','but not on the day it is logged');
+  assert.equal(context.decisionVerdictHtml({id:'x',status:'closed',source:'radar',createdDate:'2026-09-20'}),'','nor once closed');
   assert.ok(context.decisionVerdictHtml({id:'x',verdict:'broke',verdictDate:'2026-09-24'}).includes('<pill rel-low>broke</pill>'));
   await context.setDecisionVerdict('q1','held');
   assert.equal(saved[0].verdict,'held'); assert.equal(saved[0].verdictDate,'2026-09-26');
@@ -2976,4 +2979,43 @@ test('a closed call is graded across a split, and one closed before it is unchan
 test('the page loads the split list and keeps its script for offline',()=>{
   assert.match(html,/<script src="\.\/lib\/share-splits\.js"><\/script>/); assert.match(html,/doc\(db, COLL, 'radar-splits'\)/);
   assert.match(readFileSync(new URL('../sw.js',import.meta.url),'utf8'),/'\.\/lib\/share-splits\.js',/);
+});
+
+// Open calls (28 Dec 2026): five of his calls were open and none had a row on
+// Decisions; four of them had no review date, so none ever would.
+const OPEN_NAMES=['renderDecisions','decisionOpenCalls','decisionOpenCallHtml','decisionOpenCallsHtml','renderDecisionPanel','decisionRow','decisionVerdictHtml','decisionIsInsight','decisionLinkedText','decisionPill','radarStatusClass','decisionOutcomeOf','buildDecisionStats'];
+const openCall=(asset,createdDate,extra)=>({id:'dec-'+asset+'-'+createdDate,asset,createdDate,source:'radar',action:'watched',direction:'none',status:'open',conviction:3,reviewDate:'',verdict:'',linkedSignal:{date:createdDate,status:'forming',score:80},...extra});
+async function openPage(entries) {
+  const names=[...new Set([...SPLIT_NAMES.filter(n=>n!=='loadDecisionMarketContext'),...OPEN_NAMES])];
+  const {context,element}=environment(names,{decisionRadarLive:{SOXX:{symbol:'SOXX',close:141.72,stop:138.18,status:'forming',score:54},AMD:{symbol:'AMD',close:481.58,stop:500,status:'invalidated',score:30}},decisionRadarAsOf:'2026-12-24',decisionSplits:null,decisionDatedCache:{},
+    decisionRefPrice:Object.fromEntries(entries.filter(e=>e.ref).map(e=>[e.id,{px:e.ref,src:'logged',split:1}])),DECISION_STATUS_RANK:{invalidated:0,forming:1,confirmed:2},DECISION_MISTAKE_LABELS:{none:'None'},VERDICT_LABELS:{held:'held',broke:'broke',unclear:'unclear'},decisionEntries:[],decisionRadarJournal:null,
+    manilaDateKey:()=>'2026-12-28',ensureDecisionMistakeOptions:()=>{},fbLoadDecisions:async()=>entries,loadDecisionMarketContext:async()=>{},decisionPulseHtml:s=>'<pulse>'+s.taken+'/'+s.skipped+'/'+s.watched+'</pulse>',decisionOpenBook:()=>({}),decisionOpenBookHtml:()=>'',calledItHtml:()=>'',calledItSummary:()=>({}),decisionVsRadarHtml:()=>'',decisionPatternDeckHtml:()=>''});
+  vm.runInContext(readFileSync(new URL('../lib/share-splits.js',import.meta.url),'utf8'),context);
+  const label=html.indexOf('var DECISION_REF_LABEL = {');vm.runInContext(html.slice(label,html.indexOf('};',label)+2),context);
+  context.shortDayLabel=day=>day; // the real label adds the year once it is not this one
+  await context.renderDecisions();
+  return {out:element('decisions-out').innerHTML,sub:element('decisions-sub').textContent};
+}
+const openRows=out=>[...out.matchAll(/<details class="open-call">.*?<span class="open-call-name">(.*?)<\/span>.*?<span class="open-call-review( none)?">(.*?)<\/span><\/summary>/g)].map(m=>m[1]+' | '+m[3]+(m[2]||''));
+test('every open call has a row on Decisions, once: undated first, then by review date, then the reviewed',async()=>{
+  const entries=[openCall('ETH','2026-12-24',{reviewDate:'2027-01-10'}),openCall('AMD','2026-11-12',{ref:585.69}),openCall('SOXX','2026-10-02',{ref:196.2}),openCall('SMH','2026-10-02',{verdict:'broke',verdictDate:'2026-12-20'}),
+    openCall('AVGO','2026-12-10',{reviewDate:'2026-12-24'}),openCall('NVDA','2026-12-28',{reviewDate:'2027-01-11'}),openCall('XOM','2026-10-15',{status:'closed',closedDate:'2026-11-29'}),openCall('PWR','2026-12-01',{action:'took'})];
+  const {out,sub}=await openPage(entries);
+  assert.deepEqual(openRows(out),['SOXX | no review date none','AMD | no review date none','ETH | review 2027-01-10','SMH | read broke']);
+  entries.forEach(e=>assert.equal(out.split('data-command-id="decision-'+e.id+'"').length-1,1,e.asset+' is on the page once'));
+  assert.match(out,/Open Calls<span>4 more &middot; tap one/); assert.equal(sub,'1 today / 2 needs review / 7 open / 1 closed');
+  assert.match(out,/<pulse>1\/0\/7<\/pulse>/,'a call he took is counted as taken');
+});
+test('an open call shows its move and what broke, and opens to review or close it',async()=>{
+  const {out}=await openPage([openCall('AMD','2026-11-12',{ref:585.69}),openCall('SOXX','2026-10-02',{ref:196.2})]);
+  const row=name=>out.split('<details class="open-call">').find(r=>r.includes('open-call-name">'+name+'<')),line=name=>row(name).split('</summary>')[0];
+  assert.match(line('SOXX'),/watched 2026-10-02/); assert.match(line('SOXX'),/-27\.8%/); assert.doesNotMatch(line('SOXX'),/dec-chip/);
+  assert.match(line('AMD'),/-17\.8%/); assert.match(line('AMD'),/setup weakened/); assert.match(line('AMD'),/below stop/);
+  ["setDecisionVerdict('dec-SOXX-2026-10-02','held')","setDecisionVerdict('dec-SOXX-2026-10-02','later')","closeOutDecision('dec-SOXX-2026-10-02')","editDecision('dec-SOXX-2026-10-02')"].forEach(part=>assert.ok(row('SOXX').includes(part),part));
+  assert.match(out,/Open Calls<span>2 &middot; tap one/);
+});
+test('a note outside Radar still gets a row, its title is escaped, and with nothing open there is no panel',async()=>{
+  const {out}=await openPage([openCall('A <b>claims</b> gap','2026-12-01',{source:'manual',linkedSignal:null,reviewDate:'2027-01-05'})]);
+  assert.deepEqual(openRows(out),['A &lt;b&gt;claims&lt;/b&gt; gap | review 2027-01-05']); assert.doesNotMatch(out.split('</summary>')[0],/dec-live-move/);
+  assert.doesNotMatch((await openPage([openCall('XOM','2026-10-15',{status:'closed'})])).out,/Open Calls/);
 });
