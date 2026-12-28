@@ -186,6 +186,24 @@ test('August replaces July as a new observation, and July stays as history (Phas
   assert.equal(r.snapshot.watch[0].expectedBy, '2026-10-28');
 });
 
+test('a one-digit day is read: the 6 January release is next, then published, and overdue the day after', async () => {
+  // How the ABS lists it: November on 6/01/2027, before December on 27/01/2027.
+  const span = (day, title) => 'Next Release ' + day + '<br><span class="future-release">Consumer Price Index, Australia, ' + title;
+  const asListed = PAGE.replace(span('30/09/2026', 'August 2026'), span('6/01/2027', 'November 2026')).replace(span('28/10/2026', 'September 2026'), span('27/01/2027', 'December 2026'));
+  assert.notEqual(asListed, PAGE);
+  assert.deepEqual(cpi.parseReleasePage(asListed).next, { date: '2027-01-06', title: 'Consumer Price Index, Australia, November 2026' });
+  const waiting = await cpi.fetchCpi({ fetch: source({ page: asListed }).fetch, now: '2027-01-05T21:15:00Z' });
+  assert.equal(waiting.status.expectedBy, '2027-01-06');
+  const late = await cpi.fetchCpi({ fetch: source({ page: asListed }).fetch, now: '2027-01-06T21:15:00Z' });
+  assert.equal(late.status.state, 'overdue');
+  assert.match(late.status.detail, /listed Consumer Price Index, Australia, November 2026 for 2027-01-06/);
+  // The page's own "Released" date is written the same way, and must not block it.
+  const released = PAGE.replace('Released</div><div class="field__item"> 26/08/2026', 'Released</div><div class="field__item"> 6/01/2027');
+  assert.notEqual(released, PAGE);
+  assert.equal(cpi.parseReleasePage(released).publishedAt, '2027-01-06');
+  for (const bad of ['31/02/2027', '6/13/2027', '0/01/2027']) assert.equal(cpi.parseReleasePage(PAGE.replace(/Next Release [\d/]+/g, 'Next Release ' + bad)).next, null, bad);
+});
+
 test('the registry entry carries the agreed bounds, freshness and cadence (D-E4)', async () => {
   assert.deepEqual(cpiSeries.bounds, { min: -3, max: 12, maxChange: 1.5 });
   assert.equal(cpiSeries.freshnessDays, 50);

@@ -50,11 +50,13 @@ function monthYear(text) {
   const i = m ? MONTHS.indexOf(m[1]) : -1;
   return i < 0 ? null : { month: i + 1, year: Number(m[2]), name: m[1] + ' ' + m[2] };
 }
-// "26/08/2026" -> "2026-08-26", or null.
+// "26/08/2026" -> "2026-08-26", or null. The ABS writes a day before the 10th with
+// one digit ("6/01/2027"), which a two-digit rule skipped: November 2026's release
+// on 6 January was missed and the one after it, 27 January, taken as next.
 function isoFromDmy(text) {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(text).trim());
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(text).trim());
   if (!m) return null;
-  const iso = m[3] + '-' + m[2] + '-' + m[1];
+  const iso = m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
   const d = new Date(iso + 'T00:00:00Z');
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : null;
 }
@@ -104,7 +106,7 @@ function parseReleasePage(html) {
   // The next release, as the ABS states it (G8). Optional: a page without one
   // still publishes, with no expected date.
   let next = null;
-  const n = /Next Release (\d{2}\/\d{2}\/\d{4})\s*<br\s*\/?>\s*<span class="future-release">([^<]+)<\/span>/.exec(html);
+  const n = /Next Release (\d{1,2}\/\d{1,2}\/\d{4})\s*<br\s*\/?>\s*<span class="future-release">([^<]+)<\/span>/.exec(html);
   if (n && isoFromDmy(n[1])) next = { date: isoFromDmy(n[1]), title: textOf(n[2]) };
 
   return {

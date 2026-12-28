@@ -60,6 +60,12 @@ test('the June 2026 release page and the Data API read as the ABS wrote them', (
   assert.deepEqual(wpi.parseApiCsv(CSV, '2026-Q2'), { 'D/10': '3.6', 'TOT/10': '3.2', 'TOT/20': '3.2', 'E/10': '3.3' });
 });
 
+test('a one-digit day is read, as the ABS writes days before the 10th', () => {
+  const page = PAGE.replace('Next Release 18/11/2026', 'Next Release 3/03/2027');
+  assert.notEqual(page, PAGE);
+  assert.equal(wpi.parseReleasePage(page).next.date, '2027-03-03');
+});
+
 test('three fact-verified, cross-checked, plausible records from one page read and one API read', async () => {
   const src = source();
   const out = await fetchAll(src, T1);
