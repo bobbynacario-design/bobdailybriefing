@@ -23,6 +23,7 @@ import {execFileSync, spawnSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import path from 'node:path';
 import vm from 'node:vm';
+import {sourceProblems, sourceNames} from '../lib/source-checks.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(path.join(root, 'functions', 'package.json'));
@@ -115,6 +116,11 @@ Object.entries(health.feeds || {}).sort().forEach(([name, f]) => {
     const stem = p.slice(0, p.lastIndexOf('_') + 1);
     return ids.length > 2 && stem.length > 4 ? stem + '* (' + ids.length + ')' : ids.join(', ');
   };
+  // A source that errors or times out keeps its series "published", so it shows
+  // only in the run record (lib/source-checks.js has the rule and the reason).
+  const {stopped, never} = sourceProblems(((health.feeds || {}).grounding || {}).checks);
+  stopped.forEach((s) => warn('grounding:source:' + s.source, 'Numbers not read since ' + phtTime(s.since) + ' (' + s.runs + ' runs): ' + sourceNames(s) + '. ' + s.reasons.join(' · ')));
+  never.forEach((s) => info('Numbers never read automatically: ' + sourceNames(s) + '. ' + s.reasons.join(' · ')));
   if (stuck.length) warn('grounding:watch', 'Numbers not published (' + stuck.length + '): ' + Object.entries(why).map(([k, ids]) => names(ids) + ' ' + k).join(' · '));
 }
 
