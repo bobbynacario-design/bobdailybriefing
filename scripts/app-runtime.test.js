@@ -2306,7 +2306,9 @@ test('PSE mood, lists and board: weak breadth, lows nearest first, links only fo
   assert.doesNotMatch(moves,/X&lt;Y/,'an older close is not one of today’s moves');
   assert.ok(moves.indexOf('>ICT<')<moves.indexOf('>SMPH<'),'risers before fallers');
 });
-test('PSE watchlist: rows from the board or the list, a buy-below line, missing codes named, alerts only for the latest close',()=>{
+test('PSE watchlist: rows from the board or the list, a buy-below line, missing codes named, alerts only for the latest close',t=>{
+  // Fixed clock: a day label carries its year outside this year (shortDayLabel).
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-10-12T10:00:00Z')});
   const esc=v=>String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
   const {context:c}=environment(['jSign','phRet','pesoPx','pesoShort','pseDay','pseDocLink','pseNewsHtml','pseStar','pseStockRow','pseDividendLine','pseYieldDetails','pseWatchHtml'],{esc});
   vm.runInContext('var PSE_CODE = /^[A-Z0-9]{1,8}$/;',c);
