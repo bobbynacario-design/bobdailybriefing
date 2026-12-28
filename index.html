@@ -67,6 +67,7 @@ Object.keys(window).filter(function(key) { return /^fbLoad/.test(key) && key !==
 <script src="./lib/story-runs-core.js"></script>
 <script src="./lib/story-follow.js"></script>
 <script src="./lib/calls-score-core.js"></script>
+<script src="./lib/share-splits.js"></script>
 <script src="./lib/lifestyle-core.js"></script>
 <script src="./lib/life-records-core.js"></script>
 <script src="./lib/weekly-review-ui.js"></script>
@@ -1265,6 +1266,19 @@ window.fbLoadRadarByDate = async function(dateKey) {
     return snap.exists() ? snap.data() : null;
   } catch(e) {
     console.error('Radar-by-date load failed (' + dateKey + '):', e);
+    return null;
+  }
+};
+
+// The share splits since a Radar price was stored (briefings-bob/radar-splits,
+// written by radar/refresh-radar.js, no uid). Null on any failure: old prices
+// are then shown as they were stored.
+window.fbLoadRadarSplits = async function() {
+  try {
+    var snap = await getDoc(doc(db, COLL, 'radar-splits'));
+    return snap.exists() ? snap.data() : null;
+  } catch(e) {
+    console.error('Share splits load failed:', e);
     return null;
   }
 };
@@ -5000,7 +5014,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
     <details class="help-card">
       <summary class="help-h"><svg class="ico" aria-hidden="true"><use href="#i-decisions"/></svg> Called it? &amp; the meeting brief</summary>
       <ul>
-        <li><b>Called it?</b> — every decision keeps the conviction (1–5) you gave it. When its <b>Review on</b> date comes, the row asks whether the read <b>Held</b>, <b>Broke</b> or stayed <b>Unclear</b> (or <b>Check in a week</b>). A call logged from Radar gets that date by itself, two weeks on; change it with <b>Edit</b>. A question opened from an insight is settled by its answer; a market call keeps its status.</li>
+        <li><b>Called it?</b> — every decision keeps the conviction (1–5) you gave it. When its <b>Review on</b> date comes, the row asks whether the read <b>Held</b>, <b>Broke</b> or stayed <b>Unclear</b> (or <b>Check in a week</b>). A call logged from Radar gets that date by itself, two weeks on; change it with <b>Edit</b>. When a share has split since you logged it, the old price is shown on today’s scale and the row says so. A question opened from an insight is settled by its answer; a market call keeps its status.</li>
         <li>The <b>Called it?</b> panel on Decisions compares how your very-sure, fairly-sure and tentative reads turned out, and says plainly whether being sure has meant being right. Conviction is compared band against band, never treated as a probability. Your weekly read sees the verdicts you gave that week.</li>
         <li><b>Meeting brief</b> — on Evidence, name a client, insurer or topic and tap <b>Build brief</b>. It gathers your last six weeks on it (briefing stories, dossiers, saved evidence, notes, decisions; at most six of any one kind), says what it used, searches the web for what is new, and gives where things stand, what happened lately (each with its source), your threads, three questions to ask and one thing to watch afterwards.</li>
         <li><b>Your threads</b> keep straight whose words are whose: <b>you noted</b> is only for your own notes and journal, a dossier or page is <b>you saved…</b>, and a briefing story is at most <b>your briefing flagged…</b>. The watch item only gives a date a source states.</li>
@@ -5647,7 +5661,7 @@ function clearPrivateSession() {
   if (window.resetDaybookCalendar) window.resetDaybookCalendar();
   if (window.resetWeeklyReview) window.resetWeeklyReview();
   decisionEntries = []; decisionEditingId = null; decisionLinkedSignal = null; decisionDatedCache = {};
-  decisionRadarJournal = null; decisionRadarLive = null; decisionRefPrice = {};
+  decisionRadarJournal = null; decisionRadarLive = null; decisionRefPrice = {}; decisionSplits = null;
   _currentData = null; commandLoadToken++; commandLoadedAt = 0; commandCenterData = null; commandCenterInputs = null;
   commandPreferences = normalizeCommandPreferences(null); commandPrefsAvailable = false;
   sportsCachedData = null; _miroCachedData = null; _miroCachedJournal = null;
@@ -10951,7 +10965,8 @@ var decisionLinkedSignal = null;
 var decisionRadarJournal = null; // radar-journal, for the you-vs-radar panel
 var decisionRadarLive = null;    // {SYMBOL: signal} from the latest radar doc
 var decisionRadarAsOf = null;    // asOf of that doc
-var decisionRefPrice = {};       // decision id -> {px, src}
+var decisionRefPrice = {};       // decision id -> {px, src, split}: px on today's share scale
+var decisionSplits = null;       // share splits on record, null until loaded
 var decisionDatedCache = {};     // run date 'YYYY-MM-DD' -> {asOf, sig} | null
 var DECISION_STATUS_RANK = { invalidated: 0, forming: 1, confirmed: 2 };
 // Cap how far back a sparkline reaches. Each calendar day in the span is one
@@ -11017,15 +11032,24 @@ async function loadDecisionMarketContext(entries) {
       decisionRadarAsOf = lm.asOf;
     }
   }
+  if (!decisionSplits && window.fbLoadRadarSplits) {
+    var splitDoc = await window.fbLoadRadarSplits().catch(function () { return null; });
+    // Prices worked out before the list arrived are worked out again.
+    if (splitDoc && Array.isArray(splitDoc.splits)) { decisionSplits = splitDoc.splits; decisionRefPrice = {}; }
+  }
   var universe = decisionRadarLive || {};
   var need = {};
   entries.forEach(function (e) {
     if (decisionRefPrice[e.id]) return;
-    var ep = decisionNum(e.entryPrice);
-    if (ep) { decisionRefPrice[e.id] = { px: ep, src: 'entry' }; return; }
-    var snap = e.linkedSignal && e.linkedSignal.close;
-    if (snap != null) { decisionRefPrice[e.id] = { px: Number(snap), src: 'logged' }; return; }
     var sym = (e.asset || '').toUpperCase();
+    var snap = decisionLoggedPrice(e);
+    var ep = decisionNum(e.entryPrice);
+    if (ep) {
+      var ef = ShareSplits.typedFactorFor(decisionSplits, sym, ep, e.createdDate, snap && snap.px);
+      decisionRefPrice[e.id] = { px: ep / ef, src: 'entry', split: ef };
+      return;
+    }
+    if (snap) { decisionRefPrice[e.id] = { px: snap.px, src: 'logged', split: snap.split }; return; }
     var d = e.createdDate || '';
     // Only worth a read if the radar actually tracks this asset.
     if (sym && universe[sym] && /^\d{4}-\d{2}-\d{2}$/.test(d)) need[d] = 1;
@@ -11043,11 +11067,28 @@ async function loadDecisionMarketContext(entries) {
   entries.forEach(function (e) {
     if (decisionRefPrice[e.id]) return;
     var rec = decisionDatedCache[e.createdDate || ''];
-    var s = rec && rec.sig[(e.asset || '').toUpperCase()];
-    if (s && s.close != null) decisionRefPrice[e.id] = { px: Number(s.close), src: 'backfill' };
+    var sym = (e.asset || '').toUpperCase(), s = rec && rec.sig[sym];
+    if (s && s.close != null) {
+      var bf = decisionSplitFactor(sym, s.close, rec.asOf || e.createdDate);
+      decisionRefPrice[e.id] = { px: Number(s.close) / bf, src: 'backfill', split: bf };
+    }
   });
 }
 
+// ── share splits ──
+// A price stored before a split is on the old scale (SOXX: 588.61 on 2 Oct is
+// 196.20 in the shares trading since the 3-for-1 of 5 Nov 2026). Every stored
+// price is brought to today's scale before it is compared (lib/share-splits.js).
+function decisionSplitFactor(sym, px, day) {
+  return ShareSplits.factorFor(decisionSplits, sym, px, day);
+}
+// The price Radar showed when the call was logged, on today's scale.
+function decisionLoggedPrice(e) {
+  var raw = e.linkedSignal && e.linkedSignal.close;
+  if (raw == null) return null;
+  var f = decisionSplitFactor((e.asset || '').toUpperCase(), raw, e.linkedSignal.date || e.createdDate);
+  return { px: Number(raw) / f, split: f };
+}
 // Close series for one call, decision date -> today, from the cached dated
 // docs. Keyed on each doc's asOf so weekend runs (which carry Friday's close)
 // dedupe. Today's live close is appended when it is newer than any cached doc.
@@ -11064,7 +11105,7 @@ function decisionSeries(e) {
     var key = rec.asOf || runDate;
     if (key < d0 || seen[key]) return;
     seen[key] = 1;
-    out.push({ d: key, c: Number(s.close) });
+    out.push({ d: key, c: Number(s.close) / decisionSplitFactor(sym, s.close, key) });
   });
   var live = (decisionRadarLive || {})[sym];
   if (live && live.close != null) {
@@ -11108,12 +11149,12 @@ function decisionBenchSymbol(e) {
 function decisionCloseOn(dateKey, sym) {
   var hit = decisionNearestRun(dateKey);
   var s = hit && hit.rec.sig[sym];
-  return (s && s.close != null) ? { px: Number(s.close), date: hit.date } : null;
+  return (s && s.close != null) ? { px: Number(s.close) / decisionSplitFactor(sym, s.close, hit.rec.asOf || hit.date), date: hit.date } : null;
 }
 function decisionBenchOn(dateKey, benchSym) {
   var hit = decisionNearestRun(dateKey);
   var v = hit && hit.rec.bm && hit.rec.bm[benchSym];
-  return v == null ? null : Number(v);
+  return v == null ? null : Number(v) / decisionSplitFactor(benchSym, v, hit.rec.asOf || hit.date);
 }
 
 // Returns null when the call is not gradeable (not closed, off-radar, or no
@@ -11129,8 +11170,9 @@ function gradeDecision(e) {
   var exitDate = e.closedDate || '';
   var exit = decisionNum(e.exitPrice);
   var exitSrc = exit ? 'typed' : null;
+  var hit = exitDate ? decisionCloseOn(exitDate, sym) : null;
+  if (exit) exit = exit / ShareSplits.typedFactorFor(decisionSplits, sym, exit, exitDate, hit && hit.px);
   if (!exit && exitDate) {
-    var hit = decisionCloseOn(exitDate, sym);
     if (hit) {
       exit = hit.px;
       // Name the date the price actually came from — the exit day itself may
@@ -11157,10 +11199,11 @@ function gradeDecision(e) {
     assetReturn: assetReturn, benchReturn: benchReturn, excess: excess,
     benchSym: benchSym, outcome: outcome,
     beatBenchmark: excess == null ? null : excess > 0,
-    ref: ref.px, refSrc: ref.src, exit: exit, exitSrc: exitSrc,
+    ref: ref.px, refSrc: ref.src, split: ref.split || 1, exit: exit, exitSrc: exitSrc,
     heldDays: (e.createdDate && exitDate) ? Math.max(0,
       Math.round((decDayMs(exitDate) - decDayMs(e.createdDate)) / 86400000)) : null,
-    pnlAbs: (ep && sz) ? decRound((exit - ep) * sz * dir, 2) : null
+    // Shares bought before a split have since multiplied by it.
+    pnlAbs: (ep && sz) ? decRound((exit - ref.px) * sz * (ref.split || 1) * dir, 2) : null
   };
 }
 // Manual entry wins over the computed grade — Bob may have exited somewhere the
@@ -11225,7 +11268,7 @@ function decisionLive(e) {
   var dir = e.direction === 'short' ? -1 : (e.direction === 'long' ? 1 : 0);
   var o = {
     symbol: sym, px: px, asOf: decisionRadarAsOf,
-    ref: ref ? ref.px : null, refSrc: ref ? ref.src : null,
+    ref: ref ? ref.px : null, refSrc: ref ? ref.src : null, split: (ref && ref.split) || 1,
     days: decisionDaysOpen(e), dir: dir,
     assetMove: null, pnlPct: null, pnlAbs: null, rMultiple: null,
     statusNow: now.status || '',
@@ -11248,13 +11291,16 @@ function decisionLive(e) {
     // "watched / none" call has no P&L — showing one would be inventing a trade.
     if (dir !== 0) o.pnlPct = decRound(o.assetMove * dir, 1);
   }
-  var ep = decisionNum(e.entryPrice), sz = decisionNum(e.size);
-  if (px != null && ep && sz && dir !== 0) o.pnlAbs = decRound((px - ep) * sz * dir, 2);
+  // The entry he typed, on today's scale; shares bought before a split have
+  // since multiplied by it, so the size does too.
+  var ep = ref && ref.src === 'entry' ? ref.px : null, sz = decisionNum(e.size);
+  if (px != null && ep && sz && dir !== 0) o.pnlAbs = decRound((px - ep) * sz * o.split * dir, 2);
   // R-multiple only for longs: the radar's stop is min(priorLow, SMA20), a
   // long-side level, so it is meaningless as risk for a short.
   var stopThen = e.linkedSignal && e.linkedSignal.stop;
   if (dir === 1 && px != null && ep && stopThen != null) {
-    var risk = ep - Number(stopThen);
+    var logged = decisionLoggedPrice(e);
+    var risk = ep - Number(stopThen) / (logged ? logged.split : 1);
     if (risk > 0) o.rMultiple = decRound((px - ep) / risk, 2);
   }
   var rNow = DECISION_STATUS_RANK[o.statusNow], rThen = DECISION_STATUS_RANK[o.statusThen];
@@ -11770,6 +11816,7 @@ function decisionLiveHtml(L) {
   }
   if (L.days != null) head += '<span class="dec-live-note">' + L.days + 'd open</span>';
   if (L.refSrc) head += '<span class="dec-live-note">' + DECISION_REF_LABEL[L.refSrc] + '</span>';
+  if (ShareSplits.note(L.split)) head += '<span class="dec-live-note">' + esc(ShareSplits.note(L.split)) + '</span>';
 
   var chips = [];
   if (L.drift === 'weakened') chips.push(decChip('setup ' + esc(L.statusThen) + ' &rarr; ' + esc(L.statusNow), 'bad'));
@@ -11843,7 +11890,7 @@ function decisionGradeHtml(e, g) {
   var econ = [];
   if (g.pnlAbs != null) econ.push('P&amp;L ' + decMoney(g.pnlAbs));
   econ.push('<span class="feed-age">' + esc(DECISION_REF_LABEL[g.refSrc] || 'ref') +
-    ' &middot; exit: ' + esc(g.exitSrc || '?') + '</span>');
+    ' &middot; exit: ' + esc(g.exitSrc || '?') + (ShareSplits.note(g.split) ? ' &middot; ' + esc(ShareSplits.note(g.split)) : '') + '</span>');
   return '<div class="dec-live"><div class="dec-live-head">' + head + '</div>' +
     (chips.length ? '<div class="dec-live-chips">' + chips.join('') + '</div>' : '') +
     '<div class="dec-live-econ">' + econ.join('') + '</div></div>';

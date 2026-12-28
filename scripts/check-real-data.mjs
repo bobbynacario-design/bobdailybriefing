@@ -682,6 +682,31 @@ if (notesDoc) {
   warn('Draft a note so far', all.length + ' drafted, ' + used.length + ' opened in mail' + (used.length ? ', average changed ' + Math.round(used.reduce((s, n) => s + (Number(n.changed) || 0), 0) / used.length * 100) + '%' : ''));
 }
 
+// Share splits: the stored runs either side of each one on record show the price
+// falling by that ratio, and no other stored price jumps like a split between
+// two runs. Read straight from the runs, without the adjusted bars Radar uses.
+const splitsDoc = await get(COLL, 'radar-splits');
+if (!splitsDoc) warn('Share splits', 'no list yet; the next Radar run writes it');
+else {
+  const {FieldPath} = require('firebase-admin/firestore');
+  const from = [new Date(now - 21 * 86400000).toISOString().slice(0, 10)].concat(splitsDoc.splits.map((s) => s.lastAsOf)).sort()[0];
+  const runs = (await db.collection(COLL).where(FieldPath.documentId(), '>=', 'radar-' + from).where(FieldPath.documentId(), '<=', 'radar-' + today).get()).docs.map((d) => d.data());
+  const jumps = [];
+  const before = {};
+  runs.forEach((run) => (run.signals || []).filter((s) => s.close > 0 && s.theme !== 'Crypto').forEach((s) => {
+    const was = before[s.symbol], day = s.dataAsOf || run.asOf;
+    if (was && (was.close / s.close > 1.7 || s.close / was.close > 1.7)) jumps.push({symbol: s.symbol, from: was.day, to: day, times: was.close / s.close});
+    before[s.symbol] = {close: s.close, day};
+  }));
+  splitsDoc.splits.filter((s) => s.ratio >= 2).forEach((s) => {
+    const j = jumps.find((x) => x.symbol === s.symbol && x.from <= s.lastAsOf && x.to >= s.firstAsOf);
+    check('Share split: ' + s.symbol + ' ' + s.label + ' shows in the stored prices', j && Math.abs(j.times / s.ratio - 1) < 0.2, j ? 'fell ' + j.times.toFixed(2) + ' times between ' + j.from + ' and ' + j.to : 'no such jump');
+  });
+  const missed = jumps.filter((j) => !splitsDoc.splits.some((s) => s.symbol === j.symbol && j.from <= s.lastAsOf && j.to >= s.firstAsOf));
+  check('Share splits: no jump in the stored prices is left out', !missed.length, missed.length ? missed.map((j) => j.symbol + ' ' + j.from + ' to ' + j.to).join(', ') : runs.length + ' runs read');
+  check('Share splits: every step was one we know', !(splitsDoc.unclear || []).length, (splitsDoc.unclear || []).map((u) => u.symbol + ' x' + u.step).join(', '));
+}
+
 const failed = results.filter((r) => !r.ok);
 results.forEach((r) => console.log((r.warn ? 'WARN ' : r.ok ? 'ok   ' : 'FAIL ') + r.name + (r.detail ? ' — ' + r.detail : '')));
 console.log('\n' + (results.length - failed.length) + ' of ' + results.length + ' passed' + (failed.length ? '; ' + failed.length + ' FAILED' : '') + ' · ' + today);

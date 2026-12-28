@@ -2931,3 +2931,49 @@ test('Help says in one line what happened to the Clothing stylist’s picks, nex
   assert.equal(context.stylistUseLine(u({pick_seen:60,pick_open:4,pick_save:2,pick_pass:1,pick_bought:1,shelf_seen:8,deal_open:9})),
     'Clothing stylist’s picks: 60 seen · 4 opened at the store · 2 saved · 1 Not for me · 1 bought. Best-made list on days without picks: 8 seen · 0 opened at the store. Full list: 9 opened.');
 });
+
+// Share splits (28 Dec 2026): his SOXX call logged at 588.61 on 2 Oct read as
+// 76% down after the 3-for-1 of 5 Nov, when the fund had fallen 28%.
+const SPLIT_NAMES=['decisionSignalMap','decDayMs','decisionSpanDates','loadDecisionMarketContext','decisionSplitFactor','decisionLoggedPrice','decisionSeries','decisionNearestRun','decisionBenchSymbol','decisionCloseOn','decisionBenchOn','gradeDecision',
+  'decisionLive','decisionDaysOpen','decRound','decisionNum','decisionLiveHtml','decisionSpark','decisionGradeHtml','decChip','decPx','decMoney','jSign','esc'];
+const splitRuns={'2026-10-03':{asOf:'2026-10-02',benchmarks:{QQQ:749.49},signals:[{symbol:'SOXX',close:588.61}]},'2026-11-04':{asOf:'2026-11-03',benchmarks:{QQQ:685.32},signals:[{symbol:'SOXX',close:464.86}]},
+  '2026-11-05':{asOf:'2026-11-04',benchmarks:{QQQ:691.68},signals:[{symbol:'SOXX',close:150.4}]},'2026-12-04':{asOf:'2026-12-03',benchmarks:{QQQ:700},signals:[{symbol:'SOXX',close:147.23}]}};
+const splitList=[{symbol:'SOXX',ratio:3,label:'3-for-1',lastAsOf:'2026-11-03',lastClose:464.86,firstAsOf:'2026-11-04'}];
+const soxxCall=extra=>({id:'s',asset:'SOXX',action:'watched',direction:'none',status:'open',createdDate:'2026-10-02',entryPrice:null,size:null,exitPrice:null,linkedSignal:{date:'2026-10-02',status:'forming',score:88,close:588.61,stop:543.57,benchmark:'QQQ'},...extra});
+async function splitContext(entry,splits) {
+  const label=html.slice(html.indexOf('var DECISION_REF_LABEL = {'),html.indexOf('};',html.indexOf('var DECISION_REF_LABEL = {'))+2);
+  const {context}=environment(SPLIT_NAMES,{decisionRadarLive:null,decisionRadarAsOf:null,decisionRefPrice:{},decisionSplits:null,decisionDatedCache:{},DECISION_STATUS_RANK:{invalidated:0,forming:1,confirmed:2},DECISION_SPARK_MAX_DAYS:90,
+    manilaDateKey:()=>'2026-12-28',fbLoadRadar:async()=>({asOf:'2026-12-24',signals:[{symbol:'SOXX',close:141.72,stop:138.18,status:'forming',score:54,benchmark:'QQQ'}]}),
+    fbLoadRadarByDate:async d=>splitRuns[d]||null,fbLoadRadarSplits:async()=>splits?{splits}:null});
+  vm.runInContext(readFileSync(new URL('../lib/share-splits.js',import.meta.url),'utf8'),context);
+  vm.runInContext(label,context);
+  await context.loadDecisionMarketContext([entry]);
+  return context;
+}
+test('a call logged before a share split is compared on today’s scale, and the row says so',async()=>{
+  const c=await splitContext(soxxCall(),splitList),live=c.decisionLive(soxxCall());
+  assert.equal(live.assetMove,-27.8); assert.equal(Math.round(live.ref*100)/100,196.2);
+  assert.ok(live.series.every(p=>p.c>140&&p.c<200),'the line has no cliff in it: '+live.series.map(p=>p.c.toFixed(1)));
+  assert.match(c.decisionLiveHtml(live),/adjusted for a 3-for-1 split/);
+  const before=await splitContext(soxxCall(),null);
+  assert.equal(before.decisionLive(soxxCall()).assetMove,-75.9,'with no list the old price stands');
+  assert.doesNotMatch(before.decisionLiveHtml(before.decisionLive(soxxCall())),/split/);
+});
+test('with a price and size typed, a split changes neither the money nor the risk',async()=>{
+  const paid=soxxCall({direction:'long',entryPrice:600,size:10}),c=await splitContext(paid,splitList),l=c.decisionLive(paid);
+  assert.equal(l.pnlPct,-29.1); assert.equal(l.pnlAbs,-1748.4,'30 shares now, from 200 to 141.72');
+  assert.equal(l.rMultiple,-3.1,'the stop he had, 543.57, is on the same scale');
+  const broker=soxxCall({direction:'long',entryPrice:200,size:30}),b=(await splitContext(broker,splitList)).decisionLive(broker);
+  assert.equal(b.pnlAbs,-1748.4,'typed as the broker shows it since: the same');
+});
+test('a closed call is graded across a split, and one closed before it is unchanged',async()=>{
+  const after=soxxCall({direction:'long',status:'closed',closedDate:'2026-12-04'}),c=await splitContext(after,splitList),g=c.gradeDecision(after);
+  assert.equal(g.assetReturn,-24.96); assert.match(c.decisionGradeHtml(after,g),/adjusted for a 3-for-1 split/);
+  const typed=soxxCall({direction:'long',status:'closed',closedDate:'2026-11-04',entryPrice:600,size:10,exitPrice:460});
+  const withList=(await splitContext(typed,splitList)).gradeDecision(typed),without=(await splitContext(typed,null)).gradeDecision(typed);
+  assert.equal(withList.assetReturn,-23.33); assert.equal(without.assetReturn,-23.33); assert.equal(withList.pnlAbs,-1400); assert.equal(without.pnlAbs,-1400);
+});
+test('the page loads the split list and keeps its script for offline',()=>{
+  assert.match(html,/<script src="\.\/lib\/share-splits\.js"><\/script>/); assert.match(html,/doc\(db, COLL, 'radar-splits'\)/);
+  assert.match(readFileSync(new URL('../sw.js',import.meta.url),'utf8'),/'\.\/lib\/share-splits\.js',/);
+});

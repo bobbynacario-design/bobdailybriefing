@@ -2,7 +2,7 @@
    The app page opens from the cache and refreshes behind itself (openShell);
    other requests of Daybook's own are network-first, with the cache as the
    offline fallback. Firebase and Google auth traffic always bypasses the cache. */
-var CACHE_NAME = 'bob-briefing-shell-v426';
+var CACHE_NAME = 'bob-briefing-shell-v427';
 
 var briefingMessaging = null;
 try {
@@ -99,6 +99,7 @@ var PRECACHE = [
   './lib/glance-core.js',
   './lib/today-dashboard.js',
   './lib/calls-score-core.js',
+  './lib/share-splits.js',
   './lib/lifestyle-core.js',
   './lib/life-records-core.js',
   './lib/weekly-review-ui.js',

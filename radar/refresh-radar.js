@@ -38,6 +38,7 @@ import { tagCatalysts, focusPicks, challengerPicks, usageForLedger, DEFAULT_MODE
 import { runForecastPanel } from './forecast.js';
 import { stageForecastJournal, JOURNAL_DOC } from './forecast-journal.js';
 import { RECORD_DOC as TAKER_RECORD_DOC, LIST_DOC, LIST_KEEP_DAYS, LIST_MAX_ENTRIES, CHALLENGER_DOC, WILDCARD_DOC, wildcardFromRun, measureWildcardRecord, picksFromRun, challengerFromRun, listFromRun, takerStats, pairedStats, measureTakerRecord } from './taker-record.js';
+import { SPLITS_DOC, measureSplits, runsFrom } from './splits.js';
 import { recordUsage } from '../lib/llm-usage.js';
 import { recordRunHealth, makeStage } from '../lib/feed-health.js';
 import { fetchRetry } from '../lib/http.js';
@@ -323,7 +324,7 @@ async function writeDoc(db, dateKey, doc, bars, forecasts) {
 // uid-scoped journal — which means the OUTPUT must carry the owner's uid, or
 // the briefings-bob read rule (`!('uid' in resource.data)`) would expose one
 // user's positions to every signed-in account.
-async function writeDecisionDrift(db, result, dateKey) {
+async function writeDecisionDrift(db, result, dateKey, splits) {
   var snap = await db.collection('journal-bob').get();
   var decisions = [];
   snap.forEach(function (d) {
@@ -342,7 +343,7 @@ async function writeDecisionDrift(db, result, dateKey) {
   var totalFlagged = 0;
   for (var i = 0; i < uids.length; i++) {
     var uid = uids[i];
-    var items = computeDrift(byUid[uid], signalsBySymbol);
+    var items = computeDrift(byUid[uid], signalsBySymbol, splits);
     totalFlagged += items.length;
     // Written even when empty, so the app can tell "checked, all clear" apart
     // from "never ran" — the same distinction feed-health draws.
@@ -359,6 +360,24 @@ async function writeDecisionDrift(db, result, dateKey) {
   }
   console.log('decision drift: ' + totalFlagged + ' flagged across ' + uids.length +
     ' owner' + (uids.length === 1 ? '' : 's') + ' (' + decisions.length + ' journal entries scanned).');
+}
+
+// ── share splits ──
+// The prices above are adjusted for splits on every run; a price stored on an
+// earlier day is not. Finds the splits since, from the runs not yet compared
+// (radar/splits.js), and returns the whole list.
+async function writeSplits(db, barsByAsset, asOf, dateKey) {
+  var ref = db.collection(COLL).doc(SPLITS_DOC);
+  var snap = await ref.get(), prior = snap.exists ? snap.data() : null;
+  var symbols = Object.keys(barsByAsset).filter(function (s) { return !CONFIG.coingeckoIds[s]; });
+  var runs = await db.collection(COLL).where(FieldPath.documentId(), '>=', 'radar-' + runsFrom(prior))
+    .where(FieldPath.documentId(), '<', 'radar-' + dateKey).get();
+  var record = measureSplits(prior, runs.docs.map(function (d) { return { dateKey: d.id.slice(6), doc: d.data() }; }), barsByAsset, symbols, asOf, new Date().toISOString());
+  await ref.set(record);
+  console.log('share splits: ' + (record.splits.map(function (s) { return s.symbol + ' ' + s.label + ' after ' + s.lastAsOf; }).join(', ') || 'none') +
+    ' (' + runs.size + ' stored runs compared)');
+  record.unclear.forEach(function (u) { console.warn('  ' + u.symbol + ': stored prices are ' + u.step + ' times the adjusted ones after ' + u.lastAsOf + ', which is no split we know. Left as they are.'); });
+  return record.splits;
 }
 
 // ── main ──
@@ -719,9 +738,16 @@ async function main() {
   }
 
   // Decision drift digest (non-fatal — never blocks or invalidates the radar).
+  STAGE.set('share-splits');
+  var splits = [];
+  try {
+    splits = await writeSplits(db, barsByAsset, result.asOf, dateKey);
+  } catch (e) {
+    console.log('share splits skipped (the next run compares these runs again): ' + (e.message || e));
+  }
   STAGE.set('drift');
   try {
-    await writeDecisionDrift(db, result, dateKey);
+    await writeDecisionDrift(db, result, dateKey, splits);
   } catch (e) {
     console.log('decision drift skipped: ' + (e.message || e));
   }
