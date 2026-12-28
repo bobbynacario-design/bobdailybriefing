@@ -44,8 +44,7 @@ var COLL = 'briefings-bob';
 var DRY = process.argv.includes('--dry-run');
 var OVERWRITE = process.argv.includes('--overwrite');
 
-var ALPACA_KEY = process.env.APCA_API_KEY_ID || process.env.ALPACA_KEY_ID || '';
-var ALPACA_SECRET = process.env.APCA_API_SECRET_KEY || process.env.ALPACA_SECRET_KEY || '';
+import {marketBars} from './market-bars.js';
 
 // Which symbols are used as benchmarks, and which of those are equities that
 // need an Alpaca pull (BTC comes from the doc's own signals).
@@ -59,22 +58,12 @@ var EQUITY_BENCH = BENCH.filter(function (b) { return b !== 'BTC'; });
 // module runs the whole radar on import, and adding an isMain guard to a
 // working scheduled job to serve a one-off script is the wrong trade.
 async function fetchCloses(symbols, days) {
-  if (!ALPACA_KEY || !ALPACA_SECRET) throw new Error('Missing Alpaca credentials in radar/.env');
   var byDate = {};
   symbols.forEach(function (s) { byDate[s] = {}; });
   var start = new Date(Date.now() - days * 86400000).toISOString();
   var pageToken = null;
   do {
-    var url = 'https://data.alpaca.markets/v2/stocks/bars'
-      + '?symbols=' + encodeURIComponent(symbols.join(','))
-      + '&timeframe=1Day&adjustment=split&feed=iex&limit=10000'
-      + '&start=' + encodeURIComponent(start)
-      + (pageToken ? '&page_token=' + encodeURIComponent(pageToken) : '');
-    var res = await fetch(url, {
-      headers: { 'APCA-API-KEY-ID': ALPACA_KEY, 'APCA-API-SECRET-KEY': ALPACA_SECRET }
-    });
-    if (!res.ok) throw new Error('Alpaca ' + res.status + ': ' + (await res.text()).slice(0, 300));
-    var json = await res.json();
+    var json = await marketBars(symbols, start, pageToken);
     Object.keys(json.bars || {}).forEach(function (sym) {
       (json.bars[sym] || []).forEach(function (b) {
         byDate[sym][String(b.t).slice(0, 10)] = Math.round(b.c * 100) / 100;

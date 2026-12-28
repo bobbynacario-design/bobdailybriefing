@@ -8,8 +8,7 @@
 // Run locally on the Windows box:
 //   cd radar
 //   npm install
-//   set APCA_API_KEY_ID=...        (or ALPACA_KEY_ID)
-//   set APCA_API_SECRET_KEY=...    (or ALPACA_SECRET_KEY)
+//   set RADAR_BARS_TOKEN=<price-only credential>
 //   set ANTHROPIC_API_KEY=...      (optional — enables catalysts and focus reads)
 //   node refresh-radar.js
 //
@@ -90,8 +89,7 @@ function runFooter(outcome) {
 var PROJECT_ID = 'pokerhq-a67e4';
 var COLL = 'briefings-bob';
 
-var ALPACA_KEY = process.env.APCA_API_KEY_ID || process.env.ALPACA_KEY_ID || '';
-var ALPACA_SECRET = process.env.APCA_API_SECRET_KEY || process.env.ALPACA_SECRET_KEY || '';
+import {marketBars} from './market-bars.js';
 
 // Catalysts and the focus reads (display-only), on Claude: see catalysts.js.
 // Optional: if no key is set, the run still completes and writes signals
@@ -132,7 +130,7 @@ function daysAgoIso(n) {
 // (2026-07-04/05/09/11/25). Wait for real connectivity before touching any API.
 
 var NET_WAIT_MS = Number(process.env.RADAR_NET_WAIT_MS || 300000); // 5 min
-var NET_PROBE_HOST = process.env.RADAR_NET_PROBE_HOST || 'data.alpaca.markets';
+var NET_PROBE_HOST = process.env.RADAR_NET_PROBE_HOST || (process.env.RADAR_BARS_TOKEN ? 'folio-desk.bobbynacario.workers.dev' : 'data.alpaca.markets');
 
 async function waitForNetwork() {
   var started = Date.now();
@@ -168,15 +166,8 @@ async function waitForNetwork() {
 // ── data: Alpaca daily bars for all equity/ETF symbols ──
 
 async function fetchEquityBars(symbols) {
-  if (!ALPACA_KEY || !ALPACA_SECRET) {
-    throw new Error('Missing Alpaca credentials (APCA_API_KEY_ID / APCA_API_SECRET_KEY).');
-  }
   var out = {};
   symbols.forEach(function (s) { out[s] = []; });
-  var headers = {
-    'APCA-API-KEY-ID': ALPACA_KEY,
-    'APCA-API-SECRET-KEY': ALPACA_SECRET
-  };
   // Bounded by config.barsLookbackDays — this is what caps how much history the
   // journal can ever measure, so it lives with the other knobs rather than here.
   // The page loop below already follows next_page_token, so a multi-year window
@@ -184,17 +175,7 @@ async function fetchEquityBars(symbols) {
   var start = daysAgoIso(CONFIG.barsLookbackDays || 400);
   var pageToken = null;
   do {
-    var url = 'https://data.alpaca.markets/v2/stocks/bars'
-      + '?symbols=' + encodeURIComponent(symbols.join(','))
-      + '&timeframe=1Day&adjustment=split&feed=iex&limit=10000'
-      + '&start=' + encodeURIComponent(start)
-      + (pageToken ? '&page_token=' + encodeURIComponent(pageToken) : '');
-    var res = await fetchRetry(url, { headers: headers }, 'Alpaca');
-    if (!res.ok) {
-      var body = await res.text();
-      throw new Error('Alpaca ' + res.status + ': ' + body.slice(0, 300));
-    }
-    var json = await res.json();
+    var json = await marketBars(symbols, start, pageToken);
     var bars = json.bars || {};
     Object.keys(bars).forEach(function (sym) {
       (bars[sym] || []).forEach(function (b) {
