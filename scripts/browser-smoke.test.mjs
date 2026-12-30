@@ -622,6 +622,8 @@ test('Practice on mobile imports solo progress and hands signed work to Enclave'
       await page.locator('#practice-menu [data-key="'+key+'"]').click();
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),key+' fits mobile');
     };
+    assert.equal(await body.locator('a[href*="/forensic-bi-strategy/"]').count(),0);
+    assert.equal(await body.locator('#practice-file').count(),1);
     await body.locator('[data-do="local"]').click();
     assert.match(await body.innerText(),/Test <firm>/);
     assert.doesNotMatch(await body.innerText(),/Excluded/);

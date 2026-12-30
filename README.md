@@ -14,12 +14,12 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   Due follow-ups, stalled meetings or proposals and low runway appear on Today
   after the first save or import.
 - **Moving from Praxis**. In Overview → Bring over Praxis records, preview the
-  browser you used with Praxis, or select a solo JSON export from Praxis. Browser
+  browser you used with Praxis, or select a saved Praxis solo JSON export. Browser
   records have no account identifier. Check the preview before importing. Import
   the most recent source first. Previously saved Daybook entries win, including
   unchecked actions. Personal review answers are preserved by their original
   week number. Praxis used one weekly log across modes, so review the text.
-  No ongoing sync runs with Praxis. Keep the original until you verify the import.
+  The standalone app is archived. Its old links now open Daybook Practice.
 - **Project work** stays in Enclave. Create or select the project there and copy
   its ID into the won prospect or the Overview shortcut. Only IDs are stored.
   Daybook never creates project records or copies assignments, files or status.
