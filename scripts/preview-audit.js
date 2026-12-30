@@ -20,6 +20,14 @@ window.addEventListener('DOMContentLoaded',function() {
     mirrors[key] = result; return {mirror:result};
   };
   window._firebaseUid = 'audit-fixture'; window._sessionUid = 'audit-fixture';
+  window.fbIsDaybookOwner = () => true;
+  let practice = null;
+  window.fbLoadPractice = async () => practice;
+  window.fbSavePractice = async (uid, revision, state) => {
+    if (revision !== (practice?.revision || 0)) throw Object.assign(Error('Conflict'),{code:'practice-conflict'});
+    practice = {state, revision:revision+1};
+    return practice.revision;
+  };
   window._fixtureWrites = 0;
   window.fbSaveBriefing = async function() { window._fixtureWrites++; };
   window.fbSignOut = async function() { window._firebaseUid = null; };

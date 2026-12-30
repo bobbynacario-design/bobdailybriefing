@@ -605,3 +605,66 @@ test('as shipped: the service worker installs this release and serves it offline
   assert.deepEqual(failures, [], 'no uncaught errors in the shipped page');
   await context.close();
 });
+
+test('Practice on mobile imports solo progress and hands signed work to Enclave', {timeout:60000}, async () => {
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  try {
+    await localOnly(context,fixtureBase);
+    const page = await context.newPage(), errors = watchErrors(page);
+    page.setDefaultTimeout(5000);
+    await page.addInitScript(()=>{
+      localStorage.setItem('completed',JSON.stringify({A1:true,P1:true}));
+      localStorage.setItem('prospects',JSON.stringify({solo:[{id:4,name:'Test <firm>',stage:'proposal'}],client:[{id:7,name:'Excluded'}]}));
+    });
+    await page.goto(fixtureBase+'/#practice');
+    const body = page.locator('#practice-body');
+    const tab = async key => {
+      await page.locator('#practice-menu [data-key="'+key+'"]').click();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),key+' fits mobile');
+    };
+    await body.locator('[data-do="local"]').click();
+    assert.match(await body.innerText(),/Test <firm>/);
+    assert.doesNotMatch(await body.innerText(),/Excluded/);
+    await body.locator('[data-do="import"]').click();
+    await tab('roadmap');
+    assert.ok(await body.locator('#pr-A1').isChecked());
+    await body.locator('#pr-A2').check();
+    await tab('expert');
+    assert.ok(await body.locator('#pr-ew1a').isDisabled());
+    await tab('pipeline');
+    await body.locator('[data-do="edit"]').click();
+    await body.locator('[name="stage"]').selectOption('won');
+    await body.locator('[name="projectId"]').fill('Example_42');
+    await body.locator('[type="submit"]').click();
+    assert.equal(await body.getByText('Open project in Enclave',{exact:false}).getAttribute('href'),
+      'https://bobbynacario-design.github.io/enclave/?page=projects&projectId=Example_42');
+    await tab('money');
+    await body.locator('[name="savings"]').fill('90000');
+    await body.locator('[name="rent"]').fill('30000');
+    await body.locator('[type="submit"]').click();
+    await body.getByText('3 mo',{exact:true}).waitFor();
+    await tab('review');
+    await body.locator('[name="d0"]').fill('Offer');
+    await body.locator('[type="submit"]').click();
+    await tab('resources');
+    await tab('overview');
+    await page.evaluate(()=>switchPage('today'));
+    assert.match(await page.locator('#practice-today').innerText(),/Runway below six months/);
+    await page.locator('#practice-today button').click();
+    await page.evaluate(()=>{Practice.reset();return Practice.load();});
+    await tab('roadmap');
+    assert.ok(await body.locator('#pr-A2').isChecked());
+    await tab('review');
+    const answer = body.locator('[name="d0"]');
+    assert.equal(await answer.inputValue(),'Offer');
+    await page.evaluate(()=>{window.fbSavePractice=async()=>{throw Object.assign(Error('Conflict'),{code:'practice-conflict'});};});
+    await answer.fill('Keep this draft');
+    await body.locator('[type="submit"]').click();
+    await page.locator('#practice-status [data-do="reload"]').waitFor();
+    assert.equal(await answer.inputValue(),'Keep this draft');
+    await page.evaluate(()=>{window.daybookMember=true;Practice.reset();return switchPage('practice');});
+    assert.equal(await body.textContent(),'');
+    assert.equal(await page.locator('.page.active').getAttribute('id'),'page-today');
+    assert.deepEqual(errors,[]);
+  } finally { await context.close(); }
+});

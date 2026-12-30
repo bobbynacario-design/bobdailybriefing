@@ -5,6 +5,25 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
 
 ## Features
 
+- **Practice** lives in Home → Practice (`#practice`). The owner can pin it to Today.
+  Solo roadmap actions, gates, milestones, the expert witness pathway, business
+  prospects, runway and weekly reflections use a private account document
+  (`briefings-bob/practice-<uid>`). A transaction checks the saved revision
+  before writing. If a different device has saved changes, copy your draft before
+  reloading. The next roadmap action is offered as a Work commitment in This week.
+  Due follow-ups, stalled meetings or proposals and low runway appear on Today
+  after the first save or import.
+- **Moving from Praxis**. In Overview → Bring over Praxis records, preview the
+  browser you used with Praxis, or select a solo JSON export from Praxis. Browser
+  records have no account identifier. Check the preview before importing. Import
+  the most recent source first. Previously saved Daybook entries win, including
+  unchecked actions. Personal review answers are preserved by their original
+  week number. Praxis used one weekly log across modes, so review the text.
+  No ongoing sync runs with Praxis. Keep the original until you verify the import.
+- **Project work** stays in Enclave. Create or select the project there and copy
+  its ID into the won prospect or the Overview shortcut. Only IDs are stored.
+  Daybook never creates project records or copies assignments, files or status.
+
 - **Personalise Today** lets the owner pin pages and reorder or hide Needs your
   attention, What’s changed, Your day, Opportunities and Daily briefing.
   This browser stores the layout and per-account fingerprints of reviewed items.

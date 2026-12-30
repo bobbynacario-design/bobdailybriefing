@@ -34,6 +34,9 @@ Object.keys(window).filter(function(key) { return /^fbLoad/.test(key) && key !==
 <script src="./lib/radar-assistant-core.js"></script>
 <script src="./lib/scout-core.js"></script>
 <script src="./lib/scout-ui.js"></script>
+<script src="./lib/practice-data.js"></script>
+<script src="./lib/practice-core.js"></script>
+<script src="./lib/practice-ui.js"></script>
 <script src="./lib/flights-core.js"></script>
 <script src="./lib/sports-trust-core.js"></script>
 <script src="./lib/llm-trend-core.js"></script>
@@ -404,6 +407,34 @@ window.fbGenerateWeeklyMirror = async function() {
   var generate = httpsCallable(functions, 'generateWeeklyMirror', { timeout: 180000 });
   var res = await generate({ requestId: crypto.randomUUID() });
   return res.data;
+};
+// Same missing-document bootstrap as This week. Only the owner can use Practice.
+function practiceRef(uid) {
+  if (!uid || uid !== getUid() || uid !== auth.currentUser?.uid || !window.fbIsDaybookOwner()) throw Error('Account changed');
+  return doc(db, COLL, 'practice-' + uid);
+}
+window.fbLoadPractice = async function(uid) {
+  const ref = practiceRef(uid);
+  let snap;
+  try { snap = await getDoc(ref); }
+  catch (error) {
+    if (error.code !== 'permission-denied') throw error;
+    await setDoc(practiceRef(uid), {uid}, {merge:true});
+    snap = await getDoc(practiceRef(uid));
+  }
+  practiceRef(uid);
+  return snap.exists() ? snap.data() : null;
+};
+window.fbSavePractice = async function(uid, expectedRevision, state) {
+  const ref = practiceRef(uid);
+  return runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    practiceRef(uid);
+    const revision = snap.exists() ? snap.data().revision || 0 : 0;
+    if (revision !== expectedRevision) throw Object.assign(Error('Practice changed'), {code:'practice-conflict'});
+    tx.set(ref, {uid,kind:'practice',revision:revision+1,state,updatedAt:new Date().toISOString()});
+    return revision+1;
+  });
 };
 // Your goals (lib/daily-boost.js): their own account doc, so the Daily Boost
 // transaction (which rewrites its doc) can never drop them. Missing reads as [].
@@ -3817,6 +3848,33 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 #shopping-purchases{margin:1rem 0}#shopping-purchases summary{cursor:pointer;padding:.5rem 0}.shopping-tracked-purchase{border-top:1px solid var(--rim);padding:.6rem 0}#shopping-purchases label{display:block;margin:.5rem 0}#shopping-purchases textarea,#page-shopping .shopping-purchase textarea{width:100%;box-sizing:border-box;background:var(--bg2);color:var(--txt);border:1px solid var(--rim);border-radius:var(--r-md);padding:.65rem}#shopping-purchases fieldset[disabled]{opacity:.65}#page-shopping .shopping-purchase .flights-controls{grid-template-columns:1fr}@media(max-width:520px){#shopping-purchases .flights-controls{grid-template-columns:1fr}}#today-purchases ul{padding-left:1.2rem}#today-purchases li{margin:.6rem 0}#today-purchases p{margin:.25rem 0}
 .shopping-comparison-scroll{overflow-x:auto}.shopping-comparison table{width:100%;border-collapse:collapse;font-size:12px}.shopping-comparison th,.shopping-comparison td{text-align:left;vertical-align:top;padding:.65rem;border-bottom:1px solid var(--rim)}
 @media(max-width:600px){#page-shopping .shopping-filters{grid-template-columns:repeat(2,minmax(0,1fr))}#page-shopping .shopping-filters label:last-child{grid-column:1/-1}#page-shopping .deal-grid{grid-template-columns:minmax(0,1fr)}#page-shopping input,#page-shopping select,#page-shopping textarea{font-size:16px}}
+
+#page-practice,#practice-today{overflow-wrap:anywhere}
+#page-practice .practice-card{border:1px solid var(--rim);border-radius:var(--r-lg);background:var(--bg2);padding:clamp(14px,3vw,24px);margin:12px 0}
+#practice-body{font-size:14px;line-height:1.55;color:var(--txt)}
+#practice-body h3,#practice-body summary{font-size:17px;font-weight:600}
+#practice-body h4{margin:1em 0 .3em}
+#practice-body summary{cursor:pointer}
+#practice-body p{color:var(--txt2);margin:.5rem 0;white-space:pre-wrap}
+#practice-body a,#practice-body small,#practice-today b,#practice-body b{color:var(--gold2)}
+#practice-menu,.practice-line{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.9rem 0 .2rem}
+#page-practice .tool-chip[aria-pressed=true]{color:var(--gold2);border-color:var(--gold);background:var(--gold-dim)}
+#practice-status{font-size:13px;margin-top:.6rem;color:var(--txt2)}
+#practice-status.practice-error{color:var(--red)}
+#practice-body progress{width:100%;height:8px;accent-color:var(--gold);margin-top:1rem}
+.practice-stats,.practice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:10px}
+.practice-stats{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:1rem}
+.practice-stats>div{padding:clamp(9px,2vw,18px);border-radius:var(--r-lg);background:var(--bg3)}
+.practice-stats strong{display:block;font-size:clamp(16px,2.3vw,24px);font-variant-numeric:tabular-nums}
+#practice-body label{display:block;font-size:13px;color:var(--txt2);margin-top:.7rem;min-width:0}
+#practice-body input:not([type=checkbox]),#practice-body select,#practice-body textarea{display:block;min-width:0;width:100%;max-width:100%;color:var(--txt);background:var(--bg3);border:1px solid var(--rim);border-radius:8px;font:inherit;font-size:16px;padding:10px;margin-top:5px}
+#practice-body label.practice-check,.practice-person{padding:.8rem 0;border-top:1px solid var(--rim);margin:5px 0}
+#practice-body label.practice-check{display:flex;align-items:flex-start;gap:.8rem;font-size:14px;cursor:pointer}
+.practice-check input{width:18px;height:18px;accent-color:var(--gold);flex:none;margin-top:2px}
+.practice-check small{margin-left:auto;flex:none}
+.practice-check input:checked+span{text-decoration:line-through;color:var(--txt3)}
+@media(max-width:480px){.practice-stats{gap:6px}.practice-stats small{font-size:11px}.practice-check small{max-width:4rem}}
+
 .scout-card h3{margin:.15rem 0;font-size:16px;line-height:1.35}.scout-card p{font-size:13px;line-height:1.55}.scout-card dl{display:grid;grid-template-columns:80px 1fr;gap:.35rem;margin:.5rem 0;font-size:12.5px;line-height:1.5}.scout-card dt{color:var(--txt3)}.scout-card dd{margin:0}#page-scout textarea{width:100%}
 #page-scout>.flights-controls{margin-top:1rem}#page-scout>.flights-toolbar .flights-note{margin:0}.scout-overview .deal-card>a{margin:.1rem 0;font-size:15px;font-weight:600;line-height:1.35;color:var(--txt);text-decoration:none}.scout-overview .deal-card>a:hover{color:var(--gold)}.scout-overview .deal-card p{margin-bottom:.3rem}#page-scout [aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
 .scout-calendar{margin:0 0 1.5rem}.scout-cal{list-style:none;margin:.6rem 0;padding:0 1rem;border:1px solid var(--rim);border-radius:var(--r-lg);background:var(--bg2)}.scout-cal>:first-child{border-top:0}.scout-cal-row{display:grid;grid-template-columns:168px 1fr;gap:.25rem 1rem;padding:.6rem 0;border-top:1px solid var(--rim);font-size:13px;line-height:1.5}
@@ -3849,6 +3907,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
   <symbol id="i-shopping" viewBox="0 0 24 24"><path d="M8 4 3 7l3 5 2-1v9h8v-9l2 1 3-5-5-3a4 4 0 0 1-8 0z"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9.5h4.5v-5h3v5H18V10"/></symbol>
   <symbol id="i-rentals" viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9.5h4.5v-5h3v5H18V10"/></symbol>
+  <symbol id="i-practice" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="M8 6V3h8v3M3 12h18M10 11v3h4v-3"/></symbol>
   <symbol id="i-scout" viewBox="0 0 24 24"><circle cx="6.8" cy="16" r="3.6"/><circle cx="17.2" cy="16" r="3.6"/><path d="M3.4 14.8L5.8 5.5h3.4l1.2 8.2M20.6 14.8L18.2 5.5h-3.4l-1.2 8.2"/><path d="M10.4 11h3.2M10.4 16h3.2"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.4a2.4 2.4 0 1 1 3.3 2.2c-.6.3-1 .8-1 1.5v.5"/><path d="M12 16.6v.1"/></symbol>
   <symbol id="i-decisions" viewBox="0 0 24 24"><path d="M12 21v-7"/><path d="M12 14L6.5 8.5M12 14l5.5-5.5"/><path d="M6 4.5V9h4.5M18 4.5V9h-4.5"/></symbol>
@@ -3964,6 +4023,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
     <button class="ntab" data-page="miro" onclick="switchPage('miro',this)">Markets</button>
     <button class="ntab" data-page="sports" onclick="switchPage('sports',this)">Sports</button>
     <button class="ntab" data-page="calendar" onclick="switchPage('calendar',this)">Calendar</button>
+    <button class="ntab owner-only" data-page="practice" onclick="switchPage('practice',this)">Practice</button>
     <button class="ntab owner-only" data-page="scout" onclick="switchPage('scout',this)">Scout</button>
     <button class="ntab" data-page="flights" onclick="switchPage('flights',this)">Trips</button>
     <button class="ntab owner-only" data-page="shopping" onclick="switchPage('shopping',this)">Clothing</button>
@@ -4097,6 +4157,7 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
        bottom and comes back up by itself (arrangeTodayCards, 28 Nov 2026): the briefing is what
        he reads every morning, and it sat under Ask, an empty week and a stale Health line. -->
   <div id="today-cards">
+  <section class="today-body owner-only" id="practice-today" hidden aria-label="Practice"></section>
   <p class="today-body owner-only" id="today-body" hidden role="status"></p>
   <p class="today-body today-checkups owner-only is-notable" id="today-checkups" hidden></p>
   <div class="today-body today-grooming owner-only" id="today-grooming" hidden></div>
@@ -4642,6 +4703,12 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 </div>
 
 <!-- ═══════════════ FLIGHTS PAGE ═══════════════ -->
+<div class="page owner-only" id="page-practice">
+  <div class="hero"><div class="hero-date">Practice</div><div class="hero-sub">Build your forensic BI practice. Manage project delivery in Enclave.</div></div>
+  <nav id="practice-menu" aria-label="Practice"></nav>
+  <div id="practice-status" role="status" aria-live="polite"></div>
+  <div id="practice-body"></div>
+</div>
 <div class="page" id="page-scout">
   <div class="hero"><div class="hero-date">Scout</div><div class="hero-sub">Connections, learning and discoveries worth making time for.</div></div>
   <details class="flight-fold"><summary class="flights-group">What should Scout look for?</summary>
@@ -5501,6 +5568,7 @@ function applyDaybookRole() {
 function onSignedIn() {
   applyDaybookRole();  // first: Daily Boost reads it to decide on the weekly read
   window.TodayDashboard?.start();
+  window.Practice?.load();
   if (window.renderDailyBoost) window.renderDailyBoost();
   if (window.renderWeeklyMirror) window.renderWeeklyMirror();
   if (window.renderWeeklyCard) Promise.resolve(window.renderWeeklyCard(true)).then(function () { if (window.renderCheckin) window.renderCheckin(); });
@@ -5663,6 +5731,7 @@ function clearPrivateSession() {
   if (window.resetClientNotes) window.resetClientNotes();
   if (window.resetLossDate) window.resetLossDate();
   if (window.resetStoryFollows) window.resetStoryFollows();
+  window.Practice?.reset();
   if (window.resetScout) window.resetScout();
   if (window.resetDaybookCalendar) window.resetDaybookCalendar();
   if (window.resetWeeklyReview) window.resetWeeklyReview();
@@ -5923,6 +5992,8 @@ applyDisplay();
 
 // ── PAGE SWITCHING ──
 function switchPage(id, el) {
+  if (id==='practice' && window.daybookMember) { id='today'; el=null; }
+  if (id==='today') window.Practice?.renderToday();
   // Morning 5 lives on Today (folded in 2026-10-11); #command links, including
   // the morning push, land on it there.
   if (id === 'command') { var toToday = switchPage('today', document.querySelector('.ntab[data-page="today"]')); revealMorningFive(); return toToday; }
@@ -5956,6 +6027,7 @@ function switchPage(id, el) {
   if (id==='pse') pending = renderPh();
   if (id==='miro') pending = renderMiro();
   if (id==='sports') pending = renderSports();
+  if (id==='practice') pending = window.Practice?.load();
   if (id==='scout') pending = renderScout();
   if (id==='flights') pending = renderFlights();
   if (id==='shopping') pending = renderShopping();
@@ -5969,6 +6041,8 @@ function switchPage(id, el) {
   return Promise.resolve(pending);
 }
 function switchPageMobile(id, el) {
+  if (id === 'practice') return switchPage(id, el);
+  if (id==='today') window.Practice?.renderToday();
   if (id === 'command') { switchPageMobile('today', document.getElementById('mob-today')); revealMorningFive(); return; }
   var pending;
   document.querySelectorAll('.page').forEach(function(p){ p.classList.remove('active'); });
@@ -5991,6 +6065,7 @@ function switchPageMobile(id, el) {
   if (id==='pse') pending = renderPh();
   if (id==='miro') pending = renderMiro();
   if (id==='sports') pending = renderSports();
+  if (id==='practice') pending = window.Practice?.load();
   if (id==='scout') pending = renderScout();
   if (id==='flights') pending = renderFlights();
   if (id==='shopping') pending = renderShopping();
@@ -7106,7 +7181,7 @@ var USAGE_LABELS = {
   dash_change_open:'What’s changed: opened a row', dash_change_read:'What’s changed: ✓ one', dash_change_all:'What’s changed: mark all reviewed', dash_change_more:'What’s changed: show more',
   dash_attention_open:'Needs your attention: opened a row', dash_attention_read:'Needs your attention: ✓ one', dash_attention_more:'Needs your attention: show more',
   'btn_dash-edit':'Personalise Today (open)', dash_section_toggle:'Personalise Today: show or hide a section', dash_move:'Personalise Today: move a section', dash_pin_toggle:'Personalise Today: pin or unpin a page',
-  dash_pin_shopping:'Pinned page: Clothing', dash_pin_sports:'Pinned page: Sports', dash_pin_radar:'Pinned page: Radar', dash_pin_flights:'Pinned page: Trips', dash_pin_scout:'Pinned page: Scout',
+  dash_pin_shopping:'Pinned page: Clothing', dash_pin_sports:'Pinned page: Sports', dash_pin_radar:'Pinned page: Radar', dash_pin_flights:'Pinned page: Trips', dash_pin_scout:'Pinned page: Scout', dash_pin_practice:'Pinned page: Practice',
   dash_pin_miro:'Pinned page: Markets', dash_pin_calendar:'Pinned page: Calendar', dash_pin_rentals:'Pinned page: Rentals', dash_pin_evidence:'Pinned page: Evidence', dash_pin_decisions:'Pinned page: Decisions',
   dash_pin_pse:'Pinned page: PSE', dash_pin_research:'Pinned page: Library', dash_pin_about:'Pinned page: About you',
   'btn_retry-numbers':'Numbers: retry failed checks', 'open_feed-details':'Feed details (opened)',
@@ -8058,7 +8133,7 @@ async function renderTodayGrooming() {
 // something live (a commitment, fresh Health data, a due check-up) it comes
 // back to its place. Nothing moves while the fold is open, so a card he is
 // using there stays put until he closes it.
-var TODAY_CARDS = [['today-ask', 'Ask'], ['weekly-card', 'This week'], ['today-body', 'Apple Health'], ['today-checkups', 'Check-ups'],
+var TODAY_CARDS = [['today-ask', 'Ask'], ['weekly-card', 'This week'], ['practice-today', 'Practice'], ['today-body', 'Apple Health'], ['today-checkups', 'Check-ups'],
   ['today-grooming', 'Grooming'], ['today-purchases', 'Purchases'], ['today-packing', 'Trip preparation'], ['weekly-review', 'Weekly review'], ['checkin', 'Check-in']];
 function markTodayQuiet(el, quiet) {
   if (!el || !el.setAttribute) return;
