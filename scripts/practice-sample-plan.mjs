@@ -17,7 +17,5 @@ export const samplePlan = {
   trainingResources:[{category:'Sample courses',items:[{name:'A course',org:'A school',url:'https://example.com',note:'Sample.'}]}],
   risks:[{label:'Sample risk',note:'What to watch.'}],
   mindsetPillars:[{title:'Sample habit',subtitle:'Why it helps',practices:['Do it once.']}],
-  aiWorkflows:[{title:'Sample workflow',subtitle:'When to use it',usecases:[{label:'Sample prompt',when:'Before a task',prompt:'Check this.'}]}],
-  decisionQuestions:['Sample decision question?','Second decision question?'],
-  reflectionQuestions:['Sample reflection question?']
+  aiWorkflows:[{title:'Sample workflow',subtitle:'When to use it',usecases:[{label:'Sample prompt',when:'Before a task',prompt:'Check this.'}]}]
 };

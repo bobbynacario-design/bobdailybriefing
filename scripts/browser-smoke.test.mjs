@@ -606,17 +606,12 @@ test('as shipped: the service worker installs this release and serves it offline
   await context.close();
 });
 
-test('Practice on mobile imports solo progress and hands signed work to Enclave', {timeout:60000}, async () => {
+test('Practice on mobile saves solo progress and hands signed work to Enclave', {timeout:60000}, async () => {
   const context = await browser.newContext({viewport:{width:390,height:844}});
   try {
     await localOnly(context,fixtureBase);
     const page = await context.newPage(), errors = watchErrors(page);
     page.setDefaultTimeout(5000);
-    await page.addInitScript(()=>{
-      localStorage.setItem('completed',JSON.stringify({A1:true,P1:true}));
-      localStorage.setItem('savedReviews',JSON.stringify({2:{date:'1 Dec 2026',answers:{d0:'Earlier offer'}}}));
-      localStorage.setItem('prospects',JSON.stringify({solo:[{id:4,name:'Test <firm>',stage:'proposal'}],client:[{id:7,name:'Excluded'}]}));
-    });
     await page.goto(fixtureBase+'/#practice');
     const body = page.locator('#practice-body');
     const tab = async key => {
@@ -624,11 +619,15 @@ test('Practice on mobile imports solo progress and hands signed work to Enclave'
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),key+' fits mobile');
     };
     assert.equal(await body.locator('a[href*="/forensic-bi-strategy/"]').count(),0);
-    assert.equal(await body.locator('#practice-file').count(),1);
-    await body.locator('[data-do="local"]').click();
-    assert.match(await body.innerText(),/Test <firm>/);
-    assert.doesNotMatch(await body.innerText(),/Excluded/);
-    await body.locator('[data-do="import"]').click();
+    assert.equal(await body.getByText('Praxis').count(),0);
+    await tab('roadmap');
+    await body.locator('#pr-A1').check();
+    await tab('pipeline');
+    await body.locator('#practice-prospect [name="name"]').fill('Test <firm>');
+    await body.locator('#practice-prospect [name="stage"]').selectOption('proposal');
+    await body.locator('#practice-prospect [type="submit"]').click();
+    await body.getByText('Test <firm>').waitFor();
+    await tab('overview');
     await body.locator('.practice-focus').waitFor();
     assert.equal(await body.getByRole('progressbar').getAttribute('aria-valuenow'),'25');
     await body.locator('[data-do="phase"][data-key="C"]').click();
@@ -672,7 +671,9 @@ test('Practice on mobile imports solo progress and hands signed work to Enclave'
     assert.match(await page.locator('#today-more-body #practice-today').textContent(),/Runway below six months/);
     await page.locator('#today-more>summary').click();
     await page.locator('#practice-today button').click();
-    await page.evaluate(()=>{Practice.reset();return Practice.load();});
+    await page.evaluate(async()=>{const {state,revision}=await fbLoadPractice();
+      await fbSavePractice('audit-fixture',revision,{...state,reviews:{'2026-01-05':{date:'2026-01-06',answers:{contact:'An earlier firm'}},...state.reviews}});
+      Practice.reset();return Practice.load();});
     await tab('roadmap');
     assert.ok(await body.locator('#pr-A2').isChecked());
     await tab('review');
@@ -680,7 +681,7 @@ test('Practice on mobile imports solo progress and hands signed work to Enclave'
     assert.equal(await answer.inputValue(),'Two firms');
     const kept = await body.locator('details').allTextContents();
     assert.equal(kept.length,1);
-    assert.match(kept[0],/Praxis 2[\s\S]*Sample decision question\?[\s\S]*Earlier offer/,'an imported review keeps its own question');
+    assert.match(kept[0],/5 Jan 2026[\s\S]*Who will you contact this week\?[\s\S]*An earlier firm/,'earlier weeks stay below');
     await page.evaluate(()=>{window.fbSavePractice=async()=>{throw Object.assign(Error('Conflict'),{code:'practice-conflict'});};});
     await answer.fill('Keep this draft');
     await body.locator('[type="submit"]').click();

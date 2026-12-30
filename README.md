@@ -18,17 +18,9 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   saved survives a change of tab and a reload after a conflict, until sign-out
   or closing the page. Overview, Today and This week share one next action: the
   oldest overdue one from any phase that can be ticked, then the current phase's
-  own. Overview can tick it (with an undo) or set its date. Practice takes its place on Today when an action or follow-up is due or a
-  meeting or proposal has stalled; otherwise it waits under More on Today.
-- **Moving from Praxis**. In Overview → Bring over Praxis records, preview the
-  browser you used with Praxis, or select a saved Praxis solo JSON export. Browser
-  records have no account identifier. Check the preview before importing. Import
-  the most recent source first. Previously saved Daybook entries win, including
-  unchecked actions. Personal review answers are preserved by their original
-  week number. Praxis used one weekly log across modes, so review the text.
-  The saved phase is used only if something in it is ticked, because Praxis could
-  save the phase last looked at.
-  The standalone app is archived. Its old links now open Daybook Practice.
+  own. Overview can tick it (with an undo) or set its date. Practice takes its
+  place on Today when an action or follow-up is due or a meeting or proposal has
+  stalled; otherwise it waits under More on Today.
 - **Active Enclave projects** on Practice → Overview shows each active membership
   with the same completed and total task counts used in Enclave’s project list.
   Sign in to both apps with the same verified email in one browser profile.
