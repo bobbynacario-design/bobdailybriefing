@@ -3849,31 +3849,154 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 .shopping-comparison-scroll{overflow-x:auto}.shopping-comparison table{width:100%;border-collapse:collapse;font-size:12px}.shopping-comparison th,.shopping-comparison td{text-align:left;vertical-align:top;padding:.65rem;border-bottom:1px solid var(--rim)}
 @media(max-width:600px){#page-shopping .shopping-filters{grid-template-columns:repeat(2,minmax(0,1fr))}#page-shopping .shopping-filters label:last-child{grid-column:1/-1}#page-shopping .deal-grid{grid-template-columns:minmax(0,1fr)}#page-shopping input,#page-shopping select,#page-shopping textarea{font-size:16px}}
 
-#page-practice,#practice-today{overflow-wrap:anywhere}
-#page-practice .practice-card{border:1px solid var(--rim);border-radius:var(--r-lg);background:var(--bg2);padding:clamp(14px,3vw,24px);margin:12px 0}
-#practice-body{font-size:14px;line-height:1.55;color:var(--txt)}
-#practice-body h3,#practice-body summary{font-size:17px;font-weight:600}
-#practice-body h4{margin:1em 0 .3em}
-#practice-body summary{cursor:pointer}
-#practice-body p{color:var(--txt2);margin:.5rem 0;white-space:pre-wrap}
-#practice-body a,#practice-body small,#practice-today b,#practice-body b{color:var(--gold2)}
-#practice-menu,.practice-line{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.9rem 0 .2rem}
-#page-practice .tool-chip[aria-pressed=true]{color:var(--gold2);border-color:var(--gold);background:var(--gold-dim)}
-#practice-status{font-size:13px;margin-top:.6rem;color:var(--txt2)}
-#practice-status.practice-error{color:var(--red)}
-#practice-body progress{width:100%;height:8px;accent-color:var(--gold);margin-top:1rem}
-.practice-stats,.practice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:10px}
-.practice-stats{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:1rem}
-.practice-stats>div{padding:clamp(9px,2vw,18px);border-radius:var(--r-lg);background:var(--bg3)}
-.practice-stats strong{display:block;font-size:clamp(16px,2.3vw,24px);font-variant-numeric:tabular-nums}
-#practice-body label{display:block;font-size:13px;color:var(--txt2);margin-top:.7rem;min-width:0}
-#practice-body input:not([type=checkbox]),#practice-body select,#practice-body textarea{display:block;min-width:0;width:100%;max-width:100%;color:var(--txt);background:var(--bg3);border:1px solid var(--rim);border-radius:8px;font:inherit;font-size:16px;padding:10px;margin-top:5px}
-#practice-body label.practice-check,.practice-person{padding:.8rem 0;border-top:1px solid var(--rim);margin:5px 0}
-#practice-body label.practice-check{display:flex;align-items:flex-start;gap:.8rem;font-size:14px;cursor:pointer}
-.practice-check input{width:18px;height:18px;accent-color:var(--gold);flex:none;margin-top:2px}
-.practice-check small{margin-left:auto;flex:none}
-.practice-check input:checked+span{text-decoration:line-through;color:var(--txt3)}
-@media(max-width:480px){.practice-stats{gap:6px}.practice-stats small{font-size:11px}.practice-check small{max-width:4rem}}
+/* Practice uses Daybook's page navigation, typography and theme tokens. */
+#page-practice {container:practice / inline-size;overflow-wrap:anywhere;--practice-gap:1rem}
+#practice-menu {scroll-margin-top:7rem;gap:.45rem}
+#practice-menu button {display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:35px;font-size:13px;line-height:1.3;font-weight:500;border-color:var(--rim2)}
+#practice-menu button:hover {border-color:var(--line-hover)}
+@container practice (min-width:821px) and (max-width:920px) {#practice-menu button {padding-inline:.6rem;gap:.3rem}}
+#practice-menu button[aria-pressed=true] {color:var(--gold2);background:var(--gold-dim);border-color:var(--gold);font-weight:600}
+#practice-status {font-size:13px;color:var(--green);scroll-margin-top:7rem}
+#practice-status:empty {display:none}
+#practice-status:not(:empty) {margin:0 0 .65rem}
+#practice-status.practice-error {color:var(--red)}
+#practice-body {font:14px/1.55 var(--sans);color:var(--txt)}
+#practice-body :is(h2,h3,h4,p) {margin:0}
+#practice-body h2 {font:700 22px/1.3 var(--serif)}
+#practice-body h3,.practice-card>summary {display:flex;align-items:center;gap:.55rem;font:600 16px/1.35 var(--sans)}
+#practice-body h4 {font-size:15px;font-weight:600}
+#practice-body p {font-size:13px;color:var(--txt2);white-space:pre-wrap;max-width:82ch}
+#practice-body p:not(:first-child) {margin-top:.4rem}
+#practice-body a {color:var(--gold);font-weight:600;font-size:13px;text-underline-offset:3px}
+#practice-body a:hover {color:var(--gold2)}
+#practice-body small,.practice-brief small {font-size:12px;color:var(--txt3)}
+#page-practice :is(button,summary,a,input,select,textarea):focus-visible {outline:2px solid var(--gold);outline-offset:3px}
+#practice-body .ico,.practice-brief .ico {color:var(--gold);flex:none;width:19px;height:19px}
+.practice-split,.practice-review-grid {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:var(--practice-gap);align-items:start}
+.practice-review-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+.practice-card {min-width:0;padding:1.2rem;border:1px solid var(--rim);border-radius:var(--r-lg);background:var(--bg2)}
+#practice-body>*+*,.practice-split>div>.practice-card+.practice-card,.practice-entry details {margin-top:var(--practice-gap)}
+.practice-heading,.practice-person,.practice-phase-head,.practice-line,.practice-notice,#practice-link {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem 1rem}
+.practice-heading,.practice-person,.practice-phase-head {justify-content:space-between}
+.practice-line {gap:.5rem}
+.practice-line:not(:first-child),#practice-link {margin-top:1rem}
+.practice-heading>.practice-line,.practice-person>.practice-line {margin:0}
+.practice-heading>div:first-child,.practice-person>div:first-child,#practice-link label {flex:1 1 230px;min-width:0}
+.practice-attention {background:linear-gradient(100deg,var(--gold-dim),transparent 60%) var(--bg2)}
+.practice-kicker {font:600 11px/1.4 var(--sans);text-transform:uppercase;letter-spacing:.085em;color:var(--gold)}
+.practice-card summary {cursor:pointer;list-style:none}
+.practice-card summary>.practice-count {margin-left:auto;flex:none;font:500 12px var(--mono)}
+.practice-card summary::-webkit-details-marker {display:none}
+.practice-card summary::before {margin-right:.15rem}
+.practice-card summary:hover {color:var(--gold)}
+details.practice-card {padding:0}
+details.practice-card>summary {padding:1rem 1.2rem}
+.practice-fold-body {padding:0 1.2rem 1.15rem}
+.practice-fold-body>p+strong {display:block;margin-top:1rem}
+.practice-delivery details {margin-top:.9rem;padding-top:.75rem;border-top:1px solid var(--rim)}
+.practice-delivery summary {display:flex;align-items:center;gap:.55rem;width:fit-content;font-size:13px;color:var(--txt2)}
+#practice-link {align-items:end;max-width:36rem}
+#practice-link label {margin:0}
+.practice-brief {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.5rem .75rem}
+.practice-brief strong {color:var(--txt)}
+.practice-brief small {margin-left:.35rem}
+.practice-brief>div {min-width:0;overflow-wrap:anywhere}
+.practice-warning {color:var(--amber);font-size:13px;font-weight:600}
+
+/* Active phase and supporting figures */
+.practice-split:has(.practice-focus) {align-items:stretch}
+.practice-focus,.practice-glance {display:flex;flex-direction:column}
+.practice-focus {background:linear-gradient(120deg,var(--gold-dim),transparent 46%) var(--bg2)}
+.practice-phase-head {flex-wrap:nowrap}
+#practice-body .practice-phase-head h2 {margin-top:.25rem;font-size:clamp(21px,2.4cqi,28px)}
+.practice-ring {position:relative;display:grid;place-items:center;flex:none;width:76px;aspect-ratio:1;color:var(--txt);font:500 15px var(--mono)}
+.practice-ring svg {position:absolute;inset:0;width:100%;transform:rotate(-90deg);fill:none;stroke:var(--rim);stroke-width:5}
+.practice-ring circle+circle {stroke:var(--gold)}
+.practice-phases {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:relative;isolation:isolate}
+.practice-focus .practice-phases {margin:1.1rem 0 .9rem}
+.practice-phases button {display:flex;align-items:center;flex-direction:column;gap:.4rem;position:relative;background:none;border:0;cursor:pointer;font-family:var(--sans);padding:.25rem}
+.practice-phases::before {content:"";position:absolute;top:calc(.25rem + 14px);inset-inline:10%;height:1px;background:var(--rim2);z-index:-1}
+.practice-phases button span {display:grid;place-items:center;width:29px;height:29px;border-radius:50%;border:1px solid var(--line);background:var(--bg2);color:var(--txt2);font:500 13px var(--mono)}
+#practice-body .practice-phases small {font-size:12px;line-height:1.3;color:var(--txt2);max-width:14ch}
+.practice-phases button:is(:hover,[aria-current=step]) span {border-color:var(--gold);color:var(--gold)}
+.practice-phases button[aria-pressed=true] span {color:var(--bg2);border-color:var(--gold);background:var(--gold)}
+#practice-body .practice-phases button[aria-pressed=true] small {font-weight:600;color:var(--gold2)}
+.practice-next {border-top:1px solid var(--rim);padding-top:.95rem;flex:1}
+.practice-next strong,.practice-milestone strong {display:block;margin-top:.25rem;font-size:15px;font-weight:600;line-height:1.45}
+.practice-metric {display:flex;align-items:center;gap:.7rem;padding:.9rem 0;min-height:58px;flex:1;border:0;border-bottom:1px solid var(--rim);background:transparent;text-align:left;font:500 14px var(--sans);color:var(--txt2);cursor:pointer}
+.practice-metric:hover,.practice-metric:hover strong {color:var(--gold)}
+#practice-body .practice-metric .ico {width:32px;height:32px;padding:7px;background:var(--gold-dim);border-radius:var(--r-md)}
+.practice-metric strong {margin-left:auto;text-align:right;font:500 15px var(--mono);color:var(--txt)}
+.practice-metric::after {content:"";flex:none;width:7px;height:7px;border:solid var(--txt3);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin-right:.25rem}
+.practice-milestone {display:flex;gap:.75rem;align-items:center;padding-top:1rem}
+.practice-milestone strong {font-size:14px}
+.practice-notice {font-size:13px;padding:.8rem 1rem;border-radius:var(--r-md);background:var(--gold-dim)}
+.practice-notice span {flex:1 1 210px}
+.practice-check {display:flex;align-items:flex-start;gap:.75rem;font-size:14px;cursor:pointer;line-height:1.5;padding:.8rem 0;border-top:1px solid var(--rim)}
+.practice-check {margin-top:.85rem}
+.practice-check+.practice-check {margin-top:0}
+.practice-check:last-child {padding-bottom:0}
+.practice-check input {width:17px;height:17px;accent-color:var(--gold);flex:none;margin-top:2px;cursor:inherit}
+.practice-check small {margin-left:auto;flex:none;max-width:26%;font-weight:500}
+#practice-body .practice-check .practice-must {color:var(--gold)}
+.practice-check input:checked+span {text-decoration:line-through;color:var(--txt3)}
+.practice-check:has(input:disabled) {color:var(--txt2);cursor:default}
+/* Forms, lists and reference material */
+.practice-grid,.practice-tiers {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem 1rem}
+.practice-grid {margin-top:.9rem}
+#practice-money .practice-grid:first-child label:first-child {grid-column:1/-1}
+#practice-body form h4 {margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--rim)}
+#practice-body label:not(.practice-check) {display:block;min-width:0;font-size:13px;line-height:1.5;font-weight:500;color:var(--txt2)}
+#practice-body :not(.practice-grid)>label:not(:first-child,.practice-check) {margin-top:.9rem}
+#practice-body :is(input:not([type=checkbox]),select,textarea) {display:block;width:100%;min-width:0;min-height:38px;padding:.55rem .7rem;margin-top:.35rem;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg3);font:400 14px/1.45 var(--sans);color:var(--txt)}
+#practice-body textarea {resize:vertical}
+#practice-body input[type=number] {font-family:var(--mono);font-variant-numeric:tabular-nums}
+#practice-body input[type=file] {max-width:34rem}
+#practice-body #practice-preview:not(:empty) {margin-top:1rem;padding-top:1rem;border-top:1px solid var(--rim)}
+#practice-preview details {margin-top:.65rem}
+#practice-body [data-do=remove] {color:var(--red);margin-left:auto}
+.practice-person,.practice-results>div {margin-top:.8rem;padding-top:.8rem;border-top:1px solid var(--rim)}
+.practice-results {scroll-margin-top:7rem}
+.practice-results>div {display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.practice-results strong {font:500 16px var(--mono)}
+.practice-results>div:first-of-type strong {color:var(--gold);font-size:21px}
+#practice-body .practice-results p {margin-top:1rem;color:var(--txt3)}
+.practice-tiers {margin-top:.85rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.practice-tiers>div {padding:1rem;background:var(--bg3);border-radius:var(--r-md)}
+.practice-tiers :is(small,strong) {display:block}
+.practice-entry+.practice-entry {border-top:1px solid var(--rim);margin-top:1rem;padding-top:1rem}
+.practice-entry ul {padding-left:1.2rem;color:var(--txt2);font-size:13px}
+.practice-entry li {margin-top:.4rem}
+@container practice (max-width:820px) {
+  .practice-split,.practice-review-grid {grid-template-columns:minmax(0,1fr)}
+  #practice-menu button .ico {display:none}
+}
+@container practice (max-width:600px) {
+  #practice-body {--practice-gap:.75rem}
+  #practice-menu {gap:.35rem}
+  #practice-menu button {padding:.4rem .65rem;min-height:38px;font-size:12px}
+  .practice-card:not(details),details.practice-card>summary {padding:1rem}
+  .practice-fold-body {padding:0 1rem 1rem}
+  #practice-body .practice-phases small {display:none}
+  .practice-phases button {padding-block:.4rem}
+  .practice-phases::before {top:calc(.4rem + 14px)}
+  .practice-phase-head {gap:.5rem}
+  .practice-ring {width:56px;font-size:13px}
+  .practice-focus .practice-phases {margin:.55rem 0}
+  #practice-body .practice-heading {align-items:flex-start}
+  .practice-metric {min-height:48px;padding:.65rem 0}
+  #practice-body :is(input:not([type=checkbox]),select,textarea) {font-size:16px}
+  #practice-body button:not(.practice-phases button) {min-height:40px}
+  .practice-grid {grid-template-columns:1fr}
+  #practice-body .practice-check {gap:.55rem}
+  .practice-check small {font-size:11px}
+  .practice-phases button[aria-current=step]:not([aria-pressed=true]) span {box-shadow:0 0 0 3px var(--gold-dim)}
+}
+@media(max-width:600px) {
+  .practice-brief {grid-template-columns:auto minmax(0,1fr);align-items:start}
+  .practice-brief small {display:block;margin:0}
+  .practice-brief button {grid-column:2;justify-self:start}
+}
 
 .scout-card h3{margin:.15rem 0;font-size:16px;line-height:1.35}.scout-card p{font-size:13px;line-height:1.55}.scout-card dl{display:grid;grid-template-columns:80px 1fr;gap:.35rem;margin:.5rem 0;font-size:12.5px;line-height:1.5}.scout-card dt{color:var(--txt3)}.scout-card dd{margin:0}#page-scout textarea{width:100%}
 #page-scout>.flights-controls{margin-top:1rem}#page-scout>.flights-toolbar .flights-note{margin:0}.scout-overview .deal-card>a{margin:.1rem 0;font-size:15px;font-weight:600;line-height:1.35;color:var(--txt);text-decoration:none}.scout-overview .deal-card>a:hover{color:var(--gold)}.scout-overview .deal-card p{margin-bottom:.3rem}#page-scout [aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
@@ -4704,8 +4827,8 @@ body.light .about-savebar.is-dirty{box-shadow:0 10px 28px rgba(0,0,0,.14)}
 
 <!-- ═══════════════ FLIGHTS PAGE ═══════════════ -->
 <div class="page owner-only" id="page-practice">
-  <div class="hero"><div class="hero-date">Practice</div><div class="hero-sub">Build your forensic BI practice. Manage project delivery in Enclave.</div></div>
-  <nav id="practice-menu" aria-label="Practice"></nav>
+  <div class="hero"><div class="hero-date">Practice</div><div class="hero-sub">Your forensic BI roadmap, prospects and weekly priorities.</div></div>
+  <nav class="page-subnav" id="practice-menu" aria-label="Practice"></nav>
   <div id="practice-status" role="status" aria-live="polite"></div>
   <div id="practice-body"></div>
 </div>
