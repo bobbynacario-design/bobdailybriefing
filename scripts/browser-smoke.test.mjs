@@ -980,3 +980,95 @@ test('Practice shows only active Enclave memberships and forgets them on exit', 
     assert.deepEqual(errors,[]);
   } finally {await context.close();}
 });
+test('About you on mobile: the daily step is done, passed over, counted and ticked, and the older parts unfold', {timeout:60000}, async () => {
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  try {
+    await localOnly(context,fixtureBase);
+    const page = await context.newPage(), errors = watchErrors(page);
+    page.setDefaultTimeout(5000);
+    await page.goto(fixtureBase+'/#about');
+    const step = page.locator('#step-body'), text = step.locator('.step-text');
+    const act = name => step.locator('[data-do="step-'+name+'"]').click();
+    const kind = key => step.locator('[data-key="'+key+'"]').click();
+    const did = () => page.evaluate(async()=>((await fbLoadPractice())?.state.did || []).map(r=>r.id));
+    const top = await page.evaluate(()=>['about-boost','about-profile'].map(id=>document.getElementById(id).getBoundingClientRect().top));
+    assert.ok(top[0]<top[1],'above the profile');
+    assert.ok(!await page.locator('#boost-panel').isVisible(),'the general sparks are folded');
+
+    await kind('step');
+    assert.equal(await text.innerText(),'Sample action A1');
+    await act('swap');
+    assert.equal(await text.innerText(),'Sample small step one');
+    assert.match(await step.innerText(),/step 1 of 2[\s\S]*Towards: Sample action A2/i);
+    await page.reload();
+    await step.locator('.step-card').waitFor();
+    assert.equal(await text.innerText(),'Sample small step one','the choice survives a reload');
+    await act('done');
+    await step.locator('.is-done').waitFor();
+    assert.match(await step.innerText(),/✓ Sample small step one[\s\S]*1 this week · 1 in 20\d\d/);
+    assert.deepEqual(await did(),['A2-1']);
+    await act('undo');
+    await step.locator('.is-done').waitFor({state:'detached'});
+    assert.deepEqual(await did(),[]);
+
+    // The last small step offers to tick the action itself.
+    for (const words of ['Sample small step one','Sample small step two']) {
+      await kind('step');
+      for (let i=0; i<4 && await text.innerText()!==words; i++) await act('swap');
+      assert.equal(await text.innerText(),words);
+      await act('done');
+      await step.getByText('✓ '+words).waitFor();
+    }
+    await act('tick');
+    await step.locator('[data-do="step-tick"]').waitFor({state:'detached'});
+    assert.equal(await page.evaluate(async()=>(await fbLoadPractice()).state.completed.A2),true);
+
+    // A prompt is read and copied; a refused copy leaves it selected.
+    await act('again');
+    await kind('prompt');
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{window._copied=t;}}}));
+    await act('copy');
+    await page.getByText('Prompt copied.').waitFor();
+    assert.equal(await page.evaluate(()=>window._copied),'Sample prompt, ready to paste');
+    await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('no');};});
+    await act('copy');
+    await page.getByText(/Copy did not go through/).waitFor();
+    assert.ok(await step.locator('#step-prompt textarea').isVisible());
+
+    // A save that fails says so here and keeps the step.
+    await page.evaluate(()=>{window._save=window.fbSavePractice;window.fbSavePractice=async()=>{throw Error('offline');};});
+    await act('done');
+    await page.locator('#step-status.practice-error').waitFor();
+    assert.equal(await step.locator('.is-done').count(),0);
+    await page.evaluate(()=>{window.fbSavePractice=window._save;});
+
+    await act('other');
+    await page.locator('#boost-panel').waitFor();
+    await page.locator('#boost-fold>summary').click();
+    assert.ok(!await page.locator('#boost-panel').isVisible());
+    await page.evaluate(()=>document.activeElement.blur());
+    await page.keyboard.press('d');
+    assert.equal(await page.evaluate(()=>document.getElementById('boost-done').getAttribute('aria-pressed')),'false','D leaves a folded spark alone');
+    await page.keyboard.press('n');
+    await page.waitForFunction(()=>document.activeElement?.id==='boost-note');
+    assert.ok(await page.locator('#boost-note').isVisible(),'N opens the fold');
+
+    // Small steps are edited one a line on the roadmap.
+    await kind('step');
+    await act('open');
+    const body = page.locator('#practice-body');
+    await body.locator('[data-do="edit-item"][data-key="A4"]').click();
+    await body.locator('#practice-item [name="steps"]').fill('First <piece>\nSecond piece');
+    await body.locator('#practice-item [type="submit"]').click();
+    await body.locator('#practice-item').waitFor({state:'detached'});
+    assert.deepEqual(await page.evaluate(async()=>(await fbLoadPracticePlan()).plan.phases[0].tasks[3].steps.map(x=>x.text)),['First <piece>','Second piece']);
+    await page.evaluate(()=>switchPage('about'));
+    await kind('step');
+    for (let i=0; i<4 && await text.innerText()!=='First <piece>'; i++) await act('swap');
+    assert.equal(await text.innerText(),'First <piece>');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'nothing runs off the side');
+    await page.evaluate(()=>{window._firebaseUid=null;Practice.reset();});
+    assert.equal(await step.innerText(),'','signing out clears it');
+    assert.deepEqual(errors,[]);
+  } finally { await context.close(); }
+});

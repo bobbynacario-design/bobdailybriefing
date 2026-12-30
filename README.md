@@ -67,8 +67,18 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   bottom (Ask is always there), and come back up by themselves the day they are
   live (`arrangeTodayCards`). This week’s health research and the Morning 5 sit
   below the briefing. Daily Boost (spark, goals, experiments, To check, weekly
-  read) moved to the bottom of About you on 17 Oct 2026, and the old **Start
-  here** card went with that move.
+  read) moved to About you on 17 Oct 2026, and the old **Start here** card went
+  with that move.
+- **Make today a little more interesting** — the top of About you, owner only
+  (`PracticeCore.daily`, `renderStep` in `lib/practice-ui.js`). One ten-minute
+  piece a day: the next small step of an unticked Practice action, a drill, or an
+  AI prompt to copy (step, step, drill, step, prompt, step, drill from Sunday).
+  The words live only in the private plan document: `steps:[{id,text,after?}]` on
+  an action, `daily:[{id,text}]` on a habit and `daily:{id,title,text}` on a prompt.
+  `after` names an action that has to be ticked first. What he did is
+  `did:[{day,kind,id,text}]` in `practice-<uid>`; today's choice and what was
+  passed over (seven days) stay on the device, as ids. Small steps are edited one
+  a line on Practice → Roadmap. No AI call and no Function.
 - **From your past** — every third day (never on the Sunday look-back) a note
   written at least two weeks ago (its own words; blank Note this / My take lines
   do not count) or an experiment at least a week old marked Helped, Keep doing or
@@ -167,8 +177,8 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   sync/search/archive, Ask and keys, before the Radar, Journal, Markets and
   Sports guides.
 
-- **Daily Boost** — at the bottom of About you (on Today until 17 Oct 2026, when
-  it moved so the briefing leads): a rotating perspective and a small, actionable
+- **Daily Boost** — folded under the daily step on About you since 30 Dec 2026 (on
+  Today until 17 Oct 2026, when it moved so the briefing leads): a rotating perspective and a small, actionable
   quest. Choose a two-minute step or ten-minute exploration, switch quests, mark a
   small win, and capture a reflection. The reflection saves as it is typed; the
   line beside the box reads “Saving…”, then “✓ Saved 9:41 PM · on all your
