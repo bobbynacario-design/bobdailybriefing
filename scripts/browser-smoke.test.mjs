@@ -614,6 +614,7 @@ test('Practice on mobile imports solo progress and hands signed work to Enclave'
     page.setDefaultTimeout(5000);
     await page.addInitScript(()=>{
       localStorage.setItem('completed',JSON.stringify({A1:true,P1:true}));
+      localStorage.setItem('savedReviews',JSON.stringify({2:{date:'1 Dec 2026',answers:{d0:'Earlier offer'}}}));
       localStorage.setItem('prospects',JSON.stringify({solo:[{id:4,name:'Test <firm>',stage:'proposal'}],client:[{id:7,name:'Excluded'}]}));
     });
     await page.goto(fixtureBase+'/#practice');
@@ -661,7 +662,8 @@ test('Practice on mobile imports solo progress and hands signed work to Enclave'
     await body.locator('[type="submit"]').click();
     await body.getByText('3 mo',{exact:true}).waitFor();
     await tab('review');
-    await body.locator('[name="d0"]').fill('Offer');
+    assert.equal(await body.locator('textarea').count(),1,'the weekly review is one question');
+    await body.getByLabel('Who will you contact this week?').fill('Two firms');
     await body.locator('[type="submit"]').click();
     await tab('resources');
     await tab('overview');
@@ -674,8 +676,11 @@ test('Practice on mobile imports solo progress and hands signed work to Enclave'
     await tab('roadmap');
     assert.ok(await body.locator('#pr-A2').isChecked());
     await tab('review');
-    const answer = body.locator('[name="d0"]');
-    assert.equal(await answer.inputValue(),'Offer');
+    const answer = body.locator('[name="contact"]');
+    assert.equal(await answer.inputValue(),'Two firms');
+    const kept = await body.locator('details').allTextContents();
+    assert.equal(kept.length,1);
+    assert.match(kept[0],/Praxis 2[\s\S]*Sample decision question\?[\s\S]*Earlier offer/,'an imported review keeps its own question');
     await page.evaluate(()=>{window.fbSavePractice=async()=>{throw Object.assign(Error('Conflict'),{code:'practice-conflict'});};});
     await answer.fill('Keep this draft');
     await body.locator('[type="submit"]').click();
@@ -707,7 +712,7 @@ test('Practice on mobile: the plan is edited, skipped and dated, unsaved text su
 
     // Nothing typed is lost by looking at another tab, on any form.
     await tab('review');
-    await body.locator('[name="d0"]').fill('Half a thought');
+    await body.locator('[name="contact"]').fill('Half a thought');
     await tab('money');
     await body.locator('[name="savings"]').fill('500000');
     await tab('pipeline');
@@ -720,9 +725,17 @@ test('Practice on mobile: the plan is edited, skipped and dated, unsaved text su
     await body.locator('#pr-A1:checked').waitFor();
     assert.equal(await form.locator('[name="text"]').inputValue(),'Reworded action','ticking another action keeps the open edit');
     await tab('review');
-    assert.equal(await body.locator('[name="d0"]').inputValue(),'Half a thought');
+    assert.equal(await body.locator('[name="contact"]').inputValue(),'Half a thought');
     await body.locator('[data-do="discard"]').click();
-    assert.equal(await body.locator('[name="d0"]').inputValue(),'');
+    assert.equal(await body.locator('[name="contact"]').inputValue(),'');
+    // A saved answer that is emptied leaves no blank week behind.
+    const reviews = () => page.evaluate(async()=>Object.values((await fbLoadPractice()).state.reviews).map(r=>r.answers));
+    for (const [value,after] of [['One firm',[{contact:'One firm'}]],[' ',[]]]) {
+      await body.locator('[name="contact"]').fill(value);
+      await body.locator('[type="submit"]').click();
+      await body.locator('.practice-draft').waitFor({state:'detached'});
+      assert.deepEqual(await reviews(),after);
+    }
     await tab('money');
     assert.equal(await body.locator('[name="savings"]').inputValue(),'500000');
     await tab('pipeline');
