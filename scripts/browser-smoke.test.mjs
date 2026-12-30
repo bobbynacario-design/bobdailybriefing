@@ -685,3 +685,106 @@ test('Practice on mobile imports solo progress and hands signed work to Enclave'
     assert.deepEqual(errors,[]);
   } finally { await context.close(); }
 });
+
+// Exercise the real summary document and its parent, substituting only the
+// Firebase imports. No project mutations or task reads exist in this fixture.
+test('Practice shows only active Enclave memberships and forgets them on exit', {timeout:60000},async()=>{
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  try {
+    await localOnly(context,fixtureBase);
+    const page=await context.newPage(), errors=watchErrors(page);
+    page.setDefaultTimeout(6000);
+    const stub=(path,body)=>page.route(path,route=>route.fulfill({
+      status:200,contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body
+    }));
+    await stub('**/enclave/firebase.js',`
+      export const auth={currentUser:{uid:'enclave-user',email:'Owner@example.org',emailVerified:true}};
+      export const db={};
+    `);
+    await stub('**/firebase-auth.js',`
+      export function onAuthStateChanged(auth,listener){
+        window.account=user=>{auth.currentUser=user;listener(user)};
+        queueMicrotask(()=>listener(auth.currentUser));
+        return ()=>parent.stopped.push('auth');
+      }
+    `);
+    await stub('**/firebase-firestore.js',`
+      export const doc=(db,...parts)=>parts.join('/');
+      export const collection=doc, where=(...args)=>args,query=(name,filters)=>({name,filters});
+      export function onSnapshot(ref,opts,next,fail){
+        parent.reads.push(ref);
+        if (typeof ref==='string'){
+          window.allow=ok=>next({exists:()=>ok,metadata:{fromCache:false}});
+          queueMicrotask(()=>allow(true));
+          return ()=>parent.stopped.push('allowlist');
+        }
+        window.send=(rows,cached=false)=>next({metadata:{fromCache:cached},forEach:fn=>rows.forEach(p=>
+          fn({id:p.id,data:()=>({memberIds:['enclave-user'],...p,updatedAt:{toMillis:()=>p.time||0}})}))});
+        window.deny=()=>fail({code:'permission-denied'});
+        queueMicrotask(()=>send([
+          {id:'P1',name:'Example <firm>',status:'active',taskDone:2,taskTotal:3,time:8,description:'Never forward'},
+          {id:'P2',name:'Planning',time:3},
+          {id:'P3',name:'Held',status:'on-hold'},
+          {id:'P4',name:'Finished',status:'completed'},
+          {id:'P5',name:'Other team',memberIds:['another-user']}
+        ]));
+        return ()=>parent.stopped.push('projects');
+      }
+    `);
+    await page.addInitScript(()=>{
+      window._firebaseUser={uid:'audit-fixture',emailVerified:true,email:'owner@example.org'};
+      window.reads=[];window.stopped=[];
+    });
+    await page.goto(fixtureBase+'/');
+    const box=page.locator('#practice-enclave');
+    const open=()=>page.evaluate(()=>switchPage('practice'));
+    await page.locator('#practice-link').waitFor({state:'attached'});
+    assert.equal(await page.locator('#page-practice iframe').count(),0);
+    await open();
+    await box.getByText('67%').waitFor();
+    assert.equal(await box.locator('li').count(),2);
+    assert.equal(await box.locator('a').first().innerText(),'Example <firm> ↗');
+    assert.equal(await box.locator('a').first().getAttribute('href'),'https://bobbynacario-design.github.io/enclave/?page=projects&projectId=P1');
+    assert.match(await box.innerText(),/2 active projects · 2 of 3 tasks done · 1 open/);
+    assert.match(await box.innerText(),/No tasks yet/);
+    assert.doesNotMatch(await box.innerText(),/Held|Finished|Other team|Never forward/);
+    assert.equal(await box.locator('button,input,textarea,form').count(),0);
+    assert.deepEqual(await page.evaluate(()=>reads),['allowlist/owner@example.org',{name:'projects',filters:['memberIds','array-contains','enclave-user']}]);
+    const frame=()=>page.frames().find(f=>f.url().includes('enclave-summary.html'));
+    await frame().evaluate(()=>send([{id:'P1',name:'Example',taskDone:3,taskTotal:3}]));
+    await box.getByText('100%').waitFor();
+    assert.equal(await box.locator('li').count(),1);
+    await frame().evaluate(()=>send([{id:'P1',name:'Example',taskDone:4,taskTotal:3}]));
+    await box.getByText('Progress unavailable').waitFor();
+    await frame().evaluate(()=>send([{id:'P1',name:'Cached'}],true));
+    assert.doesNotMatch(await box.innerText(),/Cached|Example/);
+    await frame().evaluate(()=>send([]));
+    await box.getByText('No active projects',{exact:false}).waitFor();
+    await frame().evaluate(()=>allow(false));
+    await box.getByText('Enclave access is unavailable',{exact:false}).waitFor();
+    await frame().evaluate(()=>allow(true));
+    await box.getByText('67%').waitFor();
+    await frame().evaluate(()=>account({uid:'other',email:'other@example.org',emailVerified:true}));
+    await box.getByText('same verified email',{exact:false}).waitFor();
+    await frame().evaluate(()=>account(null));
+    await box.getByText('Sign in to Enclave in this browser',{exact:false}).waitFor();
+    await page.locator('[data-do="refresh-projects"]').click();
+    await box.getByText('67%').waitFor();
+    await frame().evaluate(()=>deny());
+    await box.getByText('Enclave access is unavailable',{exact:false}).waitFor();
+    await page.locator('#practice-menu [data-key="money"]').click();
+    assert.equal(await page.locator('#page-practice iframe').count(),0);
+    await page.locator('#practice-menu [data-key="overview"]').click();
+    await box.getByText('67%').waitFor();
+    await page.evaluate(()=>switchPage('today'));
+    assert.equal(await page.locator('#page-practice iframe').count(),0);
+    assert.equal(await box.textContent(),'');
+    assert.ok(await page.evaluate(()=>['projects','allowlist','auth'].every(s=>stopped.includes(s))));
+    await open();
+    await box.getByText('67%').waitFor();
+    await page.evaluate(()=>{window.daybookMember=true;Practice.reset();});
+    assert.equal(await page.locator('#page-practice iframe').count(),0);
+    assert.equal(await page.evaluate(()=>fbLoadPractice()),null);
+    assert.deepEqual(errors,[]);
+  } finally {await context.close();}
+});

@@ -20,9 +20,15 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   unchecked actions. Personal review answers are preserved by their original
   week number. Praxis used one weekly log across modes, so review the text.
   The standalone app is archived. Its old links now open Daybook Practice.
-- **Project work** stays in Enclave. Create or select the project there and copy
-  its ID into the won prospect or the Overview shortcut. Only IDs are stored.
-  Daybook never creates project records or copies assignments, files or status.
+- **Active Enclave projects** on Practice → Overview shows each active membership
+  with the same completed and total task counts used in Enclave’s project list.
+  Sign in to both apps with the same verified email in one browser profile.
+  Daybook opens a separate Firebase context for Enclave while the overview is
+  visible. It checks Enclave access, listens to member projects and passes only
+  display fields to the summary. No task documents are queried. Leaving the
+  overview or signing out clears the summary and closes its connection.
+  The read-only display is separate from the optional saved ID shortcuts on
+  Overview and won prospects. All project changes stay in Enclave.
 
 - **Personalise Today** lets the owner pin pages and reorder or hide Needs your
   attention, What’s changed, Your day, Opportunities and Daily briefing.

@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Enclave project summary</title>
+<script type="module">
+// Enclave and Daybook use different default Firebase apps on one origin.
+// This document reuses Enclave's own Firebase setup and login in its own
+// window. It never boots the Enclave shell, processes invites or writes data.
+import {auth,db} from '/enclave/firebase.js';
+import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js';
+import {collection,doc,onSnapshot,query,where} from 'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore.js';
+
+function projectSummary(snapshot, uid) {
+  const rows = [];
+  snapshot.forEach(entry => {
+    const p = entry.data();
+    if ((p.status || 'active') !== 'active' || !Array.isArray(p.memberIds) || !p.memberIds.includes(uid)) return;
+    // Same counters and ordering as Enclave's Projects page. Early Praxis
+    // projects do not have counters until their first task is added.
+    const total = p.taskTotal ?? 0, done = p.taskDone ?? 0;
+    const valid = Number.isSafeInteger(total) && Number.isSafeInteger(done) && done >= 0 && done <= total;
+    rows.push({
+      id:entry.id, name:typeof p.name==='string' && p.name.trim() || 'Untitled project',
+      done:valid ? done : null, total:valid ? total : null,
+      updated:(p.updatedAt || p.createdAt)?.toMillis?.() || 0
+    });
+  });
+  return rows.sort((a,b)=>b.updated-a.updated || a.name.localeCompare(b.name));
+}
+
+// Called directly by the same-origin parent. No tokens, member lists,
+// descriptions or task documents cross the window boundary.
+window.watchEnclaveProjects = function(expectedEmail, report) {
+  let generation = 0, stopAccess, stopProjects;
+  function clear() {
+    generation++;
+    stopProjects?.();
+    stopAccess?.();
+    stopAccess = stopProjects = null;
+  }
+  const stopAuth = onAuthStateChanged(auth, user => {
+    clear();
+    if (!user) return report('signed-out');
+    const email = user.email?.toLowerCase();
+    if (!user.emailVerified || !email || email !== expectedEmail) return report('different-account');
+    const run = generation;
+    const current = () => run === generation && auth.currentUser?.uid === user.uid;
+    const fail = error => {
+      if (!current()) return;
+      clear();
+      report(error.code === 'permission-denied' ? 'denied' : 'error');
+    };
+    report('loading');
+    const options = {includeMetadataChanges:true};
+    stopAccess = onSnapshot(doc(db,'allowlist',email), options, access => {
+      if (!current()) return;
+      if (access.metadata.fromCache || !access.exists()) {
+        stopProjects?.();
+        stopProjects = null;
+        report(access.metadata.fromCache ? 'waiting' : 'denied');
+        return;
+      }
+      if (stopProjects) return;
+      const mine = query(collection(db,'projects'),where('memberIds','array-contains',user.uid));
+      stopProjects = onSnapshot(mine, options, snapshot => {
+        if (!current() || !stopProjects) return;
+        if (snapshot.metadata.fromCache) return report('waiting');
+        report('ready',projectSummary(snapshot,user.uid));
+      },fail);
+    },fail);
+  },()=>{ clear(); report('error'); });
+  return () => { stopAuth(); clear(); };
+};
+</script>

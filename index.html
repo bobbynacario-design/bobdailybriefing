@@ -3893,7 +3893,25 @@ details.practice-card {padding:0}
 details.practice-card>summary {padding:1rem 1.2rem}
 .practice-fold-body {padding:0 1.2rem 1.15rem}
 .practice-fold-body>p+strong {display:block;margin-top:1rem}
-.practice-delivery details {margin-top:.9rem;padding-top:.75rem;border-top:1px solid var(--rim)}
+#practice-enclave {margin-top:1rem;padding-top:.9rem;border-top:1px solid var(--rim)}
+.enclave-totals {color:var(--txt2);font-size:13px;font-weight:500}
+.enclave-list {margin:.35rem 0 0;list-style:none;padding:0}
+.enclave-list li {display:grid;grid-template-columns:minmax(0,1fr) 9rem minmax(150px,28%);align-items:center;gap:.45rem 1rem;padding:.8rem 0}
+.enclave-list li+li {border-top:1px solid var(--rim)}
+.enclave-list li>span {color:var(--txt2);font-size:13px}
+.enclave-meter {display:flex;align-items:center;gap:.8rem}
+.enclave-meter strong {font:500 13px var(--mono);text-align:right;min-width:4ch}
+.enclave-meter progress {width:100%;min-width:0;height:7px;appearance:none;border:none;background:var(--bg4);border-radius:99px;overflow:hidden;accent-color:var(--gold)}
+.enclave-meter progress::-webkit-progress-bar {background:var(--bg4)}
+.enclave-meter progress::-webkit-progress-value {background:var(--gold);border-radius:99px}
+.enclave-meter progress::-moz-progress-bar {background:var(--gold);border-radius:99px}
+.enclave-shortcut {margin-top:.8rem;padding-top:.75rem;border-top:1px solid var(--rim);display:flex;align-items:baseline;gap:.6rem 1.25rem;flex-wrap:wrap}
+.enclave-shortcut details[open] {flex:1 1 100%}
+@container practice (max-width:660px) {
+  .enclave-list li {grid-template-columns:minmax(0,1fr) auto}
+  .enclave-meter {grid-column:1/-1}
+  .enclave-list li>span {text-align:right;max-width:9rem}
+}
 .practice-delivery summary {display:flex;align-items:center;gap:.55rem;width:fit-content;font-size:13px;color:var(--txt2)}
 #practice-link {align-items:end;max-width:36rem}
 #practice-link label {margin:0}
@@ -6115,6 +6133,7 @@ applyDisplay();
 
 // ── PAGE SWITCHING ──
 function switchPage(id, el) {
+  if (id!=='practice') window.Practice?.closeProjects();
   if (id==='practice' && window.daybookMember) { id='today'; el=null; }
   if (id==='today') window.Practice?.renderToday();
   // Morning 5 lives on Today (folded in 2026-10-11); #command links, including
@@ -6164,6 +6183,7 @@ function switchPage(id, el) {
   return Promise.resolve(pending);
 }
 function switchPageMobile(id, el) {
+  if (id!=='practice') window.Practice?.closeProjects();
   if (id === 'practice') return switchPage(id, el);
   if (id==='today') window.Practice?.renderToday();
   if (id === 'command') { switchPageMobile('today', document.getElementById('mob-today')); revealMorningFive(); return; }
