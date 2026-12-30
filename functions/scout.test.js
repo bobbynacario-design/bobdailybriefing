@@ -114,3 +114,27 @@ test('Scout reads each page\'s headline, so a date far below the title of a page
   const [v]=await checkDates([{title:'Australian Liability Conference 2026',url:'https://anziif.example/liability',start:'2026-11-17'}],fetchImpl,1000);
   assert.equal(v.dateCheck,'confirmed');
 });
+test('Scout searches for his practice only with the words he wrote for the current phase',async()=>{
+  const plain=prompt(null,null,{},'2026-12-30',[]);
+  assert.doesNotMatch(plain,/practice\|work|FOR HIS PRACTICE/,'no focus, no practice lane');
+  const out=prompt(null,null,{},'2026-12-30',[],{phase:'B',title:'Outreach',focus:'Sample events with "sample" people'});
+  assert.match(out,/"lane":"practice\|work\|people\|interests"/);assert.match(out,/FOR HIS PRACTICE, ideally 3 picks.*Sample events with 'sample' people/);
+  assert.match(out,/IIA Philippines listings are already read directly/);assert.match(out,/ANZIIF, AICLA and IIA listings are already read directly into his work calendar/);
+  assert.match(out,/never to growing a business, sales or consulting income; for a practice pick it says instead/);
+  const index=fs.readFileSync(__dirname+'/index.js','utf8');
+  const code=index.slice(index.indexOf('async function makeScout('),index.indexOf('async function guardedScout('));
+  const docs={'practice-plan-owner':{plan:{phases:[{id:'A',title:'Groundwork',scout:'Focus for A',tasks:[{id:'a1',text:'Private action A'}]},{id:'B',title:'Outreach',context:'Private context',scout:'Focus for B',tasks:[{id:'b1',text:'Private action B'}]}],risks:[{label:'Private risk'}]}},
+    'practice-owner':{state:{currentPhaseId:'B',prospects:[{name:'Private prospect'}],financial:{savings:123456}}}};
+  const writes=[],sent=[];
+  const db={collection:()=>({doc:id=>({get:async()=>docs[id]?{exists:true,data:()=>docs[id]}:{exists:false},set:async value=>writes.push(value)})})};
+  const raw={items:[{title:'Audit committee forum',lane:'practice',start:'2027-01-20',url:'https://forum.example/jan'},{title:'Already listed',lane:'practice',start:'2027-01-22',url:'https://iia-p.example/event/one'}]};
+  const ctx={logger:{warn(){}},ScoutCore:Core,Scout:{prompt,checkDates},BRIEFINGS_COLL:'briefings-bob',loadProfile:async()=>null,cleanAccounts:()=>[],DEFAULT_ACCOUNTS:[],phtDateKey:()=>'2026-12-30',DEFAULT_MODEL:'fixture',
+    refreshScoutCalendar:async()=>({items:{c1:{url:'https://iia-p.example/event/one/'}}}),OPENAI_API_KEY:{value:()=>'test'},AbortSignal,Date,WeeklyReviewCore:{weekStart:()=>'2026-12-28'},HttpsError:Error,
+    recordUsage:async()=>{},recordSearches:async()=>{},extractUsage:()=>({}),webSearchCount:()=>1,searchUrls:()=>raw.items.map(v=>v.url),extractText:()=>JSON.stringify(raw),parseBriefing:JSON.parse,
+    fetch:async(url,options)=>{if(/openai/.test(url))sent.push(options.body);return {ok:true,json:async()=>({})};}};
+  vm.createContext(ctx);vm.runInContext(code,ctx);
+  const result=await ctx.makeScout(db,'owner');
+  assert.equal(sent.length,1);assert.match(sent[0],/Focus for B/);assert.doesNotMatch(sent[0],/Focus for A|Private|123456/,'nothing else from the plan or progress is sent');
+  assert.deepEqual(result.items.map(v=>[v.title,v.lane]),[['Audit committee forum','practice']],'one the calendar lists is left to it, with or without the last slash');
+  assert.deepEqual(JSON.parse(JSON.stringify(writes[0].practice)),{phase:'B',title:'Outreach'});
+});

@@ -86,9 +86,25 @@ test("Scout reads the IIA's webinars: date, CPE hours and title, then each webin
 test("a stand-in page that answers 200 is a failed read, not an empty calendar", async () => {
   const blank = async () => ({ok: true, status: 200, text: async () => "<html><body>We will be back soon</body></html>"});
   const out = await S.collect(blank, "2026-12-26", {ms: 1000});
-  assert.deepEqual(out.sources.map((s) => s.ok), [false, false, false, false]);
+  assert.deepEqual(out.sources.map((s) => s.ok), [false, false, false, false, false]);
   const iia = S.SOURCES.find((s) => s.id === "iia-webinars"), aicla = S.SOURCES.find((s) => s.id === "aicla"), anziif = S.SOURCES[0];
   assert.throws(() => S.parseIia("<p>Down for maintenance</p>", iia), /webinar list not found/);
   assert.throws(() => S.parseTribe({message: "error"}, aicla), /no event list/);assert.throws(() => S.parseSxa({}, anziif), /no result list/);
   assert.deepEqual(S.parseTribe({events: []}, aicla), [], "a real empty answer is empty");assert.deepEqual(S.parseSxa({Results: []}, anziif), []);
+});
+test("Scout reads IIA Philippines' registration site in Manila time, for the practice lane", async () => {
+  const src = S.SOURCES.find((s) => s.id === "iia-ph");
+  const card = (href, title, when, venue) => '<div class="event-container EventSquare"><div class="event-date-small"><span class="number">29</span></div><div class="event-title"><h2><a href="' + href + '" target="_blank">' + title +
+    '</a></h2></div><div class="event-date">' + when + "</div>" + (venue ? '<div class="event-venue">' + venue + "</div>" : "") + "</div></div>";
+  const page = card("/event/sample-course-1/", "Sample Course &amp; Workshop", "Jan 29, 2027 09:00 - Jan 30, 2027 17:00", "Virtual set-up/via Zoom") +
+    card("/event/sample-meeting-2/", "Sample Members Meeting", "Feb 25, 2027 1:30 PM - Feb 25, 2027 5:00 PM", "Sample Hall, Makati City, Philippines") +
+    card("/event/sample-talk-3/", "Sample Talk", "Mar 3, 2027 09:00 - Mar 3, 2027 12:00", "") + card("/organization/1/", "Not an event", "Mar 4, 2027 09:00", "") + card("/event/undated-4/", "Undated", "To be announced", "");
+  const out = await S.collect(async () => ({ok: true, text: async () => page}), "2026-12-30", {ms: 1000, sources: [src]});
+  assert.deepEqual(out.events.map((e) => [e.title, e.start, e.end, e.pht, e.endTime, e.format, e.location, e.lane]), [
+    ["Sample Course & Workshop", "2027-01-29", "2027-01-30", "09:00 PHT", "17:00", "online", "Online", "practice"],
+    ["Sample Members Meeting", "2027-02-25", "2027-02-25", "13:30 PHT", "17:00", "in-person", "Sample Hall, Makati City, Philippines", "practice"],
+    ["Sample Talk", "2027-03-03", "2027-03-03", "09:00 PHT", "12:00", "", "", "practice"]], "an unknown venue is not guessed; undated cards are left out");
+  assert.equal(out.events[0].url, "https://iia-p.glueup.com/event/sample-course-1/");
+  assert.deepEqual(out.sources, [{id: "iia-ph", label: "IIA Philippines events", organizer: "IIA Philippines", lane: "practice", ok: true, count: 3}]);
+  assert.throws(() => S.parseGlueup("<p>Just a moment...</p>", src), /event list not found/);
 });

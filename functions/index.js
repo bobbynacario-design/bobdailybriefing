@@ -28,13 +28,15 @@ async function makeScout(db, uid) {
   const read = async prefix => { const s=await db.collection(BRIEFINGS_COLL).doc(prefix+uid).get(); return s.exists?s.data():{}; };
   // The calendar refreshes alongside the search, so a build is never older than its listings.
   const calendarRun=refreshScoutCalendar(db,uid).catch(e=>{logger.warn('Scout calendar not refreshed',{message:e.message});return null;});
-  const [profile,prefs,saved,accountsDoc,previous,cpe]=await Promise.all([loadProfile(db,uid),read('scout-prefs-'),read('scout-saved-'),read('accounts-').catch(()=>({})),read('scout-latest-'),read('cpe-').catch(()=>({}))]);
+  const [profile,prefs,saved,accountsDoc,previous,cpe,plan,progress]=await Promise.all([loadProfile(db,uid),read('scout-prefs-'),read('scout-saved-'),read('accounts-').catch(()=>({})),read('scout-latest-'),read('cpe-').catch(()=>({})),read('practice-plan-').catch(()=>({})),read('practice-').catch(()=>({}))]);
+  // What his current Practice phase asks for, in the words he wrote for Scout.
+  const practice=ScoutCore.practiceFocus(plan,progress);
   // His insurers and solicitors name the work-lane organisers to look for.
   const kept=cleanAccounts(accountsDoc.accounts),accounts=kept.length?kept:DEFAULT_ACCOUNTS;
   const response=await fetch('https://api.openai.com/v1/responses',{
     method:'POST',headers:{Authorization:'Bearer '+OPENAI_API_KEY.value(),'Content-Type':'application/json'},
     body:JSON.stringify({model:DEFAULT_MODEL,input:[{role:'system',content:'Search official public pages and return factual upcoming opportunities as strict JSON.'},
-      {role:'user',content:Scout.prompt(profile,prefs,saved.items,phtDateKey(),accounts)}],
+      {role:'user',content:Scout.prompt(profile,prefs,saved.items,phtDateKey(),accounts,practice)}],
     tools:[{type:'web_search',search_context_size:'medium'}],tool_choice:'required',include:['web_search_call.action.sources']}),signal:AbortSignal.timeout(220000)
   });
   if(!response.ok)throw new HttpsError('unavailable','Scout search failed. Try again later.');
@@ -48,16 +50,16 @@ async function makeScout(db, uid) {
   // shortlist so an empty lane can explain itself.
   const stats={};
   const checked=await Scout.checkDates(ScoutCore.clean(raw.items,allowed,phtDateKey(),stats),fetch,undefined,stats);
-  // A work pick the calendar already lists is left to the calendar.
-  const calendar=await calendarRun,listed=new Set(Object.values((calendar&&calendar.items)||{}).map(v=>v.url));
-  const fresh=checked.filter(v=>{if(v.lane!=='work'||!listed.has(v.url))return true;ScoutCore.drop(stats,v.lane,'calendar');return false;});
+  // A work or practice pick the calendar already lists is left to the calendar.
+  const bare=u=>String(u).replace(/\/$/,''),calendar=await calendarRun,listed=new Set(Object.values((calendar&&calendar.items)||{}).map(v=>bare(v.url)));
+  const fresh=checked.filter(v=>{if(!['work','practice'].includes(v.lane)||!listed.has(bare(v.url)))return true;ScoutCore.drop(stats,v.lane,'calendar');return false;});
   const checks=ScoutCore.kept(stats,fresh),day=phtDateKey();
   if(raw.items.length&&!fresh.length){logger.warn('Scout: nothing passed the checks',checks);throw new HttpsError('internal','No opportunities passed source and date checks. Your previous shortlist is kept.');}
   // Earlier picks roll on until they end, keeping when each was first seen. One
   // found again at another link is merged, never the copy he saved or logged.
   const mine=v=>!!(saved.items||{})[v.id]||!!ScoutCore.cpeIdFor(cpe.entries,v);
   const items=ScoutCore.rollPicks(previous.items,fresh,day,mine);
-  const result={uid,kind:'scout-latest',items,checks,startedOn:previous.startedOn||day,generatedAt:new Date().toISOString(),week:WeeklyReviewCore.weekStart(day)};
+  const result={uid,kind:'scout-latest',items,checks,practice:practice&&{phase:practice.phase,title:practice.title},startedOn:previous.startedOn||day,generatedAt:new Date().toISOString(),week:WeeklyReviewCore.weekStart(day)};
   await db.collection(BRIEFINGS_COLL).doc('scout-latest-'+uid).set(result);
   return result;
 }

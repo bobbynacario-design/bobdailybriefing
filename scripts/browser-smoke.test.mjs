@@ -638,7 +638,16 @@ test('Practice on mobile saves solo progress and hands signed work to Enclave', 
     await body.locator('#pr-m1').check();
     await body.locator('#pr-m1:checked').waitFor();
     assert.ok(await body.locator('#pr-m1').isVisible(),'the checklist stays open after saving');
+    await body.locator('[data-do="edit-phase"]').click();
+    await body.getByLabel('What Scout should look for').fill('Sample events to find');
+    await body.locator('#practice-phase [type="submit"]').click();
+    await body.locator('#practice-phase').waitFor({state:'detached'});
+    assert.equal(await page.evaluate(async()=>(await fbLoadPracticePlan()).plan.phases[0].scout),'Sample events to find');
+    assert.ok(await body.locator('#practice-events').count()===0);
+    await page.evaluate(()=>{window.scoutForPractice=async()=>[{title:'Sample <event>',url:'https://example.com/e',when:'Fri 5 Feb',where:'Online',organizer:'Sample body',going:true}];});
     await tab('overview');
+    await body.locator('#practice-events').getByText('Sample <event>').waitFor();
+    assert.match(await body.locator('#practice-events').textContent(),/Fri 5 Feb · Sample body · Online.*Going/);
     await body.locator('.practice-delivery summary').click();
     await body.locator('#practice-link [name="projectId"]').fill('Overview_12');
     await body.locator('#practice-link [type="submit"]').click();

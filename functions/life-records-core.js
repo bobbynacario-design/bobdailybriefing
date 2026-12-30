@@ -574,7 +574,7 @@
     upcoming.forEach(function(v) {
       var t=S.timing(v),topic=S.workMatch(v);
       out.push({id:'scout:cal:'+v.id,source:'Scout',title:v.title,
-        detail:[when(v),v.organizer,format(v),S.creditLabel(v),S.access[v.access] || '',v.cost,topic?'on your work: '+topic:'',S.isNew(v,cal.startedOn,today)?'new on the calendar this week':'']
+        detail:[when(v),v.organizer,format(v),S.creditLabel(v),S.access[v.access] || '',v.cost,topic?'on your work: '+topic:'',v.lane==='practice'?'for your practice':'',S.isNew(v,cal.startedOn,today)?'new on the calendar this week':'']
           .concat(mine(choices[v.id]),[logged(v)]).filter(Boolean).join(' · '),
         body:'',meta:'Scout · work calendar · '+(labels[v.source] || v.organizer || 'organiser listing')+' · '+months(t.localDate,t.localEnd),
         page:'scout',ref:v.id,saved:t.localDate,rank:0,entities:[]});
@@ -610,17 +610,17 @@
     // Each month's events, computed here, so "what's on in November?" is
     // answered from one record and never pieced together from a lookup's
     // first twelve matches. Undated, so a lookup bounded to the month keeps it.
-    var join=upcoming.filter(function(v){return v.format!=='in-person';}),byMonth={},order=[];
-    upcoming.forEach(function(v){var m=S.timing(v).localDate.slice(0,7);if(!byMonth[m]){byMonth[m]={join:[],away:[]};order.push(m);}byMonth[m][v.format==='in-person'?'away':'join'].push(v);});
+    var join=upcoming.filter(S.joinable),byMonth={},order=[];
+    upcoming.forEach(function(v){var m=S.timing(v).localDate.slice(0,7);if(!byMonth[m]){byMonth[m]={join:[],away:[]};order.push(m);}byMonth[m][S.joinable(v)?'join':'away'].push(v);});
     var flags=function(v){var c=choices[v.id] || {},id=S.cpeIdFor(entries,v),e=id && S.cpeEntry(entries[id],today);
       return [e?(e.status==='planned' && !S.cpePending(e,today)?'you tapped Going':'in your CPE log: '+e.status):'',c.saved?'saved':'',c.interested?'Interested':''].filter(Boolean);};
     order.forEach(function(m) {
       var g=byMonth[m],word=months(m+'-01');
-      out.push({id:'scout:month:'+m,source:'Scout',title:'Work calendar, '+word+': webinars and events to join online from Manila, and in person',
-        detail:count(g.join.length,'event')+' to join online and '+g.away.length+' in person in Australia and New Zealand'+(m===today.slice(0,7)?', from '+L.day(today):'')+'.',
-        body:(g.join.length?'To join online (times PHT): '+g.join.map(function(v){return [when(v),text(v.organizer,40),quote(v.title,120),v.format==='hybrid'?format(v):'',S.creditLabel(v),v.access==='members'?'members only':'',
-          v.cost && v.cost!=='Cost not listed'?v.cost:''].concat(flags(v)).filter(Boolean).join(', ');}).join('; ')+'.':'Nothing to join online.')+
-          (g.away.length?' In person: '+g.away.map(function(v){return [L.span(S.timing(v).localDate,S.timing(v).localEnd),text(v.organizer,40),quote(v.title,80)].concat(flags(v)).join(', ');}).join('; ')+'.':''),
+      out.push({id:'scout:month:'+m,source:'Scout',title:'Work calendar, '+word+': webinars and events to join from Manila, and in person overseas',
+        detail:count(g.join.length,'event')+' to join from Manila and '+g.away.length+' in person in Australia and New Zealand'+(m===today.slice(0,7)?', from '+L.day(today):'')+'.',
+        body:(g.join.length?'To join from Manila (times PHT): '+g.join.map(function(v){return [when(v),text(v.organizer,40),quote(v.title,120),v.format==='hybrid'?format(v):v.format==='in-person'?'in person, '+text(v.location,90):'',S.creditLabel(v),v.access==='members'?'members only':'',
+          v.cost && v.cost!=='Cost not listed'?v.cost:''].concat(flags(v)).filter(Boolean).join(', ');}).join('; ')+'.':'Nothing to join from Manila.')+
+          (g.away.length?' In person overseas: '+g.away.map(function(v){return [L.span(S.timing(v).localDate,S.timing(v).localEnd),text(v.organizer,40),quote(v.title,80)].concat(flags(v)).join(', ');}).join('; ')+'.':''),
         meta:'Computed from your Scout work calendar · '+word,page:'scout',ref:'',saved:'',rank:900,entities:[]});
     });
 
@@ -650,12 +650,12 @@
     var names=srcs.map(function(x){return text(x.label,60);});
     lines.push('Work calendar, read straight from '+(names.length?names.slice(0,-1).join(', ')+(names.length>1?' and ':'')+names[names.length-1]:'the organisers\' listings')+
       (checked?' (last checked '+L.day(checked.day)+', '+checked.time+' PHT)':'')+(failed.length?'; '+failed.map(function(x){return text(x.label,60);}).join(' and ')+' could not be read then, so their events are from the last good read':'')+
-      ': '+count(join.length,'upcoming event')+' you can join online from Manila and '+away+' in person in Australia and New Zealand'+(last?', to '+L.day(last):'')+'.');
-    if(order.length)lines.push('By month (each month has its own "Work calendar" record listing its events): '+order.map(function(m){return months(m+'-01')+': '+byMonth[m].join.length+' to join online, '+byMonth[m].away.length+' in person';}).join('; ')+'.');
+      ': '+count(join.length,'upcoming event')+' you can join from Manila and '+away+' in person in Australia and New Zealand'+(last?', to '+L.day(last):'')+'.');
+    if(order.length)lines.push('By month (each month has its own "Work calendar" record listing its events): '+order.map(function(m){return months(m+'-01')+': '+byMonth[m].join.length+' to join from Manila, '+byMonth[m].away.length+' in person overseas';}).join('; ')+'.');
     var next=join.slice(0,3);
-    if(next.length)lines.push('Next to join online: '+next.map(function(v){return [when(v,true),text(v.organizer,40),quote(v.title,80),S.creditLabel(v)].concat(flags(v)).filter(Boolean).join(', ');}).join('; ')+'.');
+    if(next.length)lines.push('Next to join from Manila: '+next.map(function(v){return [when(v,true),text(v.organizer,40),quote(v.title,80),S.creditLabel(v)].concat(flags(v)).filter(Boolean).join(', ');}).join('; ')+'.');
     out.push({id:'scout:overview',source:'Scout',title:'Scout overview: your CIA CPE year, what you saved and the work calendar by month',
-      detail:count(join.length,'upcoming event')+' to join online; '+count(planned.length,'CPE session')+' planned; '+waiting.length+' waiting on attendance or credit confirmation; '+saved.length+' saved.',
+      detail:count(join.length,'upcoming event')+' to join from Manila; '+count(planned.length,'CPE session')+' planned; '+waiting.length+' waiting on attendance or credit confirmation; '+saved.length+' saved.',
       body:lines.join(' '),meta:'Computed from your Scout tab · as of '+today,page:'scout',ref:'',saved:'',rank:1000,entities:[]});
     return out;
   }

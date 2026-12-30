@@ -282,9 +282,9 @@ test("life data: the server reads his calendar, commitments, PokerHQ picks and F
   assert.ok(Ask.originOf("Scout", "scout:overview").startsWith("An overview of his Scout tab computed by the app"));
   // "Webinars in November" finds the computed month first, whole, even bounded to the month.
   const scoutOut = JSON.parse(Ask.lookupOutput(Core.searchPlan(Core.buildIndex(scoutInput), {terms: ["webinar", "November"], sources: ["Scout"], since: "2026-11-01", until: "2026-11-30"}, {now}), Ask.newRegistry())).results;
-  assert.equal(scoutOut[0].title, "Work calendar, November 2026: webinars and events to join online from Manila, and in person");
+  assert.equal(scoutOut[0].title, "Work calendar, November 2026: webinars and events to join from Manila, and in person overseas");
   assert.equal(scoutOut[0].kind, "A month of his Scout work calendar computed by the app from the organisers' listings (not AI-written)");
-  assert.ok(scoutOut[0].text.startsWith("1 event to join online and 0 in person in Australia and New Zealand. — To join online (times PHT): Wed 11 Nov, 01:00–02:00 PHT (12:00 EST on Tue 10 Nov), IIA, \"Ethics for auditors\", CIA CPE: 1 hour, you tapped Going."), scoutOut[0].text);
+  assert.ok(scoutOut[0].text.startsWith("1 event to join from Manila and 0 in person in Australia and New Zealand. — To join from Manila (times PHT): Wed 11 Nov, 01:00–02:00 PHT (12:00 EST on Tue 10 Nov), IIA, \"Ethics for auditors\", CIA CPE: 1 hour, you tapped Going."), scoutOut[0].text);
   assert.ok(scoutOut.some((r) => r.title === "CPE log: Ethics for auditors"), "the CPE entry in November");
 
   const index = Core.buildIndex(input);

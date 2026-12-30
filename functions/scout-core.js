@@ -1,6 +1,7 @@
 (function(root) {
   'use strict';
-  var lanes={work:'Work & learning',people:'People & communities',interests:'Interests & discovery'};
+  // practice: events for the phase he is in on the Practice page (practiceFocus).
+  var lanes={practice:'For your practice',work:'Work & learning',people:'People & communities',interests:'Interests & discovery'};
   var formats={online:'Online','hybrid':'Hybrid · join online','in-person':'In person'};
   // Published timezone labels, minutes east of UTC. CST (China or US Central)
   // is ambiguous and left out; PST is Philippine time only for a place in the
@@ -21,11 +22,12 @@
   var zoneNames={PHILIPPINETIME:'PHT',PHILIPPINESTANDARDTIME:'PHT',AUSTRALIANEASTERNDAYLIGHTTIME:'AEDT',AUSTRALIANEASTERNDAYLIGHTSAVINGTIME:'AEDT',
     AUSTRALIANEASTERNSTANDARDTIME:'AEST',AUSTRALIANCENTRALDAYLIGHTTIME:'ACDT',AUSTRALIANCENTRALSTANDARDTIME:'ACST',AUSTRALIANWESTERNSTANDARDTIME:'AWST',
     NEWZEALANDDAYLIGHTTIME:'NZDT',NEWZEALANDSTANDARDTIME:'NZST',SINGAPORETIME:'SGT',SINGAPORESTANDARDTIME:'SGT',HONGKONGTIME:'HKT',JAPANSTANDARDTIME:'JST',COORDINATEDUNIVERSALTIME:'UTC'};
+  var PH_PLACE=/philippin|manila|makati|quezon|pasig|taguig|\bbgc\b|cebu|davao/i;
   // [minutes east of UTC, short label] for a published timezone, or null.
   // Offsets may be bare ("+0800", from an ISO time) or follow UTC/GMT.
   function zoneInfo(label,place){
     var z=text(label,40).toUpperCase().replace(/[\s.()]+/g,'');z=zoneNames[z]||z;
-    if(z==='PST')return [/philippin|manila|makati|quezon|pasig|taguig|\bbgc\b|cebu|davao/i.test(place||'')?480:-480,'PST'];
+    if(z==='PST')return [PH_PLACE.test(place||'')?480:-480,'PST'];
     if(Object.prototype.hasOwnProperty.call(zones,z))return [zones[z],z];
     var m=/^(?:UTC|GMT)?([+-])(\d{1,2})(?::?(\d{2}))?$/.exec(z);
     if(!m||+m[2]>14||+(m[3]||0)>59)return null;
@@ -202,7 +204,18 @@
   // Generation has a shortlist limit. Reading retained and saved items does
   // not: validate each item without silently applying the generation quota.
   function restore(raw){var seen={};return (Array.isArray(raw)?raw:[]).map(function(v){return clean([v])[0];}).filter(function(v){if(!v||seen[v.id])return false;seen[v.id]=true;return true;});}
-  function calendarItem(v){return v&&clean([Object.assign({},v,{lane:'work',kind:'event',source:v.source||'calendar',id:calendarId(v)})])[0];}
+  // An organiser read for his practice (IIA Philippines) keeps that lane.
+  function calendarItem(v){return v&&clean([Object.assign({},v,{lane:v.lane==='practice'?'practice':'work',kind:'event',source:v.source||'calendar',id:calendarId(v)})])[0];}
+  // He can attend it from Metro Manila: online, or in person in the Philippines.
+  function joinable(v){return v.format!=='in-person'||PH_PLACE.test(v.location||'');}
+  // What the weekly search looks for on behalf of his practice: the words he
+  // wrote for the phase he is in, and nothing else from the private plan. Null
+  // when there is no plan, or none written for that phase.
+  function practiceFocus(planDoc,progressDoc){
+    var plan=planDoc&&planDoc.plan,list=(plan&&Array.isArray(plan.phases)?plan.phases:[]).filter(Boolean),id=progressDoc&&progressDoc.state&&progressDoc.state.currentPhaseId;
+    var at=list.find(function(p){return p.id===id;})||list[0],focus=text(at&&at.scout,600);
+    return focus?{phase:text(at.id,10),title:text(at.title,120),focus:focus}:null;
+  }
   // The work calendar (functions/scout-sources.js) keeps each event from its
   // first sighting until two weeks after it ends. A source that read fine but no longer lists
   // an event twice running means it was withdrawn; a source that failed keeps
@@ -241,7 +254,8 @@
   function siteOf(v){try{return new URL(v.url).hostname.toLowerCase().replace(/^www\./,'');}catch(e){return '';}}
   function sameThing(a,b){
     var group=a.kind==='community';
-    if(a.lane!==b.lane||group!==(b.kind==='community'))return false;
+    // The practice lane may find what another lane already holds.
+    if((a.lane!==b.lane&&a.lane!=='practice'&&b.lane!=='practice')||group!==(b.kind==='community'))return false;
     if(group?!siteOf(a)||siteOf(a)!==siteOf(b):!a.start||a.start!==b.start)return false;
     if(group&&!SHARED_HOST.test(siteOf(a)))return true;
     if(!group&&toldApart(a,b))return false;
@@ -468,7 +482,7 @@
   function ended(v,day,now){var t=timing(v);return !!(t.localEnd&&t.localEnd<day)&&!pastMidnight(t,day,now);}
   function expired(v,day,now){return ended(v,day,now)||!!(v.deadline&&v.deadline<day);}
   function due(items,choices,day){var until=new Date(Date.parse(day+'T00:00:00Z')+7*86400000).toISOString().slice(0,10);return items.filter(function(v){var c=choices[v.id]||{};return (c.saved||c.interested)&&!c.hidden&&!expired(v,day)&&v.deadline&&v.deadlineCheck!=='not-found'&&v.deadline>=day&&v.deadline<=until;}).sort(function(a,b){return a.deadline.localeCompare(b.deadline);}).slice(0,3);}
-  var api={dateHits:dateHits,titleWords:titleWords,coverage:coverage,headline:headline,cpeEntry:cpeEntry,cpePending:cpePending,cpeIdFor:cpeIdFor,creditLabel:creditLabel,timing:timing,sortKey:sortKey,restore:restore,calendarItem:calendarItem,choiceItem:choiceItem,choiceDetails:choiceDetails,reminders:reminders,weeklyPicks:weeklyPicks,ics:ics,cpeCsv:cpeCsv,lanes:lanes,formats:formats,url:url,date:date,today:today,prefs:prefs,phtTime:phtTime,pageText:pageText,dateOnPage:dateOnPage,dateCheck:dateCheck,active:active,access:access,membersOnly:membersOnly,previewHost:previewHost,reasons:reasons,drop:drop,kept:kept,laneNote:laneNote,calendarId:calendarId,mergeCalendar:mergeCalendar,isNew:isNew,rollPicks:rollPicks,mergeRepeats:mergeRepeats,going:going,goingTo:goingTo,over:over,ended:ended,weekReason:weekReason,workMatch:workMatch,cpeDefault:cpeDefault,applyCpe:applyCpe,cpeSummary:cpeSummary,theme:theme,clean:clean,expired:expired,due:due};
+  var api={dateHits:dateHits,titleWords:titleWords,coverage:coverage,headline:headline,cpeEntry:cpeEntry,cpePending:cpePending,cpeIdFor:cpeIdFor,creditLabel:creditLabel,timing:timing,sortKey:sortKey,restore:restore,calendarItem:calendarItem,choiceItem:choiceItem,choiceDetails:choiceDetails,reminders:reminders,weeklyPicks:weeklyPicks,ics:ics,cpeCsv:cpeCsv,lanes:lanes,formats:formats,url:url,date:date,today:today,prefs:prefs,phtTime:phtTime,pageText:pageText,dateOnPage:dateOnPage,dateCheck:dateCheck,active:active,access:access,membersOnly:membersOnly,previewHost:previewHost,reasons:reasons,drop:drop,kept:kept,laneNote:laneNote,calendarId:calendarId,mergeCalendar:mergeCalendar,isNew:isNew,rollPicks:rollPicks,mergeRepeats:mergeRepeats,going:going,goingTo:goingTo,over:over,ended:ended,weekReason:weekReason,workMatch:workMatch,joinable:joinable,practiceFocus:practiceFocus,cpeDefault:cpeDefault,applyCpe:applyCpe,cpeSummary:cpeSummary,theme:theme,clean:clean,expired:expired,due:due};
   if(typeof module==='object'&&module.exports)module.exports=api;
   root.ScoutCore=api;
 })(typeof window!=='undefined'?window:globalThis);

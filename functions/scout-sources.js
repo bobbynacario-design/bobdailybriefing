@@ -9,13 +9,18 @@
 // Lawyers' site shows a hosting "suspended" page. The weekly search covers those
 // (SEARCHED), so its work searches go where this cannot.
 // The IIA's webinars (added 18 Oct, after Bob said he is a CIA) carry their
-// CIA CPE hours; IIA Philippines answers scripts with 403.
+// CIA CPE hours.
 const Core = require("./scout-core");
 
 const SOURCES = [
   {id: "anziif-webinars", organizer: "ANZIIF", label: "ANZIIF webinars", kind: "sxa", page: "https://anziif.com/professional-development/webinars", origin: "https://anziif.com"},
   {id: "anziif-events", organizer: "ANZIIF", label: "ANZIIF events", kind: "sxa", page: "https://anziif.com/professional-development/events", origin: "https://anziif.com"},
   {id: "aicla", organizer: "AICLA", label: "AICLA events", kind: "tribe", api: "https://aicla.org/wp-json/tribe/events/v1/events", origin: "https://aicla.org"},
+  // IIA Philippines' own site refuses scripts; its registration site (Glue Up)
+  // lists the same events, and its robots.txt allows the page. Checked 30 Dec
+  // 2026: PICPA's copy there stopped in 2023, and ACFE's chapter list had no
+  // Philippine events, so neither is read.
+  {id: "iia-ph", organizer: "IIA Philippines", label: "IIA Philippines events", lane: "practice", kind: "glueup", page: "https://iia-p.glueup.com/", origin: "https://iia-p.glueup.com"},
   {id: "iia-webinars", organizer: "IIA", label: "IIA webinars", kind: "iia", page: "https://www.theiia.org/en/learning/online/webinars/", origin: "https://www.theiia.org"},
 ];
 const SEARCHED_BODIES = ["CA ANZ", "CPA Australia", "IPA", "the Insurance Council of Australia"];
@@ -97,7 +102,7 @@ function usZone(label, day) {
 
 function event(src, fields) {
   const zone = fields.zone || (fields.format !== "online" ? cityZone(fields.location, fields.start) : "");
-  return Object.assign({source: src.id, organizer: src.organizer, cost: "", cpd: "", access: "", summary: ""}, fields,
+  return Object.assign({source: src.id, organizer: src.organizer, cost: "", cpd: "", access: "", summary: ""}, src.lane ? {lane: src.lane} : {}, fields,
     {zone, pht: Core.phtTime(fields.start, fields.time, zone, fields.location)});
 }
 
@@ -174,6 +179,23 @@ function parseIia(html, src) {
       location: /person/i.test(modality) ? "" : "Online", cpeHours: credits, cpd: credits ? "IIA CPE " + credits + " hour" + (credits === 1 ? "" : "s") : ""};
   }).filter(Boolean);
 }
+// Glue Up (IIA Philippines): one card per event with "Jan 21, 2027 09:00 - Jan
+// 22, 2027 12:00" in Manila time and a venue, which may be missing. The page
+// shows the next 20 events.
+function parseGlueup(html, src) {
+  const cards = String(html || "").split('class="event-container').slice(1);
+  if (!cards.length) throw new Error("event list not found on the page");
+  return cards.map((card) => {
+    const pick = (re) => { const m = re.exec(card); return m ? plain(m[1]) : ""; };
+    const [from, to] = pick(/class="event-date"[^>]*>([\s\S]*?)<\/div>/).split(" - ").map(parseWhen);
+    const title = pick(/class="event-title"[^>]*>([\s\S]*?)<\/div>/), venue = pick(/class="event-venue"[^>]*>([\s\S]*?)<\/div>/);
+    let link = ""; try { link = new URL((/href="(\/event\/[^"]+)"/.exec(card) || [])[1], src.origin).href; } catch (e) { link = ""; }
+    if (!title || !from || !/\/event\//.test(link)) return null;
+    const online = /virtual|zoom|online|webinar/i.test(venue);
+    return event(src, {title, url: link, start: from.start, end: to && to.end >= from.start ? to.end : from.end, time: from.time, endTime: to ? to.time : "", zone: "PHT",
+      format: /hybrid/i.test(venue) ? "hybrid" : online ? "online" : venue ? "in-person" : "", location: online ? "Online" : venue});
+  }).filter(Boolean);
+}
 // "DATE: Nov 4, 2026 TIME: 1:00 PM-2:00 PM ET" on a webinar's page. The page
 // also carries the text escaped twice ("PM&amp;ndash;2:00"), so it is decoded twice.
 function iiaTime(html) {
@@ -205,6 +227,7 @@ const READERS = {
   async tribe(src, fetchImpl, day, ms) {
     return parseTribe(JSON.parse(await fetchText(src.api + "?per_page=50&start_date=" + day, fetchImpl, ms)), src);
   },
+  async glueup(src, fetchImpl, day, ms) { return parseGlueup(await fetchText(src.page, fetchImpl, ms), src); },
   async iia(src, fetchImpl, day, ms) {
     const rows = parseIia(await fetchText(src.page, fetchImpl, ms), src).filter((r) => r.end >= new Date(Date.parse(day+'T00:00:00Z')-86400000).toISOString().slice(0,10)).slice(0, 15);
     return Promise.all(rows.map(async (r) => {
@@ -220,14 +243,15 @@ async function collect(fetchImpl, day, opts) {
   opts = opts || {};
   const until = new Date(Date.parse(day + "T00:00:00Z") + 120 * 86400000).toISOString().slice(0, 10);
   const runs = await Promise.all((opts.sources || SOURCES).map(async (src) => {
+    const about = Object.assign({id: src.id, label: src.label, organizer: src.organizer}, src.lane ? {lane: src.lane} : {});
     try {
       const rows = (await READERS[src.kind](src, fetchImpl, day, opts.ms || 20000)).filter((e) => Core.timing(e).localEnd >= day && Core.timing(e).localDate <= until);
-      return {rows, status: {id: src.id, label: src.label, organizer: src.organizer, ok: true, count: rows.length}};
+      return {rows, status: Object.assign(about, {ok: true, count: rows.length})};
     } catch (e) {
-      return {rows: [], status: {id: src.id, label: src.label, organizer: src.organizer, ok: false, count: 0, error: String(e && e.message || e).slice(0, 140)}};
+      return {rows: [], status: Object.assign(about, {ok: false, count: 0, error: String(e && e.message || e).slice(0, 140)})};
     }
   }));
   return {events: runs.flatMap((r) => r.rows), sources: runs.map((r) => r.status), searched: SEARCHED};
 }
 
-module.exports = {SOURCES, SEARCHED, SEARCHED_BODIES, plain, parseWhen, cityZone, usZone, sxaQuery, parseSxa, parseTribe, parseIia, iiaTime, collect};
+module.exports = {SOURCES, SEARCHED, SEARCHED_BODIES, plain, parseWhen, cityZone, usZone, sxaQuery, parseSxa, parseTribe, parseIia, parseGlueup, iiaTime, collect};
