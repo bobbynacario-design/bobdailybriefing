@@ -111,6 +111,7 @@
     arr(input.decisions).filter(function(x){return x && !x.verdict && x.reviewDate>=start && x.reviewDate<=end;}).forEach(function(x){add('money','Review the '+(x.asset || 'decision')+' call and record a verdict','Review date '+x.reviewDate);});
     var undated=arr(input.decisions).filter(function(x){return x && !x.verdict && x.status!=='closed' && !day(x.reviewDate);});
     if(undated.length)add('money','Give '+(undated.length===1?'your '+(undated[0].asset || 'open')+' call':'your open calls ('+undated.slice(0,3).map(function(x){return x.asset || 'call';}).join(', ')+')')+' a review date and one line on what would prove '+(undated.length===1?'it':'them')+' wrong',undated.length+' open '+(undated.length===1?'call has':'calls have')+' no review date in Decisions');
+    if(input.practiceMove)add('work',input.practiceMove,'Next action on your Practice roadmap');
     arr(input.events).filter(function(e){return e && e.origin==='manual' && e.kind==='task' && !e.done && e.start>=start && e.start<=end;}).forEach(function(e){add('work','Finish: '+e.title,'Calendar task on '+e.start);});
     arr(input.evidenceSets).filter(function(s){var q=s && s.question;return q && q.status!=='closed' && day(q.deadline) && q.deadline>=start && q.deadline<=offset(end,7);}).forEach(function(s){add('work','Answer your working question: '+(s.name || s.question.prompt),'Deadline '+s.question.deadline);});
     arr(input.goals).filter(function(g){return g && !g.archived && g.nextMove;}).forEach(function(g){add('life',g.nextMove,'Next move for your goal “'+g.text+'”');});

@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {samplePlan} from './practice-sample-plan.mjs';
 const root=path.resolve(import.meta.dirname,'../_site');
 const fake = `<script>
 window.addEventListener('DOMContentLoaded',function() {
@@ -21,8 +22,14 @@ window.addEventListener('DOMContentLoaded',function() {
   };
   window._firebaseUid = 'audit-fixture'; window._sessionUid = 'audit-fixture';
   window.fbIsDaybookOwner = () => true;
-  let practice = null;
+  let practice = null, practicePlan = {revision:1,plan:${JSON.stringify(samplePlan)}};
   window.fbLoadPractice = async () => practice;
+  window.fbLoadPracticePlan = async () => practicePlan;
+  window.fbSavePracticePlan = async (uid, revision, plan) => {
+    if (revision !== (practicePlan?.revision || 0)) throw Object.assign(Error('Conflict'),{code:'practice-conflict'});
+    practicePlan = {plan, revision:revision+1};
+    return practicePlan.revision;
+  };
   window.fbSavePractice = async (uid, revision, state) => {
     if (revision !== (practice?.revision || 0)) throw Object.assign(Error('Conflict'),{code:'practice-conflict'});
     practice = {state, revision:revision+1};

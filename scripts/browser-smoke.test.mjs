@@ -629,9 +629,9 @@ test('Practice on mobile imports solo progress and hands signed work to Enclave'
     assert.doesNotMatch(await body.innerText(),/Excluded/);
     await body.locator('[data-do="import"]').click();
     await body.locator('.practice-focus').waitFor();
-    assert.equal(await body.getByRole('progressbar').getAttribute('aria-valuenow'),'10');
-    await body.locator('[data-do="phase"][data-key="E"]').click();
-    await body.locator('#pr-E1').waitFor();
+    assert.equal(await body.getByRole('progressbar').getAttribute('aria-valuenow'),'25');
+    await body.locator('[data-do="phase"][data-key="C"]').click();
+    await body.locator('#pr-C1').waitFor();
     assert.equal(await body.locator('[aria-current="step"]').getAttribute('data-key'),'A','browsing another phase preserves the current phase');
     await body.locator('[data-do="phase"][data-key="A"]').click();
     await body.getByText('Milestones',{exact:true}).click();
@@ -646,8 +646,8 @@ test('Practice on mobile imports solo progress and hands signed work to Enclave'
     await tab('roadmap');
     assert.ok(await body.locator('#pr-A1').isChecked());
     await body.locator('#pr-A2').check();
-    await tab('expert');
-    assert.ok(await body.locator('#pr-ew1a').isDisabled());
+    await tab('track');
+    assert.ok(await body.locator('#pr-t1a').isDisabled());
     await tab('pipeline');
     await body.locator('[data-do="edit"]').click();
     await body.locator('[name="stage"]').selectOption('won');
@@ -666,7 +666,9 @@ test('Practice on mobile imports solo progress and hands signed work to Enclave'
     await tab('resources');
     await tab('overview');
     await page.evaluate(()=>switchPage('today'));
-    assert.match(await page.locator('#practice-today').innerText(),/Runway below six months/);
+    // Low runway alone waits under More on Today.
+    assert.match(await page.locator('#today-more-body #practice-today').textContent(),/Runway below six months/);
+    await page.locator('#today-more>summary').click();
     await page.locator('#practice-today button').click();
     await page.evaluate(()=>{Practice.reset();return Practice.load();});
     await tab('roadmap');
@@ -679,9 +681,138 @@ test('Practice on mobile imports solo progress and hands signed work to Enclave'
     await body.locator('[type="submit"]').click();
     await page.locator('#practice-status [data-do="reload"]').waitFor();
     assert.equal(await answer.inputValue(),'Keep this draft');
+    await page.locator('#practice-status [data-do="reload"]').click();
+    await body.locator('.practice-draft').waitFor();
+    assert.equal(await answer.inputValue(),'Keep this draft','reloading keeps what was typed');
     await page.evaluate(()=>{window.daybookMember=true;Practice.reset();return switchPage('practice');});
     assert.equal(await body.textContent(),'');
     assert.equal(await page.locator('.page.active').getAttribute('id'),'page-today');
+    assert.deepEqual(errors,[]);
+  } finally { await context.close(); }
+});
+
+test('Practice on mobile: the plan is edited, skipped and dated, unsaved text survives, and Today shows it only when due', {timeout:60000}, async () => {
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  try {
+    await localOnly(context,fixtureBase);
+    const page = await context.newPage(), errors = watchErrors(page);
+    page.setDefaultTimeout(5000);
+    await page.goto(fixtureBase+'/#practice');
+    const body = page.locator('#practice-body'), form = body.locator('#practice-item');
+    const tab = key => page.locator('#practice-menu [data-key="'+key+'"]').click();
+    const edit = id => body.locator('[data-do="edit-item"][data-key="'+id+'"]').click();
+    const saved = () => page.evaluate(async()=>(await fbLoadPracticePlan()).plan);
+    const place = () => page.evaluate(()=>{switchPage('today');const el=document.getElementById('practice-today');return el.hidden?'hidden':el.parentNode.id;});
+    const back = () => page.evaluate(()=>switchPage('practice'));
+
+    // Nothing typed is lost by looking at another tab, on any form.
+    await tab('review');
+    await body.locator('[name="d0"]').fill('Half a thought');
+    await tab('money');
+    await body.locator('[name="savings"]').fill('500000');
+    await tab('pipeline');
+    await body.locator('#practice-prospect [name="name"]').fill('A person');
+    await body.locator('#practice-prospect [name="stage"]').selectOption('meeting');
+    await tab('roadmap');
+    await edit('A2');
+    await form.locator('[name="text"]').fill('Reworded action');
+    await body.locator('#pr-A1').check();
+    await body.locator('#pr-A1:checked').waitFor();
+    assert.equal(await form.locator('[name="text"]').inputValue(),'Reworded action','ticking another action keeps the open edit');
+    await tab('review');
+    assert.equal(await body.locator('[name="d0"]').inputValue(),'Half a thought');
+    await body.locator('[data-do="discard"]').click();
+    assert.equal(await body.locator('[name="d0"]').inputValue(),'');
+    await tab('money');
+    assert.equal(await body.locator('[name="savings"]').inputValue(),'500000');
+    await tab('pipeline');
+    assert.ok(await body.locator('#practice-prospect [name="name"]').isVisible(),'the form with unsaved text is open');
+    assert.equal(await body.locator('#practice-prospect [name="stage"]').inputValue(),'meeting');
+    await body.locator('#practice-prospect [type="submit"]').click();
+    await body.getByText('Meeting · 1',{exact:true}).waitFor();
+    assert.equal(await body.locator('.practice-draft').count(),0,'saving clears the draft');
+    assert.equal(await place(),'today-more-body','an open action alone does not claim Today');
+    await back();
+
+    // Edit with a due date: it leads the page and claims its place on Today.
+    await tab('roadmap');
+    assert.equal(await form.locator('[name="text"]').inputValue(),'Reworded action');
+    await form.locator('[name="due"]').fill(await page.evaluate(()=>WeeklyReviewCore.today()));
+    await form.locator('[type="submit"]').click();
+    await body.getByText('Reworded action').waitFor();
+    assert.equal(await form.count(),0);
+    assert.match(await body.locator('.practice-due').innerText(),/Due today/);
+    assert.equal(await place(),'today-cards');
+    assert.match(await page.locator('#practice-today').innerText(),/Reworded action[\s\S]*1 action due/);
+    await back();
+    await body.locator('#pr-A2').check();
+    await body.locator('#pr-A2:checked').waitFor();
+    assert.equal(await place(),'today-more-body','done, so it steps back');
+    await back();
+
+    // Skip, restore, add and delete.
+    await edit('A3');
+    await body.locator('[data-do="skip-item"]').click();
+    await body.getByText('Skipped · 1').click();
+    assert.equal(await body.locator('#pr-A3').count(),0);
+    assert.match(await body.locator('.practice-phase-head').innerText(),/2 of 3 actions/);
+    await body.locator('[data-do="restore-item"]').click();
+    await body.locator('#pr-A3').waitFor();
+    await body.locator('[data-do="add-item"][data-where="A"]').click();
+    await form.locator('[name="text"]').fill('<b>My own</b>');
+    await form.locator('[type="submit"]').click();
+    await body.getByText('<b>My own</b>').waitFor();
+    const own = (await saved()).phases[0].tasks.at(-1);
+    assert.deepEqual([own.text,own.priority,own.added],['<b>My own</b>','Should',true]);
+    await edit(own.id);
+    page.once('dialog',d=>d.accept());
+    await body.locator('[data-do="remove-item"]').click();
+    await form.waitFor({state:'detached'});
+    assert.equal((await saved()).phases[0].tasks.length,4);
+    await edit('gA2');
+    assert.equal(await form.locator('[name="due"]').count(),0);
+    await body.locator('[data-do="skip-item"]').click();
+    await form.waitFor({state:'detached'});
+
+    // The end of a phase leads to the next one.
+    for (const id of ['A3','A4','gA1']) { await body.locator('#pr-'+id).check(); await body.locator('#pr-'+id+':checked').waitFor(); }
+    await body.locator('[data-do="edit-phase"]').click();
+    await body.locator('#practice-phase [name="title"]').fill('Renamed');
+    await body.locator('#practice-phase [type="submit"]').click();
+    await body.getByRole('heading',{name:'Renamed'}).waitFor();
+    await tab('overview');
+    await body.getByRole('button',{name:'Start phase B · Outreach'}).click();
+    await body.getByText('Current phase B',{exact:false}).waitFor();
+    for (const key of ['overview','roadmap','track','resources']) {
+      if (key!=='overview') await tab(key);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),key+' fits mobile');
+    }
+
+    // A change made elsewhere is never overwritten, and the edit survives it.
+    await tab('roadmap');
+    await edit('B1');
+    await form.locator('[name="text"]').fill('Typed here');
+    await page.evaluate(async()=>{const doc=await fbLoadPracticePlan();const plan=JSON.parse(JSON.stringify(doc.plan));plan.phases[1].tasks[1].text='Changed elsewhere';await fbSavePracticePlan('audit-fixture',doc.revision,plan);});
+    await form.locator('[type="submit"]').click();
+    await page.locator('#practice-status [data-do="reload"]').click();
+    await body.getByText('Changed elsewhere').waitFor();
+    assert.equal(await form.locator('[name="text"]').inputValue(),'Typed here');
+    await form.locator('[type="submit"]').click();
+    await body.getByText('Typed here').waitFor();
+    assert.equal((await saved()).phases[1].tasks[1].text,'Changed elsewhere');
+
+    // Signing out forgets it all; an account with no plan still opens.
+    await edit('B1');
+    await form.locator('[name="text"]').fill('Unsaved at sign-out');
+    await page.evaluate(()=>{Practice.reset();return Practice.load();});
+    await tab('roadmap');
+    assert.equal(await form.count(),0);
+    await edit('B1');
+    assert.equal(await form.locator('[name="text"]').inputValue(),'Typed here');
+    await page.evaluate(()=>{Practice.reset();window.fbLoadPracticePlan=async()=>({uid:'audit-fixture'});return Practice.load();});
+    await body.getByText('No plan saved for this account').waitFor();
+    assert.equal(await page.locator('#practice-menu [data-key="track"]').count(),0);
+    for (const key of ['roadmap','pipeline','money','resources','review']) await tab(key);
     assert.deepEqual(errors,[]);
   } finally { await context.close(); }
 });

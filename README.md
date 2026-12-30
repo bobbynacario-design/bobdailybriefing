@@ -6,19 +6,27 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
 ## Features
 
 - **Practice** lives in Home → Practice (`#practice`). The owner can pin it to Today.
-  Solo roadmap actions, gates, milestones, the expert witness pathway, business
-  prospects, runway and weekly reflections use a private account document
-  (`briefings-bob/practice-<uid>`). A transaction checks the saved revision
-  before writing. If a different device has saved changes, copy your draft before
-  reloading. The next roadmap action is offered as a Work commitment in This week.
-  Due follow-ups, stalled meetings or proposals and low runway appear on Today
-  after the first save or import.
+  Two private account documents hold it: progress, prospects, runway and weekly
+  reflections in `briefings-bob/practice-<uid>`, and the plan itself (phases,
+  actions, gates, milestones, the second track and the playbook) in
+  `briefings-bob/practice-plan-<uid>`. **The plan's text never goes in this
+  repository**, which is public; tests use `scripts/practice-sample-plan.mjs`.
+  Any action, gate criterion or milestone can be edited or skipped, new ones
+  added, and actions given a due date. Skipped items count nowhere and can be
+  restored. The playbook is read-only.
+  A transaction checks the saved revision before writing. Text typed but not
+  saved survives a change of tab and a reload after a conflict, until sign-out
+  or closing the page. The next action is offered as a Work commitment in This
+  week. Practice takes its place on Today when an action or follow-up is due or a
+  meeting or proposal has stalled; otherwise it waits under More on Today.
 - **Moving from Praxis**. In Overview → Bring over Praxis records, preview the
   browser you used with Praxis, or select a saved Praxis solo JSON export. Browser
   records have no account identifier. Check the preview before importing. Import
   the most recent source first. Previously saved Daybook entries win, including
   unchecked actions. Personal review answers are preserved by their original
   week number. Praxis used one weekly log across modes, so review the text.
+  The saved phase is used only if something in it is ticked, because Praxis could
+  save the phase last looked at.
   The standalone app is archived. Its old links now open Daybook Practice.
 - **Active Enclave projects** on Practice → Overview shows each active membership
   with the same completed and total task counts used in Enclave’s project list.

@@ -34,7 +34,6 @@ Object.keys(window).filter(function(key) { return /^fbLoad/.test(key) && key !==
 <script src="./lib/radar-assistant-core.js"></script>
 <script src="./lib/scout-core.js"></script>
 <script src="./lib/scout-ui.js"></script>
-<script src="./lib/practice-data.js"></script>
 <script src="./lib/practice-core.js"></script>
 <script src="./lib/practice-ui.js"></script>
 <script src="./lib/flights-core.js"></script>
@@ -409,33 +408,39 @@ window.fbGenerateWeeklyMirror = async function() {
   return res.data;
 };
 // Same missing-document bootstrap as This week. Only the owner can use Practice.
-function practiceRef(uid) {
+// Two account documents: his progress, and the plan he ticks it against. The
+// plan is private, so its text is never part of the site (30 Dec 2026).
+function practiceRef(uid, kind) {
   if (!uid || uid !== getUid() || uid !== auth.currentUser?.uid || !window.fbIsDaybookOwner()) throw Error('Account changed');
-  return doc(db, COLL, 'practice-' + uid);
+  return doc(db, COLL, kind + '-' + uid);
 }
-window.fbLoadPractice = async function(uid) {
-  const ref = practiceRef(uid);
+async function loadPracticeDoc(uid, kind) {
+  const ref = practiceRef(uid, kind);
   let snap;
   try { snap = await getDoc(ref); }
   catch (error) {
     if (error.code !== 'permission-denied') throw error;
-    await setDoc(practiceRef(uid), {uid}, {merge:true});
-    snap = await getDoc(practiceRef(uid));
+    await setDoc(practiceRef(uid, kind), {uid}, {merge:true});
+    snap = await getDoc(practiceRef(uid, kind));
   }
-  practiceRef(uid);
+  practiceRef(uid, kind);
   return snap.exists() ? snap.data() : null;
-};
-window.fbSavePractice = async function(uid, expectedRevision, state) {
-  const ref = practiceRef(uid);
+}
+async function savePracticeDoc(uid, kind, expectedRevision, body) {
+  const ref = practiceRef(uid, kind);
   return runTransaction(db, async tx => {
     const snap = await tx.get(ref);
-    practiceRef(uid);
+    practiceRef(uid, kind);
     const revision = snap.exists() ? snap.data().revision || 0 : 0;
     if (revision !== expectedRevision) throw Object.assign(Error('Practice changed'), {code:'practice-conflict'});
-    tx.set(ref, {uid,kind:'practice',revision:revision+1,state,updatedAt:new Date().toISOString()});
+    tx.set(ref, {uid,kind,revision:revision+1,...body,updatedAt:new Date().toISOString()});
     return revision+1;
   });
-};
+}
+window.fbLoadPractice = async function(uid) { return loadPracticeDoc(uid, 'practice'); };
+window.fbSavePractice = async function(uid, revision, state) { return savePracticeDoc(uid, 'practice', revision, {state}); };
+window.fbLoadPracticePlan = async function(uid) { return loadPracticeDoc(uid, 'practice-plan'); };
+window.fbSavePracticePlan = async function(uid, revision, plan) { return savePracticeDoc(uid, 'practice-plan', revision, {plan}); };
 // Your goals (lib/daily-boost.js): their own account doc, so the Daily Boost
 // transaction (which rewrites its doc) can never drop them. Missing reads as [].
 window.fbLoadGoals = async function(uid) {
@@ -3930,10 +3935,10 @@ details.practice-card>summary {padding:1rem 1.2rem}
 .practice-ring {position:relative;display:grid;place-items:center;flex:none;width:76px;aspect-ratio:1;color:var(--txt);font:500 15px var(--mono)}
 .practice-ring svg {position:absolute;inset:0;width:100%;transform:rotate(-90deg);fill:none;stroke:var(--rim);stroke-width:5}
 .practice-ring circle+circle {stroke:var(--gold)}
-.practice-phases {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:relative;isolation:isolate}
+.practice-phases {display:grid;grid-template-columns:repeat(var(--phases,5),minmax(0,1fr));position:relative;isolation:isolate}
 .practice-focus .practice-phases {margin:1.1rem 0 .9rem}
 .practice-phases button {display:flex;align-items:center;flex-direction:column;gap:.4rem;position:relative;background:none;border:0;cursor:pointer;font-family:var(--sans);padding:.25rem}
-.practice-phases::before {content:"";position:absolute;top:calc(.25rem + 14px);inset-inline:10%;height:1px;background:var(--rim2);z-index:-1}
+.practice-phases::before {content:"";position:absolute;top:calc(.25rem + 14px);inset-inline:calc(50% / var(--phases,5));height:1px;background:var(--rim2);z-index:-1}
 .practice-phases button span {display:grid;place-items:center;width:29px;height:29px;border-radius:50%;border:1px solid var(--line);background:var(--bg2);color:var(--txt2);font:500 13px var(--mono)}
 #practice-body .practice-phases small {font-size:12px;line-height:1.3;color:var(--txt2);max-width:14ch}
 .practice-phases button:is(:hover,[aria-current=step]) span {border-color:var(--gold);color:var(--gold)}
@@ -3950,10 +3955,18 @@ details.practice-card>summary {padding:1rem 1.2rem}
 .practice-milestone strong {font-size:14px}
 .practice-notice {font-size:13px;padding:.8rem 1rem;border-radius:var(--r-md);background:var(--gold-dim)}
 .practice-notice span {flex:1 1 210px}
-.practice-check {display:flex;align-items:flex-start;gap:.75rem;font-size:14px;cursor:pointer;line-height:1.5;padding:.8rem 0;border-top:1px solid var(--rim)}
-.practice-check {margin-top:.85rem}
-.practice-check+.practice-check {margin-top:0}
-.practice-check:last-child {padding-bottom:0}
+.practice-row {display:flex;align-items:flex-start;gap:.75rem;padding:.8rem 0;border-top:1px solid var(--rim);font-size:14px;line-height:1.5}
+:not(.practice-row,summary)+.practice-row {margin-top:.85rem}
+.practice-row>span {flex:1;min-width:0;color:var(--txt3)}
+.practice-check {display:flex;align-items:flex-start;gap:.75rem;flex:1;min-width:0;cursor:pointer}
+.practice-edit {flex:none;border:0;background:none;padding:.1rem .25rem;font:500 12px/1.75 var(--sans);color:var(--txt3);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.practice-edit:hover {color:var(--gold)}
+.practice-due {display:block;font-style:normal;font-size:12px;color:var(--txt3)}
+.practice-due.practice-warning {color:var(--amber);font-size:12px}
+.practice-item-form {padding:.9rem 0;border-top:1px solid var(--rim)}
+.practice-skipped {margin-top:.9rem}
+.practice-skipped>summary {display:flex;align-items:center;gap:.45rem;width:fit-content;font-size:13px;color:var(--txt2)}
+#practice-body .practice-draft small {color:var(--amber)}
 .practice-check input {width:17px;height:17px;accent-color:var(--gold);flex:none;margin-top:2px;cursor:inherit}
 .practice-check small {margin-left:auto;flex:none;max-width:26%;font-weight:500}
 #practice-body .practice-check .practice-must {color:var(--gold)}
@@ -4006,8 +4019,9 @@ details.practice-card>summary {padding:1rem 1.2rem}
   #practice-body :is(input:not([type=checkbox]),select,textarea) {font-size:16px}
   #practice-body button:not(.practice-phases button) {min-height:40px}
   .practice-grid {grid-template-columns:1fr}
-  #practice-body .practice-check {gap:.55rem}
+  #practice-body :is(.practice-check,.practice-row) {gap:.55rem}
   .practice-check small {font-size:11px}
+  .practice-edit {margin-block:-.6rem}
   .practice-phases button[aria-current=step]:not([aria-pressed=true]) span {box-shadow:0 0 0 3px var(--gold-dim)}
 }
 @media(max-width:600px) {
@@ -4845,7 +4859,7 @@ details.practice-card>summary {padding:1rem 1.2rem}
 
 <!-- ═══════════════ FLIGHTS PAGE ═══════════════ -->
 <div class="page owner-only" id="page-practice">
-  <div class="hero"><div class="hero-date">Practice</div><div class="hero-sub">Your forensic BI roadmap, prospects and weekly priorities.</div></div>
+  <div class="hero"><div class="hero-date">Practice</div><div class="hero-sub">Your plan, prospects and weekly priorities.</div></div>
   <nav class="page-subnav" id="practice-menu" aria-label="Practice"></nav>
   <div id="practice-status" role="status" aria-live="polite"></div>
   <div id="practice-body"></div>
@@ -5245,6 +5259,17 @@ details.practice-card>summary {padding:1rem 1.2rem}
         <li><b>Source ↗</b> opens the original article. <b>Open as decision</b> starts a journal draft from the item; nothing is saved until you tap <b>Save decision</b>.</li>
         <li><b>Loss-date lookup</b> — pick a date and a state to see the published figures that applied that day: network labour (NSW, VIC and SA so far), diesel, award wages, towing and storage, the cash rate, CPI and the Wage Price Index. Type a billed hourly rate to see how far it sits above or below the published one, and whether it is really another year’s rate or includes GST. If the repair was done on another day, add the work date: network labour and award wages then go by that day. A figure that covers the date but came out later, as CPI and the Wage Price Index do, is marked with the day it was published. Under the figures are storms and outages your briefings reported from the day before to a week after: leads to check, not proof of cause. A figure not on file for that date is listed as missing, never replaced by a nearby one, and a network with no labour rate that day is named under Network labour. <b>Copy</b> takes one figure, <b>Copy all for report</b> the lot, with its limits: late figures, missing ones and how far the labour rates can be relied on. Nothing you type is saved.</li>
         <li><b>Your numbers</b> (folded) — the published figures Daybook sends to BI-Assessor and RiskM8, each with its source, dates and what was checked: <b>Source-linked</b> (the page was read), <b>Fact-verified</b> (the value is bound to an exact quote from the source) and <b>Cross-checked</b> (a second form of it, such as the data table, agrees). It also shows each series’ watch state, such as awaiting publication, stale or blocked; a watch state is never evidence. A new figure or a changed state is on the Morning 5 for seven days as <b>Numbers</b>. A figure Daybook could not read, or refused (<b>blocked</b> or <b>conflict</b>), is a fault on our side, not news: while it lasts it is one <b>Reliability</b> line, which never goes in the push, and its return to published adds nothing. Nothing here is approved: the other app decides. The first is the ABS monthly CPI (all groups, change over 12 months), for RiskM8: it is checked every morning, a new month appears the morning after the ABS publishes it, and the ABS’s own next release date is shown, turning <b>overdue</b> if it passes. The <b>RBA cash rate target</b> is here for you only (neither app uses it yet): each Monetary Policy Board decision, a hold included, appears the morning after it is announced, bound to the Board’s statement and checked against the RBA’s own table, with the next scheduled decision day shown, turning <b>overdue</b> if the RBA’s page has not moved by the next morning. The <b>Wage Price Index</b> is here for you too: each quarter’s wage growth over the year for all industries, Construction, and Electricity, gas, water and waste services, read from the ABS release and checked against its data service. The <b>SA Power Networks Field Worker labour rates</b> (ordinary time and overtime, excl GST) are the AER-approved maximum charge-out rates the network publishes each year for its quoted services, captured by hand from its own manual; BI-Assessor holds them for its TP labour checks. The same field worker rates for the NSW networks <b>Ausgrid</b>, <b>Endeavour Energy</b> (outdoor) and <b>Essential Energy</b> sit beside them, for 2025–26 and 2026–27, with after-hours rates where the network publishes one (Ausgrid instead charges 175% outside 7.30 am to 4.00 pm). The five Victorian networks are there too, in business hours and after hours: <b>Powercor</b>, <b>CitiPower</b>, <b>United Energy</b> and <b>Jemena</b> for field work, excl GST, and <b>AusNet</b> for overhead construction, because it publishes no general field worker rate; its price list does not say whether GST is included. For Victoria, 2025–26 is on file for Jemena and AusNet only. They are a reasonableness reference for a labour line on a TP damage claim, not a rate the network must charge. Daybook checks the manual’s page every morning and turns them <b>stale</b> when a new edition or revision appears. The <b>diesel terminal gate prices</b> for the seven capitals are here for you only, under <b>Fuel</b>: the Australian Institute of Petroleum’s daily average of four wholesalers’ prices, in cents per litre, taken once a week on the last trading day (usually Friday) and published the following Monday. They include GST and fuel excise, so an operator’s saved fuel cost is lower once GST and fuel tax credits come off. On the Morning 5 the week’s seven prices are one item. Every figure is marked in front of its name: a green <b>AU</b> for Australia (any state included) or a blue <b>PH</b> for the Philippines. The <b>Philippine</b> figures sit just after their Australian twins, for you only (neither app uses them yet): <b>headline inflation</b> (the Philippine Statistics Authority’s CPI, all items, change over 12 months, as the BSP reports it on release day, checked against the BSP’s own inflation table); the <b>BSP target RRP rate</b> (each Monetary Board decision, a hold included, bound to the BSP’s statement and checked against its rates table once the new rate is in force, with the next meeting from the BSP’s calendar shown, turning <b>overdue</b> if it passes with no new decision); and the <b>NCR daily minimum wage</b> for non-agriculture (Metro Manila’s current wage order, read from the wages board’s own page; agriculture and small service, retail and manufacturing businesses have lower rates). Open a row and tap <b>Copy for report</b> (or <b>Copy</b> beside an earlier period) to copy that figure as one line for an assessment report: the figure and its period, the publisher and the date it was published, anything the classification adds, and the source link (an archived source is given by its original address, with the archived copy beside it). The line uses Australian dates and hyphens only, so it pastes into a report as it stands; check it against the source as you would any figure.</li>
+      </ul>
+    </details>
+
+    <details class="help-card owner-only">
+      <summary class="help-h"><svg class="ico" aria-hidden="true"><use href="#i-practice"/></svg> Practice</summary>
+      <ul>
+        <li>Your plan and everything you save here are private to your account. No part of the plan is on the public site.</li>
+        <li><b>Edit</b> beside any action, gate criterion or milestone changes its words. Actions also take a priority and a <b>due date</b>. <b>Skip</b> takes one out of the counts and the gate; <b>Restore</b> it from <b>Skipped</b> under the same list. Only what you added yourself can be deleted. <b>Edit phase</b> changes a phase’s name, timing and notes.</li>
+        <li>What you type stays while you move between tabs, marked <b>Not saved yet</b>, until you save or discard it. Closing or reloading Daybook clears it.</li>
+        <li>When every action and gate criterion in a phase is done, <b>Start phase</b> moves you to the next one.</li>
+        <li>On Today, Practice takes a place near the top when an action or follow-up is due, or a meeting or proposal hasn’t changed for 14 days. Otherwise it waits in <b>More on Today</b>.</li>
       </ul>
     </details>
 
