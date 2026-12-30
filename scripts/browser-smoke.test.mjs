@@ -801,6 +801,34 @@ test('Practice on mobile: the plan is edited, skipped and dated, unsaved text su
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),key+' fits mobile');
     }
 
+    // Overview and Today name the same action, and Overview can finish or date it.
+    await tab('overview');
+    const next = body.locator('.practice-next'), named = () => next.locator('strong').innerText();
+    const today = async () => (await place(),page.locator('#practice-today').innerText());
+    const first = await named();
+    await next.getByRole('button',{name:'Done'}).click();
+    await page.getByRole('button',{name:'Undo'}).waitFor();
+    assert.notEqual(await named(),first);
+    await page.getByRole('button',{name:'Undo'}).click();
+    await page.waitForFunction(text=>document.querySelector('.practice-next strong')?.textContent===text,first);
+    await next.getByRole('button',{name:/date/}).click();
+    await body.locator('#practice-date [name="due"]').fill('2099-01-05');
+    await tab('money');
+    await tab('overview');
+    assert.equal(await body.locator('#practice-date [name="due"]').inputValue(),'2099-01-05','an unsaved date survives a change of tab');
+    await body.locator('#practice-date [type="submit"]').click();
+    await next.getByText('Due 5 Jan 2099').waitFor();
+    await page.evaluate(async()=>{const doc=await fbLoadPracticePlan();const plan=JSON.parse(JSON.stringify(doc.plan));
+      plan.phases[2].tasks[1].due='2026-01-02';plan.track.phases[0].tasks[0].due='2026-01-01';
+      await fbSavePracticePlan('audit-fixture',doc.revision,plan);Practice.reset();return Practice.load();});
+    assert.equal(await named(),'Sample action C2','overdue in another phase comes first; the locked track waits');
+    assert.match(await next.innerText(),/Delivery[\s\S]*Overdue · 2 Jan 2026/i);
+    assert.match(await today(),/Sample action C2[\s\S]*1 action due/);
+    await back();
+    await next.getByRole('button',{name:'Done'}).click();
+    await page.getByRole('button',{name:'Undo'}).waitFor();
+    assert.equal(await named(),first);
+
     // A change made elsewhere is never overwritten, and the edit survives it.
     await tab('roadmap');
     await edit('B1');
@@ -890,7 +918,16 @@ test('Practice shows only active Enclave memberships and forgets them on exit', 
     assert.equal(await box.locator('a').first().innerText(),'Example <firm> ↗');
     assert.equal(await box.locator('a').first().getAttribute('href'),'https://bobbynacario-design.github.io/enclave/?page=projects&projectId=P1');
     assert.match(await box.innerText(),/2 active projects · 2 of 3 tasks done · 1 open/);
-    assert.match(await box.innerText(),/No tasks yet/);
+    assert.equal(await box.locator('li:visible').count(),1,'only projects with open tasks are listed');
+    await box.getByText('1 more with no open tasks').click();
+    await box.getByText('No tasks yet').waitFor();
+    // Saving on Overview neither reloads the list nor closes the fold.
+    const before = await page.evaluate(()=>reads.length);
+    assert.equal(await page.evaluate(()=>fbLoadPractice()),null,'reading Enclave saves nothing');
+    await page.locator('[data-do="done"]').click();
+    await page.locator('[data-do="undo"]').waitFor();
+    assert.ok(await box.getByText('No tasks yet').isVisible());
+    assert.equal(await page.evaluate(()=>reads.length),before);
     assert.doesNotMatch(await box.innerText(),/Held|Finished|Other team|Never forward/);
     assert.equal(await box.locator('button,input,textarea,form').count(),0);
     assert.deepEqual(await page.evaluate(()=>reads),['allowlist/owner@example.org',{name:'projects',filters:['memberIds','array-contains','enclave-user']}]);
@@ -898,6 +935,7 @@ test('Practice shows only active Enclave memberships and forgets them on exit', 
     await frame().evaluate(()=>send([{id:'P1',name:'Example',taskDone:3,taskTotal:3}]));
     await box.getByText('100%').waitFor();
     assert.equal(await box.locator('li').count(),1);
+    assert.match(await box.innerText(),/1 with no open tasks/);
     await frame().evaluate(()=>send([{id:'P1',name:'Example',taskDone:4,taskTotal:3}]));
     await box.getByText('Progress unavailable').waitFor();
     await frame().evaluate(()=>send([{id:'P1',name:'Cached'}],true));
@@ -928,7 +966,7 @@ test('Practice shows only active Enclave memberships and forgets them on exit', 
     await box.getByText('67%').waitFor();
     await page.evaluate(()=>{window.daybookMember=true;Practice.reset();});
     assert.equal(await page.locator('#page-practice iframe').count(),0);
-    assert.equal(await page.evaluate(()=>fbLoadPractice()),null);
+    assert.equal(await page.evaluate(async()=>(await fbLoadPractice()).revision),1,'only the tick above was saved');
     assert.deepEqual(errors,[]);
   } finally {await context.close();}
 });

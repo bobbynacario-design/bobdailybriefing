@@ -16,8 +16,9 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   restored. The playbook is read-only.
   A transaction checks the saved revision before writing. Text typed but not
   saved survives a change of tab and a reload after a conflict, until sign-out
-  or closing the page. The next action is offered as a Work commitment in This
-  week. Practice takes its place on Today when an action or follow-up is due or a
+  or closing the page. Overview, Today and This week share one next action: the
+  oldest overdue one from any phase that can be ticked, then the current phase's
+  own. Overview can tick it (with an undo) or set its date. Practice takes its place on Today when an action or follow-up is due or a
   meeting or proposal has stalled; otherwise it waits under More on Today.
 - **Moving from Praxis**. In Overview → Bring over Praxis records, preview the
   browser you used with Praxis, or select a saved Praxis solo JSON export. Browser
