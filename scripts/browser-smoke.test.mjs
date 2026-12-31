@@ -137,6 +137,121 @@ test('Library finds complete reports, reopens old evidence and isolates the read
   assert.deepEqual(errors,[]);
 });
 
+test('Library on mobile: save, export and reopen two exact sections of one bundled report', {timeout:60000}, async t=>{
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  t.after(()=>context.close());
+  await localOnly(context,fixtureBase);
+  const page=await context.newPage(), errors=watchErrors(page);
+  page.setDefaultTimeout(10000);
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  await page.evaluate(()=>switchPage('research'));
+  await page.locator('#research-search').fill('rapid evidence collection');
+  await page.locator('.report-hit').filter({hasText:'Rapid evidence collection protocol'}).click();
+  const selected = ()=>page.locator('#report-section option:checked').innerText();
+  const frame=page.frameLocator('#research-frame');
+  assert.match(await selected(),/Rapid evidence collection protocol/);
+  await frame.getByText('Rapid evidence collection protocol',{exact:true}).waitFor();
+  await page.locator('#report-save-section').click();
+  assert.match(await page.locator('#report-picker-preview').innerText(),/first 48 hours/);
+  await page.locator('#report-picker-note').fill('Request the inventory records.');
+  await page.locator('#report-picker-url').fill('https://example.org/log');
+  await page.locator('#evidence-picker-name').fill('Claims review');
+  await page.locator('#evidence-picker-name').press('Enter');
+  await page.locator('#evidence-picker-overlay').waitFor({state:'hidden'});
+  const other=await page.locator('#report-section option').filter({hasText:'Documentation templates'}).getAttribute('value');
+  await page.locator('#report-section').selectOption(other);
+  await page.waitForFunction(()=>document.querySelector('#report-section option:checked').textContent.includes('Documentation templates'));
+  await page.locator('#report-save-section').click();
+  assert.match(await page.locator('#report-picker-preview').innerText(),/within 24 hours/);
+  await page.locator('.evidence-picker-row').filter({hasText:'Claims review'}).click();
+  const result=await page.evaluate(async()=>{
+    await evidenceSetState.saveChain;
+    const state=EvidenceSetsCore.normalize(await fbLoadEvidenceSets());
+    return {items:state.sets[0].items,note:EvidenceSetsCore.researchNote(state,state.sets[0].id)};
+  });
+  assert.equal(result.items.length,2);
+  assert.equal(result.items[0].ref,result.items[1].ref);
+  assert.notEqual(result.items[0].sectionId,result.items[1].sectionId);
+  assert.match(result.note,/My note: Request the inventory records/);
+  assert.match(result.note,/Link: https:\/\/example.org\/log/);
+  assert.match(result.note,/Documentation templates/);
+  assert.match(result.note,/Rapid evidence collection/);
+  const searchSection=await page.evaluate(async()=>{
+    await loadIntelligenceSearchData();
+    runIntelligenceSearch('rapid evidence collection');
+    const item=intelligenceSearchState.results.find(r=>r.source==='Research');
+    return resolveResearchResult(item).sectionId;
+  });
+  assert.equal(searchSection,result.items[1].sectionId);
+  await page.evaluate(()=>switchPage('evidence'));
+  for (const label of ['Documentation templates','Rapid evidence collection protocol']) {
+    await page.locator('.evidence-item').filter({hasText:label}).getByRole('button',{name:'Open source'}).click();
+    await frame.getByText(label,{exact:true}).waitFor();
+    assert.ok((await selected()).includes(label));
+    const position = await frame.getByText(label,{exact:true}).evaluate(async el=>{
+      for(let i=0;i<90;i++) {
+        if (el.style.outline && el.getBoundingClientRect().top>=0 && el.getBoundingClientRect().top<innerHeight) return 'in view';
+        await new Promise(requestAnimationFrame);
+      }
+      return {top:el.getBoundingClientRect().top,height:innerHeight,highlight:el.style.outline,actual:document.querySelector('[style*="outline"]')?.textContent};
+    });
+    assert.equal(position,'in view',JSON.stringify({position,errors}));
+    assert.equal(await page.locator('#research-frame').evaluate(f=>f.contentDocument===null),true);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.locator('#return-evidence').click();
+  }
+  assert.deepEqual(errors,[]);
+});
+
+test('Library compares figures and links locally and captures a selection from plain HTML', {timeout:45000},async t=>{
+  const context=await browser.newContext();
+  t.after(()=>context.close());
+  await localOnly(context,fixtureBase);
+  const page=await context.newPage(), errors=watchErrors(page);
+  page.setDefaultTimeout(10000);
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  await page.evaluate(async()=>{
+    window.fbLoadReportPage=async()=>({reports:[
+      {id:'new',format:'md',title:'Ports December',dateLabel:'December',tags:['Ports'],md:'## Rates\n\nCosts reached 80 units in Leyte.',citations:[{title:'December record',url:'https://example.org/dec',context:'Costs reached 80 units'}]},
+      {id:'old',format:'md',title:'Ports November',tags:['Ports'],md:'## Rates\n\nCosts reached 50 units. [November](https://example.org/nov)'},
+      {id:'html',format:'html',title:'Manual report',tags:[],html:'<p>Storage charges were revised.</p>'}
+    ],cursor:null});
+    await switchPage('research');
+  });
+  await page.locator('[data-report="new"] .hist-date').click();
+  await page.locator('#report-section').selectOption({index:1});
+  await page.locator('#report-sources').click();
+  assert.equal(await page.locator('#report-panel a').getAttribute('href'),'https://example.org/dec');
+  await page.locator('#report-compare').click();
+  await page.locator('#report-panel select').selectOption({index:1});
+  const diff=await page.locator('#report-panel').innerText();
+  assert.match(diff,/50 units/);
+  assert.match(diff,/80 units/);
+  assert.match(diff,/Links added · 1 .* Links removed · 1/);
+  await page.locator('#report-compare').click();
+  await page.locator('#report-save-section').click();
+  assert.equal(await page.locator('#report-picker-url').inputValue(),'https://example.org/dec');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'All reports'}).click();
+  await page.locator('[data-report="html"] .hist-date').click();
+  await page.frameLocator('#research-frame').getByText('Storage charges were revised.').evaluate(el=>{
+    const range=new Range();range.selectNodeContents(el);
+    const selection=window.getSelection();
+    selection.removeAllRanges();selection.addRange(range);
+  });
+  await page.locator('#report-save-selection').click();
+  assert.equal(await page.locator('#report-picker-preview').innerText(),'Storage charges were revised.');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Save to Evidence',exact:true}).click();
+  assert.equal(await page.evaluate(()=>evidenceSetState.pendingItem.id),'report:html');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'View timeline',exact:true}).click();
+  assert.equal(await page.locator('#timeline-query').inputValue(),'Manual report');
+  assert.deepEqual(errors,[]);
+});
+
 test('Library ignores stale requests and polls only pending reports', {timeout: 30000}, async t => {
   const context = await browser.newContext();
   t.after(() => context.close());

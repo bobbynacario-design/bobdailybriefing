@@ -343,6 +343,15 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   full-screen views. Imported scripts and remote images are disabled. Print
   and Save PDF use the browser's print dialog. Without the Mermaid library,
   diagrams remain readable as source text.
+  Search results group matching sections under each report. Select a heading
+  to open it, then use **Save section**, **Save selection** after highlighting
+  text, or **Save to Evidence** for a report reference. Add a source link and
+  a personal note in the picker. **Sources** lists supplied links and **View
+  timeline** opens the first topic tag, falling back to the heading or title.
+  **Compare reports** compares the open report with another loaded report
+  locally. It matches headings by name and occurrence, shows excerpts around
+  the first difference per section, and lists added and removed source URLs.
+  See [Working questions](docs/working-questions.md) for the evidence workflow.
 - **Unified search** — press `Ctrl+K` (`Cmd+K` on macOS) to search up to 100
   archived briefings plus research reports, decisions, and current Radar,
   Markets, and Sports snapshots. Ranking runs locally with no model call and

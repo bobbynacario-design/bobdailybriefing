@@ -30,6 +30,8 @@ Object.keys(window).filter(function(key) { return /^fbLoad/.test(key) && key !==
 <script src="./lib/command-review-core.js"></script>
 <script src="./lib/intelligence-search-core.js"></script>
 <script src="./lib/research-library.js"></script>
+<script src="./lib/report-passages.js"></script>
+<script src="./lib/report-tools.js"></script>
 <script defer src="./assets/report-reader/purify-3.5.2.min.js"></script>
 <script defer src="./assets/report-reader/marked-12.0.2.min.js"></script>
 <script src="./lib/evidence-sets-core.js"></script>
@@ -833,7 +835,8 @@ function readReportDocument(snap, uid) {
   return window.IntelligenceSearchCore.catalogueReport({
     id:snap.id, title:data.title, dateLabel:data.dateLabel, dek:data.dek, tags:data.tags,
     format:data.format||'html', html:data.html||'', md:data.md||'', status:data.status||'ready',
-    error:data.error||'', model:data.model||'', requestTopic:data.requestTopic||'', saved:data.saved
+    error:data.error||'', model:data.model||'', requestTopic:data.requestTopic||'', saved:data.saved,
+    citations:Array.isArray(data.citations) ? data.citations.slice(0,80) : []
   });
 }
 
@@ -2982,6 +2985,27 @@ a.pse-sym:hover{text-decoration:underline}
 #research-controls,#research-loading{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem;margin:.7rem 0;color:var(--txt2);font-size:12px}
 #research-reader-view.expanded{position:fixed;inset:0;z-index:1500;background:var(--bg);padding:1rem;display:flex!important;flex-direction:column}
 #research-reader-view.expanded iframe{flex:1;min-height:0}
+.report-toolbar{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;margin:.5rem 0}
+.report-toolbar select,.report-panel select{font:inherit;font-size:13px;min-width:0;max-width:100%;background:var(--bg3);border:1px solid var(--rim2);border-radius:var(--r-md);padding:.5rem;color:var(--txt)}
+.report-toolbar select{flex:1 1 200px}
+#report-tools .tool-chip[aria-expanded=true],#report-tools .tool-chip:hover{border-color:var(--gold);color:var(--gold)}
+.report-panel{font-size:13px;line-height:1.55;color:var(--txt2);border:1px solid var(--rim2);border-radius:var(--r-md);padding:.8rem;margin:.5rem 0;max-height:42vh;overflow:auto;overflow-wrap:anywhere}
+.report-panel p{margin:.35rem 0}.report-panel a{color:var(--gold)}.report-panel strong{color:var(--txt)}
+.report-panel section{border-top:1px solid var(--rim);margin-top:.75rem;padding-top:.65rem}
+.report-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+.report-pair p{background:var(--bg3);border-radius:var(--r-md);padding:.5rem}
+.report-hit{display:block;width:100%;position:relative;cursor:pointer;text-align:left;font:inherit;font-size:12px;line-height:1.5;background:transparent;border:0;border-top:1px solid var(--rim);padding:.5rem 0;color:var(--txt2);overflow-wrap:anywhere}
+.report-hit b{display:block;color:var(--gold);font-weight:600}
+.report-hit:hover b{text-decoration:underline}
+#report-tools [hidden]{display:none!important}
+.report-more{position:relative;font-size:12px;line-height:1.6;color:var(--txt2)}
+.report-more summary{cursor:pointer;padding:.4rem 0}
+#report-picker-fields{font-size:12px;color:var(--txt2);margin-bottom:.65rem}
+#report-picker-fields .research-input{margin:.25rem 0 .5rem}
+#report-picker-preview{border-left:2px solid var(--gold);padding-left:.6rem;line-height:1.5;max-height:7rem;overflow:auto;overflow-wrap:anywhere}
+#report-notice{font-size:12px;color:var(--txt2);line-height:1.5}
+#report-notice:not(:empty){margin-bottom:.55rem}
+@media(max-width:600px){.report-pair{grid-template-columns:1fr}.report-toolbar{gap:.35rem}.report-toolbar .tool-chip{min-height:34px}#research-reader-view.expanded{overflow:auto;padding:.6rem}#research-reader-view.expanded iframe{min-height:40vh}}
 #research-out .hist-card:hover .hist-delete{opacity:1}
 .report-badge.gen{background:rgba(240,168,50,.12);color:var(--amber);border-color:rgba(240,168,50,.3)}
 .report-badge.err{background:var(--red-dim);color:var(--red);border-color:rgba(232,92,92,.3)}
@@ -4272,8 +4296,19 @@ details.practice-card>summary {padding:1rem 1.2rem}
   <section class="evidence-picker" role="dialog" aria-modal="true" aria-labelledby="evidence-picker-title">
     <div class="command-panel-head"><div><div class="command-panel-title" id="evidence-picker-title">Save to evidence</div><div class="command-panel-meta">Preserves source and capture date</div></div><button class="intel-search-close" onclick="closeEvidencePicker()">ESC</button></div>
     <div class="evidence-picker-target" id="evidence-picker-target">Choose a set.</div>
+    <div id="report-picker-fields" hidden>
+      <p id="report-picker-preview"></p>
+      <label>Source link (optional)
+        <input class="research-input" type="url" id="report-picker-url" list="report-picker-links" maxlength="600" placeholder="Choose a citation or paste a web link">
+      </label>
+      <datalist id="report-picker-links"></datalist>
+      <label>My note (optional)
+        <textarea class="research-input" id="report-picker-note" maxlength="500" rows="2" placeholder="Why this matters or what to verify"></textarea>
+      </label>
+      <div role="alert" id="report-picker-error"></div>
+    </div>
     <div class="evidence-picker-list" id="evidence-picker-list"><div class="command-empty">Loading evidence sets…</div></div>
-    <div class="evidence-toolbar"><input class="evidence-name-input" id="evidence-picker-name" maxlength="80" placeholder="New evidence set name" onkeydown="if(event.key==='Enter')createEvidenceSetFromPicker()"><button class="tool-chip" onclick="createEvidenceSetFromPicker()">Create &amp; save</button></div>
+    <div class="evidence-toolbar"><input class="evidence-name-input" id="evidence-picker-name" maxlength="80" placeholder="New evidence set name" onkeydown="if(event.key==='Enter'){event.preventDefault();createEvidenceSetFromPicker();}"><button class="tool-chip" onclick="createEvidenceSetFromPicker()">Create &amp; save</button></div>
   </section>
 </div>
 
@@ -4677,6 +4712,19 @@ details.practice-card>summary {padding:1rem 1.2rem}
       <button class="btn-sec" onclick="closeReport()">← All reports</button>
       <div class="research-reader-title" id="research-reader-title"></div>
       <button class="nav-btn" id="research-expand" onclick="expandReport()" aria-pressed="false">⤢ Full screen</button>
+    </div>
+    <div id="report-tools" hidden>
+      <div class="report-toolbar">
+        <select id="report-section" aria-label="Jump to section" onchange="jumpReportSection(this.value)"></select>
+        <button class="tool-chip" id="report-save-section" onclick="saveReportFinding('section')">Save section</button>
+        <button class="tool-chip" id="report-save-selection" onclick="saveReportFinding('selection')" hidden>Save selection</button>
+        <button class="tool-chip" onclick="saveReportFinding('report')" title="Save the whole report reference">Save to Evidence</button>
+        <button class="tool-chip" id="report-sources" aria-expanded="false" aria-controls="report-panel" onclick="toggleReportPanel('sources')">Sources</button>
+        <button class="tool-chip" id="report-compare" aria-expanded="false" aria-controls="report-panel" onclick="toggleReportPanel('compare')">Compare reports</button>
+        <button class="tool-chip" onclick="reportTimeline()">View timeline</button>
+      </div>
+      <div id="report-notice" role="status"></div>
+      <div class="report-panel" id="report-panel" hidden></div>
     </div>
     <iframe id="research-frame" class="research-frame" sandbox="allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Research report"></iframe>
   </div>
@@ -6451,6 +6499,7 @@ function runIntelligenceSearch(query) {
   var reflections = window.IntelligenceSearchCore.buildIndex({reflections: window.dailyBoostSearchEntries ? window.dailyBoostSearchEntries() : []});
   var index = intelligenceSearchState.index.concat(reflections);
   intelligenceSearchState.results = window.IntelligenceSearchCore.search(index, query, {limit:40});
+  intelligenceSearchState.query = query;
   intelligenceSearchState.active = 0;
   intelligenceSearchState.showMatches = false;
   status.textContent = intelligenceSearchState.results.length + ' result' + (intelligenceSearchState.results.length === 1 ? '' : 's') + ' for “' + query + '” · ' + index.length + ' items indexed';
@@ -6538,6 +6587,7 @@ function showKeywordMatches() {
 function openIntelligenceSearchResult(index) {
   var item = intelligenceSearchState.results[index];
   if (!item) return;
+  if (item.source === 'Research') item = resolveResearchResult(item);
   closeIntelligenceSearch();
   openIndexedIntelligenceItem(item);
 }
@@ -6602,7 +6652,7 @@ function openIndexedIntelligenceItem(item) {
   }
   var button = document.querySelector('.ntab[data-page="' + item.page + '"]');
   switchPage(item.page, button);
-  if (item.source === 'Research') openReport(item.ref);
+  if (item.source === 'Research') openReport(item.ref,false,item.sectionId,item.detail);
 }
 
 // Evidence, meeting briefs and Your numbers all live on the Evidence page.
@@ -6879,6 +6929,7 @@ document.addEventListener('click', function(event) {
 function saveIntelligenceSearchResult(index) {
   var item = intelligenceSearchState.results[index];
   if (!item) return;
+  if (item.source === 'Research') return openEvidencePicker(resolveResearchResult(item));
   openEvidencePicker({id:item.id,source:item.source,title:item.title,detail:item.excerpt || item.detail,meta:item.meta,page:item.page,ref:item.ref});
 }
 
@@ -9142,6 +9193,7 @@ document.addEventListener('click', function(event) {
 });
 function openEvidencePicker(item) {
   if (!item || !item.title) return;
+  if (typeof prepareReportPicker === 'function') prepareReportPicker(item);
   evidenceSetState.pendingItem = item;
   var overlay = document.getElementById('evidence-picker-overlay');
   if (overlay) { rememberModalFocus(overlay); overlay.hidden = false; var focus = overlay.querySelector('button'); if (focus) focus.focus(); }
@@ -9149,6 +9201,7 @@ function openEvidencePicker(item) {
   if (!evidenceSetState.loaded) loadEvidenceSets(); else paintEvidencePicker();
 }
 function closeEvidencePicker() {
+  if (typeof prepareReportPicker === 'function') prepareReportPicker(null);
   var overlay = document.getElementById('evidence-picker-overlay');
   if (overlay) { overlay.hidden = true; restoreModalFocus(overlay); }
   evidenceSetState.pendingItem = null;
@@ -9164,6 +9217,7 @@ function paintEvidencePicker() {
 function addPendingEvidenceToSet(encoded) {
   var setId = evidenceDecode(encoded);
   var pending = evidenceSetState.pendingItem;
+  if (pending && pending.source === 'Research' && !completeReportPicker(pending)) return;
   if (!setId || !pending) return;
   var result = window.EvidenceSetsCore.addItem(evidenceSetState.data,setId,pending,new Date().toISOString());
   if (!result.changed) { showToast(result.error || 'Could not save evidence','warn'); return; }
@@ -9178,6 +9232,7 @@ function createEvidenceSetFromPicker() {
   if (!evidenceSetState.loaded) { loadEvidenceSets(); showToast('Loading evidence sets first','info'); return; }
   var input = document.getElementById('evidence-picker-name');
   var pending = evidenceSetState.pendingItem;
+  if (pending && pending.source === 'Research' && !completeReportPicker(pending)) return;
   var id = 'set-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,6);
   var created = window.EvidenceSetsCore.createSet(evidenceSetState.data,input && input.value || '',new Date().toISOString(),id);
   if (!created.changed) { showToast(created.error || 'Could not create evidence set','warn'); return; }
@@ -9246,7 +9301,7 @@ async function openEvidenceItem(setEncoded,keyEncoded) {
   }
   if (item.source === 'Research') {
     switchPage('research',document.querySelector('.ntab[data-page="research"]'));
-    return openReport(item.ref,true);
+    return openReport(item.ref,true,item.sectionId,item.detail);
   }
   if (item.source === 'Meeting') {
     // A saved meeting brief reopens in its panel, above the sets.
@@ -16792,9 +16847,9 @@ function buildTickerHtml(items) {
   return '<div class="ticker">'+cells+'</div>';
 }
 
-function mdToReportHtml(rawMd, report) {
+function mdToReportHtml(rawMd, report, readerNonce) {
   return loadReportTemplate().then(function(tpl) {
-    var nonce = reportNonce();
+    var nonce = readerNonce || reportNonce();
     // Authorize only the release template scripts, before inserting any content.
     tpl = tpl.replace('<head>', '<head>'+readerPolicy(nonce))
       .replace(/<link[^>]*>/g,'')
@@ -16828,6 +16883,9 @@ function mdToReportHtml(rawMd, report) {
         code.parentElement.replaceWith(fig);
       }
     });
+    // Ordinary text reports can start navigation and printing without
+    // waiting for the optional diagram renderer to download.
+    if (!root.querySelector('pre.mermaid')) tpl = tpl.replace(/<script [^>]*src="[^"]*mermaid\.min\.js"><\/script>/g,'');
     // GFM tables → scroll-wrapped + styled
     root.querySelectorAll('table').forEach(function(t) {
       t.classList.add('data');
@@ -16907,7 +16965,13 @@ function paintResearchList() {
     if (pending) metaText = 'Generating… started ' + (r.saved ? new Date(r.saved).toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit'}) : '');
     else { metaText = r.dateLabel || (r.saved ? new Date(r.saved).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}) : ''); if (r.builtin) metaText += ' · BUILT-IN'; }
     html += '<div class="hist-meta">'+esc(metaText)+'</div>';
-    if (!pending && !failed && (r.snippet || r.dek)) html += '<div class="hist-preview">'+esc(r.snippet || r.dek)+'</div>';
+    if (r.passages && r.passages.length) {
+      r.passages.forEach(function(hit,i) {
+        if (i === 3) html += '<details class="report-more"><summary>Show '+(r.passages.length-3)+' more matching sections</summary>';
+        html += '<button type="button" class="report-hit" data-report-section="'+esc(hit.id)+'"><b>'+esc(hit.title)+' ↗</b>'+esc(hit.excerpt)+'</button>';
+      });
+      if (r.passages.length > 3) html += '</details>';
+    } else if (!pending && !failed && (r.snippet || r.dek)) html += '<div class="hist-preview">'+esc(r.snippet || r.dek)+'</div>';
     if (failed && r.error) html += '<div class="hist-preview">'+esc(r.error)+'</div>';
     html += '<div class="hist-chips">';
     if (!pending && !failed) (r.tags||[]).forEach(function(t){ html += '<button type="button" class="hist-chip" data-report-tag="'+esc(t)+'" aria-pressed="'+(reportSession.tag === t)+'">'+esc(t)+'</button>'; });
@@ -16919,9 +16983,9 @@ function paintResearchList() {
   html += '</div>';
   el.innerHTML = html;
 
-  el.querySelectorAll('.hist-card').forEach(function(card) {
+  el.querySelectorAll('.hist-card').forEach(function(card,position) {
     card.addEventListener('click', function(e) {
-      if (e.target.closest('.hist-delete')) return;
+      if (e.target.closest('.hist-delete,.report-more summary')) return;
       var tag = e.target.closest('[data-report-tag]');
       if (tag) {
         reportSession.tag = reportSession.tag === tag.dataset.reportTag ? '' : tag.dataset.reportTag;
@@ -16929,7 +16993,10 @@ function paintResearchList() {
         document.getElementById('research-search').focus();
         return;
       }
-      openReport(card.getAttribute('data-report'));
+      var target = e.target.closest('[data-report-section]');
+      var hits = filtered[position].passages || [];
+      var hit = target ? hits.find(function(h) { return h.id === target.dataset.reportSection; }) : hits[0];
+      openReport(card.getAttribute('data-report'),false,hit && hit.id,hit && hit.detail);
     });
   });
   el.querySelectorAll('.hist-delete').forEach(function(btn) {
