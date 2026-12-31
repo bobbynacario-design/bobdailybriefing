@@ -28,3 +28,11 @@ test("maps terminal provider failures to a safe report error", () => {
 test("leaves queued work pending", () => {
   assert.deepEqual(researchResult({status: "in_progress"}, 789), {terminal: false, update: null});
 });
+
+test("stores parsed report fields on completion without changing the original Markdown", () => {
+  const md = "---\r\ntitle: \"Port closures\"\r\ndate: 29 Dec 2026\r\ndek: Claims update.\r\ntags:\r\n  - Claims\r\n  - Leyte\r\n  - Claims\r\n---\r\n## Findings";
+  assert.deepEqual(researchResult({status:"completed", output_text:md}, 123).update, {
+    md, status:"ready", completedAt:123, title:"Port closures", dateLabel:"29 Dec 2026",
+    dek:"Claims update.", tags:["Claims","Leyte"]
+  });
+});

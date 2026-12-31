@@ -1522,6 +1522,7 @@ exports.generateDeepResearchReport = onCall(
     const docRef = db.collection(REPORTS_COLL).doc();
     await docRef.set({
       title: topic.length > 90 ? topic.slice(0, 87) + "…" : topic,
+      requestTopic: topic,
       dateLabel: "",
       dek: "",
       tags: [],
@@ -1569,7 +1570,15 @@ async function finalizeResearchReport(db, reportDoc, responseJson, source) {
   const applied = await db.runTransaction(async (tx) => {
     const current = await tx.get(reportDoc.ref);
     if (!current.exists || current.data().status !== "generating") return false;
-    tx.update(reportDoc.ref, Object.assign({}, result.update, {completionSource: source}));
+    const update = {...result.update, completionSource: source};
+    const stored = current.data();
+    const original = stored.requestTopic || "";
+    const placeholder = original.length > 90 ? original.slice(0, 87) + "…" : original;
+    if (placeholder && stored.title && stored.title !== placeholder) delete update.title;
+    if (stored.dek) delete update.dek;
+    if (stored.dateLabel) delete update.dateLabel;
+    if (stored.tags && stored.tags.length) delete update.tags;
+    tx.update(reportDoc.ref, update);
     return true;
   });
   if (applied && result.update.status === "ready") {

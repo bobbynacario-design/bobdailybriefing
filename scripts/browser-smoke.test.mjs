@@ -68,6 +68,108 @@ after(async () => {
   fixture && fixture.close(); release && release.close();
 });
 
+test('Library finds complete reports, reopens old evidence and isolates the reader', {timeout: 60000}, async t => {
+  const context = await browser.newContext({viewport:{width:390,height:844}});
+  t.after(() => context.close());
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage(), errors = watchErrors(page);
+  page.setDefaultTimeout(15000);
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  await page.evaluate(() => {
+    window.fixtureReports = Array.from({length:51},(_,i)=>({
+      id:'sample'+i, format:'md', saved:1000-i, title:'Sample '+i, tags:['Ports'], dek:'Shipping review',
+      md:'## Summary\n\n'+(i === 50 ? 'Last page Leyte' : 'Port opening')
+    }));
+    fixtureReports[0] = {id:'sample0',format:'html',title:'Imported',tags:[],html:
+      '<html><body><h1>Imported findings</h1><form><button>Submit</button></form><a href="https://example.org">Source</a></body></html>'};
+    window.fbLoadReportPage = async cursor => cursor ? {reports:fixtureReports.slice(50),cursor:null} : {reports:fixtureReports.slice(0,50),cursor:'next'};
+    window.fbLoadReportById = async id => fixtureReports.find(r=>r.id===id);
+    window.fbLoadReports = async () => fixtureReports.slice(0,50);
+    switchPage('research',document.querySelector('[data-page="research"]'));
+  });
+  const input = page.locator('#research-search'), grid = page.locator('#research-out');
+  await page.getByRole('button',{name:'Load older reports'}).waitFor();
+  assert.equal(await grid.locator('.hist-card').count(),51);
+  await input.fill('PHIVOLCS');
+  assert.equal(await grid.locator('.hist-card').count(),1);
+  await input.fill('rapid evidence collection');
+  assert.match(await grid.innerText(),/rapid evidence collection/i);
+  await grid.locator('[data-report-tag="PHIVOLCS"]').click();
+  await input.fill('');
+  assert.equal(await grid.locator('.hist-card').count(),1);
+  await page.locator('#research-clear').click();
+  await page.evaluate(async () => {
+    evidenceSetState.data = {sets:[{id:'q',items:[{source:'Research',key:'k',ref:'sample50'}]}]};
+    await openEvidenceItem('q','k');
+  });
+  const frame = page.frameLocator('#research-frame');
+  await frame.getByText('Last page Leyte').waitFor();
+  assert.equal(await frame.locator('#print-report').evaluate(b=>typeof b.onclick),'function');
+  assert.equal(await page.locator('#return-evidence').isVisible(),true);
+  assert.equal(await page.locator('#research-frame').evaluate(f=>f.contentDocument===null),true);
+  await page.getByRole('button',{name:'All reports'}).click();
+  await input.fill('leyte');
+  await page.getByRole('button',{name:'Load older reports'}).click();
+  await grid.getByText('Sample 50',{exact:true}).waitFor();
+  await page.locator('#research-clear').click();
+  await grid.getByRole('button',{name:'Imported',exact:true}).press('Enter');
+  await frame.getByText('Imported findings').waitFor();
+  assert.equal(await frame.locator('form').count(),0);
+  assert.equal(await frame.getByText('Print / Save PDF').evaluate(b=>typeof b.onclick),'function');
+  assert.equal(await frame.locator('a').getAttribute('rel'),'noopener noreferrer');
+  await page.locator('#research-expand').click();
+  assert.equal(await page.locator('#research-expand').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#research-frame').evaluate(f=>f.contentDocument===null),true);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#research-expand').getAttribute('aria-pressed'),'false');
+  await page.getByRole('button',{name:'All reports'}).click();
+  await page.evaluate(()=>openReport('deleted',true));
+  await frame.getByText(/saved excerpt remains/).waitFor();
+  await page.getByRole('button',{name:'All reports'}).click();
+  await page.evaluate(async () => {
+    fbLoadReportPage=async()=>{throw Error('fixture offline');};
+    await loadReportPage(false);
+  });
+  assert.equal(await grid.locator('.hist-card').count(),52);
+  assert.match(await page.locator('#research-loading').innerText(),/Retry/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(errors,[]);
+});
+
+test('Library ignores stale requests and polls only pending reports', {timeout: 30000}, async t => {
+  const context = await browser.newContext();
+  t.after(() => context.close());
+  await localOnly(context, fixtureBase);
+  const page = await context.newPage();
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  const result = await page.evaluate(async()=>{
+    const old = {id:'old',title:'Old',tags:[],format:'md',md:'test'};
+    const pending = {id:'pending',title:'Work',tags:[],status:'generating'};
+    const reads = [];
+    fbLoadReportPage = async()=>({reports:[old,pending],cursor:null});
+    fbLoadReportById = async id=>{reads.push(id); return {...pending,status:'ready',title:'Ready'};};
+    await loadReportPage(false);
+    await refreshPendingReports();
+    const title = getReportById('pending').title;
+    let finish;
+    mdToReportHtml = ()=>new Promise(resolve=>{finish=resolve;});
+    const opening = openReport('old');
+    closeReport();
+    finish('<p>late</p>');
+    await opening;
+    const closed = !document.getElementById('research-frame').hasAttribute('srcdoc');
+    fbLoadReportPage = ()=>new Promise(resolve=>{finish=resolve;});
+    const loading = loadReportPage(false);
+    resetReportSession();
+    finish({reports:[old],cursor:null});
+    await loading;
+    return {title,reads,closed,size:window._reportFeed.length};
+  });
+  assert.deepEqual(result,{title:'Ready',reads:['pending'],closed:true,size:0});
+});
+
 test('owner on mobile: personalise, review, reload and retry a partial feed', {timeout: 60000}, async () => {
   const context = await browser.newContext({viewport:{width:390,height:844}});
   await localOnly(context, fixtureBase);

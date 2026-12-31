@@ -29,6 +29,9 @@ Object.keys(window).filter(function(key) { return /^fbLoad/.test(key) && key !==
 <script src="./lib/briefing-prompt-core.js"></script>
 <script src="./lib/command-review-core.js"></script>
 <script src="./lib/intelligence-search-core.js"></script>
+<script src="./lib/research-library.js"></script>
+<script defer src="./assets/report-reader/purify-3.5.2.min.js"></script>
+<script defer src="./assets/report-reader/marked-12.0.2.min.js"></script>
 <script src="./lib/evidence-sets-core.js"></script>
 <script src="./lib/entity-timeline-core.js"></script>
 <script src="./lib/radar-assistant-core.js"></script>
@@ -824,24 +827,39 @@ window.fbSaveReport = async function(report) {
   }
 };
 
-window.fbLoadReports = async function(strict) {
+function readReportDocument(snap, uid) {
+  var data = snap.data();
+  if (!data || data.uid !== uid) return null;
+  return window.IntelligenceSearchCore.catalogueReport({
+    id:snap.id, title:data.title, dateLabel:data.dateLabel, dek:data.dek, tags:data.tags,
+    format:data.format||'html', html:data.html||'', md:data.md||'', status:data.status||'ready',
+    error:data.error||'', model:data.model||'', requestTopic:data.requestTopic||'', saved:data.saved
+  });
+}
+
+window.fbLoadReportById = async function(id) {
   var uid = getUid();
-  if (!uid) return [];
-  try {
-    var q = query(collection(db, RCOLL), where('uid','==',uid), orderBy('saved','desc'), limit(50));
-    var snap = await getDocs(q);
-    var out = [];
-    snap.forEach(function(d) {
-      var data = d.data();
-      out.push({ id:d.id, title:data.title, dateLabel:data.dateLabel, dek:data.dek||'', tags:data.tags||[], format:data.format||'html', html:data.html, md:data.md||'', status:data.status||'ready', error:data.error||'', model:data.model||'', saved:data.saved });
-    });
-    return out;
-  } catch(e) {
-    if (strict) throw e;
-    setSyncStatus('error','Reports load failed');
-    console.error(e);
-    return [];
-  }
+  if (!uid || !id || id.includes('/')) return null;
+  var snap = await getDoc(doc(db, RCOLL, id));
+  if (uid !== getUid()) throw Error('Account changed');
+  return snap.exists() ? readReportDocument(snap,uid) : null;
+};
+
+window.fbLoadReportPage = async function(cursor) {
+  var uid = getUid();
+  if (!uid) throw Error('Sign in to load reports');
+  var clauses = [where('uid','==',uid),orderBy('saved','desc')];
+  if (cursor) clauses.push(startAfter(cursor));
+  var snap = await getDocs(query(collection(db, RCOLL), ...clauses, limit(51)));
+  if (uid !== getUid()) throw Error('Account changed');
+  return {
+    reports:snap.docs.slice(0,50).map(function(d) { return readReportDocument(d,uid); }).filter(Boolean),
+    cursor:snap.docs.length > 50 ? snap.docs[49] : null
+  };
+};
+
+window.fbLoadReports = async function() {
+  return (await window.fbLoadReportPage()).reports;
 };
 
 window.fbDeleteReport = async function(id) {
@@ -2954,7 +2972,16 @@ a.pse-sym:hover{text-decoration:underline}
 .research-file-name{font-family:var(--sans);font-size:11px;color:var(--green)}
 .report-badge{font-family:var(--sans);font-size:11px;padding:2px 7px;border-radius:999px;background:var(--purple-dim);color:var(--purple);border:1px solid rgba(155,111,232,.25)}
 /* Reports keep the delete control visible (History hides it until hover) */
-#research-out .hist-delete{opacity:1;border-color:var(--rim2)}
+#research-out .hist-delete{opacity:1;border-color:var(--rim2);z-index:1}
+#research-out .hist-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+#research-out .hist-card{min-width:0;overflow-wrap:anywhere}
+#research-out .hist-date{background:none;border:0;text-align:left;cursor:pointer;padding:0 1.8rem 0 0;overflow-wrap:anywhere;max-width:100%}
+#research-out .hist-date:after{content:"";position:absolute;inset:0}
+#research-out button.hist-chip{position:relative;cursor:pointer}
+#research-out button.hist-chip:hover,#research-out button.hist-chip[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+#research-controls,#research-loading{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem;margin:.7rem 0;color:var(--txt2);font-size:12px}
+#research-reader-view.expanded{position:fixed;inset:0;z-index:1500;background:var(--bg);padding:1rem;display:flex!important;flex-direction:column}
+#research-reader-view.expanded iframe{flex:1;min-height:0}
 #research-out .hist-card:hover .hist-delete{opacity:1}
 .report-badge.gen{background:rgba(240,168,50,.12);color:var(--amber);border-color:rgba(240,168,50,.3)}
 .report-badge.err{background:var(--red-dim);color:var(--red);border-color:rgba(232,92,92,.3)}
@@ -4621,9 +4648,9 @@ details.practice-card>summary {padding:1rem 1.2rem}
       <input id="research-dek" class="research-input" placeholder="Short description (auto-filled from the file's meta description)">
       <input id="research-date" class="research-input" placeholder="Date label (e.g. 17 Jun 2026) — optional">
       <input id="research-tags" class="research-input" placeholder="Tags, comma-separated (optional)">
-      <textarea id="research-html" oninput="window._pendingReportFormat=null" placeholder="…or paste Markdown (# heading…) or a full &lt;!DOCTYPE html&gt;… document here. Markdown renders to the rich report format; HTML renders as-is."></textarea>
+      <textarea id="research-html" oninput="window._pendingReportFormat=null" placeholder="Paste Markdown or HTML here. The reader removes imported scripts and blocks external images."></textarea>
       <div class="paste-actions">
-        <span class="paste-hint">Full standalone HTML → saved privately to your feed</span>
+        <span class="paste-hint">Up to 900 KB. Imported scripts and remote images are disabled in the reader.</span>
         <div class="btn-row">
           <button class="btn-sec" onclick="toggleResearchImport()">Cancel</button>
           <button class="btn-primary" onclick="saveResearchReport()">Save report ↗</button>
@@ -4633,10 +4660,15 @@ details.practice-card>summary {padding:1rem 1.2rem}
 
     <div class="search-bar">
       <span class="search-icon"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg></span>
-      <input class="search-input" type="text" id="research-search" placeholder="Search reports..." oninput="paintResearchList()">
+      <input class="search-input" type="search" id="research-search" aria-label="Search reports" placeholder="Search titles, tags, dates and full text" oninput="paintResearchList()">
     </div>
-
+    <div id="research-controls">
+      <span id="research-count" role="status"></span>
+      <button class="tool-chip" id="research-clear" onclick="clearReportFilters()" hidden>Clear filters</button>
+      <button class="tool-chip" onclick="loadReportPage(false)">Refresh</button>
+    </div>
     <div id="research-out"><div class="empty-state is-loading">Loading reports…</div></div>
+    <div id="research-loading" role="status"></div>
   </div>
 
   <!-- READER VIEW -->
@@ -4644,9 +4676,9 @@ details.practice-card>summary {padding:1rem 1.2rem}
     <div class="research-reader-bar">
       <button class="btn-sec" onclick="closeReport()">← All reports</button>
       <div class="research-reader-title" id="research-reader-title"></div>
-      <button class="nav-btn" onclick="openReportNewTab()" title="Open report in a new browser tab">⤢ Full screen</button>
+      <button class="nav-btn" id="research-expand" onclick="expandReport()" aria-pressed="false">⤢ Full screen</button>
     </div>
-    <iframe id="research-frame" class="research-frame" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads" referrerpolicy="no-referrer" title="Research report"></iframe>
+    <iframe id="research-frame" class="research-frame" sandbox="allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="Research report"></iframe>
   </div>
 </div>
 
@@ -5951,8 +5983,7 @@ function clearPrivateSession() {
   _currentData = null; commandLoadToken++; commandLoadedAt = 0; commandCenterData = null; commandCenterInputs = null;
   commandPreferences = normalizeCommandPreferences(null); commandPrefsAvailable = false;
   sportsCachedData = null; _miroCachedData = null; _miroCachedJournal = null;
-  if (_currentReportUrl && _currentReportUrl.indexOf('blob:') === 0) URL.revokeObjectURL(_currentReportUrl);
-  _currentReportUrl = null;
+  resetReportSession();
   resetIntelligenceSearch(); resetEvidenceSets();
   _meetingBriefs = {}; _meetingFor = null; _meetingShown = '';
   _askThread = []; _askAnswers = {}; _askFor = null; _askShown = '';
@@ -6203,6 +6234,7 @@ applyDisplay();
 
 // ── PAGE SWITCHING ──
 function switchPage(id, el) {
+  if (id !== 'research' && document.getElementById('research-reader-view').style.display === 'block') closeReport();
   if (id!=='practice') window.Practice?.closeProjects();
   if (id==='practice' && window.daybookMember) { id='today'; el=null; }
   if (id==='today') window.Practice?.renderToday();
@@ -6253,6 +6285,7 @@ function switchPage(id, el) {
   return Promise.resolve(pending);
 }
 function switchPageMobile(id, el) {
+  if (id !== 'research' && document.getElementById('research-reader-view').style.display === 'block') closeReport();
   if (id!=='practice') window.Practice?.closeProjects();
   if (id === 'practice') return switchPage(id, el);
   if (id==='today') window.Practice?.renderToday();
@@ -6319,7 +6352,6 @@ var intelligenceSearchState = {loaded:false,loading:false,promise:null,index:[],
 
 function resetIntelligenceSearch() {
   closeIntelligenceSearch();
-  window._reportFeed = [];
   intelligenceSearchState = {loaded:false,loading:false,promise:null,index:[],results:[],active:0,briefings:[],reports:[]};
   if (typeof resetEntityTimeline === 'function') resetEntityTimeline();
 }
@@ -6340,7 +6372,11 @@ function loadIntelligenceSearchData() {
   var uid = window._firebaseUid || null;
   // Your own saved work, besides the archive: evidence sets, Go deeper dossiers,
   // meeting briefs, weekly reads (the owner's only) and Your numbers.
-  var loaders = [window.fbLoadSearchBriefings,window.fbLoadReports,window.fbLoadDecisions,window.fbLoadRadar,window.fbLoadMiro,window.fbLoadSports,window.fbLoadNews,
+  var archiveLoader = typeof loadBundledReports === 'function' ? async function() {
+    var data = await Promise.all([window.fbLoadReports(true),loadBundledReports()]);
+    return data[0];
+  } : window.fbLoadReports;
+  var loaders = [window.fbLoadSearchBriefings,archiveLoader,window.fbLoadDecisions,window.fbLoadRadar,window.fbLoadMiro,window.fbLoadSports,window.fbLoadNews,
     function() { return loadEvidenceSets().then(function() { return evidenceSetState.data; }); },
     function() { return savedDossiers(); },
     function() { return uid && window.fbLoadMeetingBriefs ? window.fbLoadMeetingBriefs(uid) : {}; },
@@ -6357,12 +6393,14 @@ function loadIntelligenceSearchData() {
     state.failures = results.map(function(result,i) { return result.ok ? '' : names[i]; }).filter(Boolean);
     state.briefings = data[0] || [];
     state.reports = data[1] || [];
-    window._reportFeed = state.reports;
+    if (typeof reportSession !== 'undefined' && reportSession.loaded) {
+      state.reports = combinedReports(state.reports,window._reportFeed);
+    }
     var builtins = typeof BUILTIN_REPORTS !== 'undefined' ? BUILTIN_REPORTS : [];
-    state.index = window.IntelligenceSearchCore.buildIndex({briefings:state.briefings,reports:builtins.concat(state.reports),decisions:data[2],radar:data[3],markets:data[4],sports:data[5],news:data[6],
+    state.index = window.IntelligenceSearchCore.buildIndex({briefings:state.briefings,reports:builtins.concat(state.reports),fullReports:true,decisions:data[2],radar:data[3],markets:data[4],sports:data[5],news:data[6],
       evidence:data[7],dossiers:data[8],meetingBriefs:data[9],mirrors:data[10],grounding:data[11],radarJournal:data[12],records:scoutSearchRecords(data[13])});
     state.loaded = true; state.loading = false; state.loadedAt = Date.now(); state.promise = null;
-    setText('intel-search-coverage',(state.failures.length ? 'Unavailable: ' + state.failures.join(', ') + '. Results are partial. ' : 'All sources loaded. ') + 'Archive: ' + state.briefings.length + ' briefings (up to 100).');
+    setText('intel-search-coverage',(state.failures.length ? 'Unavailable: ' + state.failures.join(', ') + '. Results are partial. ' : 'All sources loaded. ') + 'Archive: ' + state.briefings.length + ' briefings (up to 100), ' + state.reports.length + ' saved reports. Load older reports in Library to search more.');
     runIntelligenceSearch((document.getElementById('intel-search-input') || {}).value || '');
     return state.index;
   }).catch(function(error) {
@@ -7632,6 +7670,12 @@ function openSearchBrowse(page) {
   closeIntelligenceSearch();
   if (page === 'timeline' && q.length >= 2) { openAccountTimeline(q); return; }
   return switchPage(page, document.querySelector('.ntab[data-page="' + page + '"]')).then(function() {
+    if (page === 'research') {
+      reportSession.tag = '';
+      document.getElementById('research-search').value = q;
+      paintResearchList();
+      return;
+    }
     if (page !== 'history' || q.length < 2) return;
     var box = document.getElementById('search-input');
     if (box) { box.value = q; searchBriefings(q); }
@@ -9201,10 +9245,8 @@ async function openEvidenceItem(setEncoded,keyEncoded) {
     return;
   }
   if (item.source === 'Research') {
-    if (!getReportById(item.ref) && window.fbLoadReports) window._reportFeed = await window.fbLoadReports();
     switchPage('research',document.querySelector('.ntab[data-page="research"]'));
-    openReport(item.ref);
-    return;
+    return openReport(item.ref,true);
   }
   if (item.source === 'Meeting') {
     // A saved meeting brief reopens in its panel, above the sets.
@@ -16652,7 +16694,9 @@ var BUILTIN_REPORTS = [
   }
 ];
 window._reportFeed = [];
-var _currentReportUrl = null;
+document.addEventListener('keydown',function(event) {
+  if (event.key === 'Escape' && document.getElementById('research-reader-view').classList.contains('expanded')) expandReport(false);
+});
 
 function reportEmptyHtml(message) {
   return '<!doctype html><body style="margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;padding:2.2rem 2rem;color:#666;line-height:1.55">'
@@ -16676,24 +16720,7 @@ function isProvider404Html(html) {
 }
 
 // ═══ MARKDOWN → RICH REPORT (deterministic, no LLM) ═══
-// Lazily loads marked + the editorial template, then assembles a full
-// standalone report document identical in look to the hand-built reports.
-var _markedLoading = null;
-function loadMarked() {
-  if (window.marked) return Promise.resolve(window.marked);
-  if (_markedLoading) return _markedLoading;
-  _markedLoading = new Promise(function(resolve, reject) {
-    var sc = document.createElement('script');
-    sc.src = 'https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js';
-    sc.integrity = 'sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi';
-    sc.crossOrigin = 'anonymous';
-    sc.onload = function() { resolve(window.marked); };
-    sc.onerror = function() { reject(new Error('Could not load the Markdown engine (offline?)')); };
-    document.head.appendChild(sc);
-  });
-  return _markedLoading;
-}
-
+// Marked is bundled locally. Fetch the trusted editorial template on demand.
 var _reportTpl = null;
 function loadReportTemplate() {
   if (_reportTpl) return Promise.resolve(_reportTpl);
@@ -16751,27 +16778,8 @@ function reportDek(r) {
   return para.length > 220 ? para.slice(0, 217).replace(/\s+\S*$/, '') + '…' : para;
 }
 
-// Minimal YAML-ish front-matter: leading ---\n key: value (and "- item" lists) \n---
 function parseFrontMatter(md) {
-  var meta = {};
-  var m = (md||'').match(/^﻿?---\s*\n([\s\S]*?)\n---\s*\n?/);
-  if (!m) return { meta: meta, body: (md||'') };
-  var body = md.slice(m[0].length);
-  var curKey = null;
-  m[1].split(/\r?\n/).forEach(function(line) {
-    var kv = line.match(/^([A-Za-z0-9_]+):\s*(.*)$/);
-    if (kv) {
-      curKey = kv[1].toLowerCase();
-      var val = kv[2].trim();
-      if (curKey === 'tags') meta.tags = val ? val.split(',').map(function(t){return t.trim();}).filter(Boolean) : [];
-      else if (curKey === 'ticker' && !val) meta.ticker = [];
-      else meta[curKey] = val;
-    } else if (curKey && /^\s*-\s+/.test(line)) {
-      if (!Array.isArray(meta[curKey])) meta[curKey] = [];
-      meta[curKey].push(line.replace(/^\s*-\s+/, '').trim());
-    }
-  });
-  return { meta: meta, body: body };
+  return window.IntelligenceSearchCore.parseFrontMatter(md);
 }
 
 function buildTickerHtml(items) {
@@ -16784,14 +16792,23 @@ function buildTickerHtml(items) {
   return '<div class="ticker">'+cells+'</div>';
 }
 
-function mdToReportHtml(rawMd) {
-  return Promise.all([loadMarked(), loadReportTemplate()]).then(function(res) {
-    var marked = res[0], tpl = res[1];
+function mdToReportHtml(rawMd, report) {
+  return loadReportTemplate().then(function(tpl) {
+    var nonce = reportNonce();
+    // Authorize only the release template scripts, before inserting any content.
+    tpl = tpl.replace('<head>', '<head>'+readerPolicy(nonce))
+      .replace(/<link[^>]*>/g,'')
+      .replace(/<script(\s|>)/g,'<script nonce="'+nonce+'"$1');
     var fm = parseFrontMatter(rawMd);
-    var bodyHtml = marked.parse(stripCites(fm.body), { gfm:true, breaks:false });
-
-    var pdoc = new DOMParser().parseFromString('<div id="rt-root">'+bodyHtml+'</div>', 'text/html');
-    var root = pdoc.getElementById('rt-root');
+    if (report) {
+      if (report.title) fm.meta.title = report.title;
+      if (report.dek) fm.meta.dek = report.dek;
+      if (report.dateLabel) fm.meta.date = report.dateLabel;
+      if (report.tags && report.tags.length) fm.meta.tags = report.tags;
+    }
+    var bodyHtml = window.marked.parse(stripCites(fm.body), { gfm:true, breaks:false });
+    var root = cleanReportDocument(bodyHtml,false);
+    var pdoc = root.ownerDocument;
 
     // Title from front-matter or the first H1
     var h1 = root.querySelector('h1');
@@ -16860,52 +16877,22 @@ function mdToReportHtml(rawMd) {
     var eyebrow = esc(fm.meta.eyebrow || ('Deep-research report' + (date ? ' · ' + date : '')));
     var ticker = buildTickerHtml(fm.meta.ticker);
 
-    // split/join (not replace) so $ in content isn't treated as a backreference
-    return tpl
-      .split('{{TITLE}}').join(esc(title))
-      .split('{{EYEBROW}}').join(eyebrow)
-      .split('{{DEK}}').join(esc(dek))
-      .split('{{BYLINE}}').join(byline)
-      .split('{{TOC}}').join(tocHtml)
-      .split('{{META}}').join(metaRows)
-      .split('{{TICKER}}').join(ticker)
-      .split('{{BODY}}').join(lead + sections);
+    // A single pass keeps placeholder-like words inside the report literal.
+    var values = {TITLE:esc(title),EYEBROW:eyebrow,DEK:esc(dek),BYLINE:byline,
+      TOC:tocHtml,META:metaRows,TICKER:ticker,BODY:lead + sections};
+    return tpl.replace(/\{\{([A-Z]+)\}\}/g,function(match,key) {
+      return Object.hasOwn(values,key) ? values[key] : match;
+    });
   });
-}
-
-// Entry point: show the list, paint instantly from built-ins + cache, then
-// refresh from Firestore and repaint.
-function renderResearchList() {
-  showResearchListView();
-  paintResearchList();
-  if (window.fbLoadReports) {
-    window.fbLoadReports().then(function(remote) {
-      window._reportFeed = remote || [];
-      paintResearchList();
-      maybeStartGenAutoRefresh();
-    }).catch(function() {});
-  }
 }
 
 function paintResearchList() {
   var el = document.getElementById('research-out');
-  if (!el) return;
-  var all = BUILTIN_REPORTS.concat((window._reportFeed||[]).map(function(r) {
-    return { id:r.id, title:r.title, dateLabel:r.dateLabel, dek:reportDek(r), tags:r.tags||[], format:r.format||'html', html:r.html, md:r.md, status:r.status||'ready', error:r.error||'', builtin:false, saved:r.saved };
-  }));
-
-  var subEl = document.getElementById('research-sub');
-  if (subEl) subEl.textContent = all.length + ' report' + (all.length!==1?'s':'') + ' in your feed';
-
-  var search = ((document.getElementById('research-search')||{}).value||'').toLowerCase().trim();
-  var filtered = search ? all.filter(function(r) {
-    return (r.title||'').toLowerCase().includes(search)
-        || (r.dek||'').toLowerCase().includes(search)
-        || (r.dateLabel||'').toLowerCase().includes(search);
-  }) : all;
-
+  var search = document.getElementById('research-search').value.trim();
+  var filtered = reportMatches(search);
+  paintReportControls(reportSession.index.all.length,filtered.length,search);
   if (!filtered.length) {
-    el.innerHTML = '<div class="empty-state">'+(search?'No reports match "'+esc(search)+'"':'No reports yet — add one above')+'</div>';
+    el.innerHTML = '<div class="empty-state">'+(reportSession.busy ? 'Loading reports…' : 'No matching reports in the loaded collection.')+'</div>';
     return;
   }
 
@@ -16915,15 +16902,15 @@ function paintResearchList() {
     var failed = r.status === 'error';
     html += '<div class="hist-card'+(pending?' pending':'')+'" data-report="'+esc(r.id)+'">';
     if (!r.builtin) html += '<button class="hist-delete" data-delete-report="'+esc(r.id)+'" title="Delete report">✕</button>';
-    html += '<div class="hist-date">'+esc(r.title)+'</div>';
+    html += '<button type="button" class="hist-date">'+esc(r.title)+'</button>';
     var metaText;
     if (pending) metaText = 'Generating… started ' + (r.saved ? new Date(r.saved).toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit'}) : '');
     else { metaText = r.dateLabel || (r.saved ? new Date(r.saved).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}) : ''); if (r.builtin) metaText += ' · BUILT-IN'; }
     html += '<div class="hist-meta">'+esc(metaText)+'</div>';
-    if (!pending && !failed && r.dek) html += '<div class="hist-preview">'+esc(r.dek)+'</div>';
+    if (!pending && !failed && (r.snippet || r.dek)) html += '<div class="hist-preview">'+esc(r.snippet || r.dek)+'</div>';
     if (failed && r.error) html += '<div class="hist-preview">'+esc(r.error)+'</div>';
     html += '<div class="hist-chips">';
-    if (!pending && !failed) (r.tags||[]).forEach(function(t){ html += '<span class="hist-chip">'+esc(t)+'</span>'; });
+    if (!pending && !failed) (r.tags||[]).forEach(function(t){ html += '<button type="button" class="hist-chip" data-report-tag="'+esc(t)+'" aria-pressed="'+(reportSession.tag === t)+'">'+esc(t)+'</button>'; });
     if (pending) html += '<span class="report-badge gen">' + aiWorkingHtml('Generating', {since:r.saved, slow:1200}) + '</span>';
     else if (failed) html += '<span class="report-badge err">' + uiIcon('alert') + ' Failed</span>';
     else html += '<span class="report-badge">'+(r.format==='md' ? uiIcon('note') + ' Markdown' : uiIcon('doc') + ' Full report')+'</span>';
@@ -16935,6 +16922,13 @@ function paintResearchList() {
   el.querySelectorAll('.hist-card').forEach(function(card) {
     card.addEventListener('click', function(e) {
       if (e.target.closest('.hist-delete')) return;
+      var tag = e.target.closest('[data-report-tag]');
+      if (tag) {
+        reportSession.tag = reportSession.tag === tag.dataset.reportTag ? '' : tag.dataset.reportTag;
+        paintResearchList();
+        document.getElementById('research-search').focus();
+        return;
+      }
       openReport(card.getAttribute('data-report'));
     });
   });
@@ -16950,70 +16944,6 @@ function getReportById(id) {
   var b = BUILTIN_REPORTS.find(function(r){ return r.id===id; });
   if (b) return b;
   return (window._reportFeed||[]).find(function(x){ return x.id===id; }) || null;
-}
-
-function openReport(id) {
-  var r = getReportById(id);
-  if (!r) return;
-  if (r.status === 'generating') { showToast('Still generating — it will be ready shortly','info'); return; }
-  var frame = document.getElementById('research-frame');
-  var isStaticReport = !!(r.builtin && r.url);
-  _currentReportUrl = isStaticReport ? r.url : null;
-  document.getElementById('research-reader-title').textContent = r.title || 'Report';
-  document.getElementById('research-list-view').style.display = 'none';
-  document.getElementById('research-reader-view').style.display = 'block';
-  window.scrollTo(0,0);
-  if (r.status === 'error') {                    // generation failed
-    frame.removeAttribute('src');
-    frame.srcdoc = '<!doctype html><body style="margin:0;font-family:system-ui;padding:2.2rem 2rem"><h2 style="font-family:Georgia,serif;color:#bc3b2c;margin:0 0 .5rem">Generation failed</h2><p style="color:#666;font-size:14px;line-height:1.6">'+esc(r.error||'The report could not be generated.')+'</p></body>';
-    return;
-  }
-  if (isStaticReport) {                         // bundled static file
-    frame.removeAttribute('srcdoc');
-    frame.src = r.url;
-  } else if (r.format === 'md') {               // markdown → render to rich HTML on open
-    frame.removeAttribute('src');
-    if (!String(r.md || '').trim()) {
-      frame.srcdoc = reportEmptyHtml('This saved Markdown report is empty. Generate it again or import the finished report content.');
-      return;
-    }
-    frame.srcdoc = '<!doctype html><body style="margin:0;font-family:system-ui;color:#8a6a16;padding:2.2rem 2rem;font-size:14px">Rendering report…</body>';
-    mdToReportHtml(r.md || '').then(function(htmlDoc) {
-      frame.srcdoc = htmlDoc;
-    }).catch(function(e) {
-      frame.srcdoc = '<!doctype html><body style="margin:0;font-family:system-ui;color:#bc3b2c;padding:2.2rem 2rem;font-size:14px">Could not render markdown: '+esc(e.message)+'</body>';
-    });
-  } else {                                      // stored full HTML
-    frame.removeAttribute('src');
-    var html = String(r.html || '').trim();
-    frame.srcdoc = html
-      ? (isProvider404Html(html) ? reportEmptyHtml('The saved report body is a provider 404 page, not the finished report. Regenerate the report or import the finished HTML/Markdown content.') : html)
-      : reportEmptyHtml(r.url ? 'This report points to a static file that is not bundled with the app. Import or regenerate the report so its HTML/Markdown is stored in the feed.' : 'This report has no content.');
-  }
-}
-
-function closeReport() {
-  var frame = document.getElementById('research-frame');
-  frame.removeAttribute('src');
-  frame.removeAttribute('srcdoc');
-  _currentReportUrl = null;
-  showResearchListView();
-}
-
-function showResearchListView() {
-  var lv = document.getElementById('research-list-view');
-  var rv = document.getElementById('research-reader-view');
-  if (lv) lv.style.display = 'block';
-  if (rv) rv.style.display = 'none';
-}
-
-function openReportNewTab() {
-  if (_currentReportUrl) { window.open(_currentReportUrl, '_blank'); return; }
-  var frame = document.getElementById('research-frame');
-  var html = frame.getAttribute('srcdoc');
-  if (!html) return;
-  var w = window.open('', '_blank');
-  if (w) { w.document.open(); w.document.write(html); w.document.close(); }
 }
 
 function toggleResearchImport() {
@@ -17034,8 +16964,10 @@ function handleReportFileUpload(input) {
     return;
   }
   var isMd = /\.(md|markdown)$/i.test(file.name) || file.type === 'text/markdown';
+  var session = reportSession, upload = ++session.upload;
   var reader = new FileReader();
   reader.onload = function(e) {
+    if (session !== reportSession || upload !== session.upload) return;
     var text = (e.target.result || '').toString();
     document.getElementById('research-html').value = text;
     window._pendingReportFormat = isMd ? 'md' : 'html';
@@ -17101,6 +17033,7 @@ function detectFormat(src) {
 }
 
 async function saveResearchReport() {
+  var session = reportSession;
   var title = (document.getElementById('research-title').value||'').trim();
   var dek = (document.getElementById('research-dek').value||'').trim();
   var dateLabel = (document.getElementById('research-date').value||'').trim();
@@ -17108,13 +17041,24 @@ async function saveResearchReport() {
   var tags = tagsRaw ? tagsRaw.split(',').map(function(t){ return t.trim(); }).filter(Boolean).slice(0,6) : [];
   var src = (document.getElementById('research-html').value||'').trim();
   var format = window._pendingReportFormat || detectFormat(src);
+  if (new Blob([src]).size > 900000) { showToast('Report too large. Maximum 900 KB.','warn'); return; }
+  if (format === 'md') {
+    var meta = window.IntelligenceSearchCore.reportMetadata(src);
+    title = title || meta.title;
+    dek = dek || meta.dek || '';
+    dateLabel = dateLabel || meta.dateLabel || '';
+    if (!tags.length) tags = meta.tags || [];
+  }
   if (!title) { showToast('Add a report title','warn'); return; }
   if (src.length < 30) { showToast('Add the report content (upload or paste)','warn'); return; }
   if (!window.fbSaveReport) { showToast('Sign in to save reports','error'); return; }
   try {
     var payload = { title:title, dateLabel:dateLabel, dek:dek, tags:tags, format:format };
     if (format === 'md') payload.md = src; else payload.html = src;
-    await window.fbSaveReport(payload);
+    var id = await window.fbSaveReport(payload);
+    if (session !== reportSession) return;
+    window._reportFeed.unshift(Object.assign({id:id,saved:Date.now()},payload));
+    reportsChanged();
     showToast('Report saved to your feed','ok');
     ['research-title','research-dek','research-date','research-tags','research-html'].forEach(function(id){
       var el = document.getElementById(id); if (el) el.value = '';
@@ -17123,7 +17067,8 @@ async function saveResearchReport() {
     var fnEl = document.getElementById('research-file-name');
     if (fnEl) fnEl.textContent = '';
     toggleResearchImport();
-    renderResearchList();
+    clearReportFilters();
+    if (!session.loaded || session.busy) loadReportPage(false);
   } catch(e) {
     showToast('Save failed: '+e.message,'error');
   }
@@ -17134,9 +17079,12 @@ function deleteResearchReport(id) {
   var label = r ? r.title : id;
   if (!confirm('Delete report "'+label+'"?')) return;
   if (!window.fbDeleteReport) { showToast('Not signed in','error'); return; }
+  var session = reportSession;
   window.fbDeleteReport(id).then(function() {
+    if (session !== reportSession) return;
     window._reportFeed = (window._reportFeed||[]).filter(function(x){ return x.id!==id; });
-    paintResearchList();
+    reportsChanged();
+    if (session.busy) loadReportPage(false);
     showToast('Report deleted','ok');
   }).catch(function(e) {
     showToast('Delete failed: '+e.message,'error');
@@ -17185,33 +17133,20 @@ async function startDeepResearch() {
     + 'This is a paid OpenAI run — roughly ' + est + ' per report — and takes a few minutes. '
     + 'It will appear in your feed when ready. Continue?')) return;
   try {
+    var session = reportSession;
     var res = await window.fbGenerateDeepResearch(topic, premium);
+    if (session !== reportSession) return;
     showToast('Deep research started — it will appear when ready'
       + (res && typeof res.remaining === 'number' ? ' (' + res.remaining + ' left this month)' : ''), 'ok');
     document.getElementById('gen-topic').value = '';
     document.getElementById('gen-premium').checked = false;
     updateGenCost();
     toggleResearchGen();
-    renderResearchList();
+    clearReportFilters();
+    loadReportPage(false);
   } catch(e) {
     showToast(e.message || 'Could not start deep research', 'error');
   }
-}
-
-// Auto-refresh the feed while any report is still generating (paused off-tab).
-var _genRefreshTimer = null;
-function maybeStartGenAutoRefresh() {
-  var anyGen = (window._reportFeed||[]).some(function(r){ return r.status === 'generating'; });
-  if (!anyGen || _genRefreshTimer) return;
-  _genRefreshTimer = setInterval(function(){
-    var pg = document.getElementById('page-research');
-    if (!pg || !pg.classList.contains('active')) return;
-    var still = (window._reportFeed||[]).some(function(r){ return r.status === 'generating'; });
-    if (!still) { clearInterval(_genRefreshTimer); _genRefreshTimer = null; return; }
-    if (window.fbLoadReports) window.fbLoadReports().then(function(remote){
-      window._reportFeed = remote || []; paintResearchList();
-    }).catch(function(){});
-  }, 30000);
 }
 
 // ── WEEKLY DIGEST ──

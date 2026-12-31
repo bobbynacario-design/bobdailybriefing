@@ -50,6 +50,7 @@ window.addEventListener('DOMContentLoaded',function() {
   window.fbLoadSearchBriefings = async function() { return [{key:date,data:briefing,saved:Date.now()-3600000}]; };
   ['Radar','Miro','Sports','News','FeedHealth','DecisionDrift'].forEach(function(name) { window['fbLoad'+name] = async function() { if (name === 'Radar' && location.search.includes('partial')) throw Error('Fixture network failure'); return null; }; });
   window.fbLoadReports = window.fbLoadDecisions = async function() { return []; };
+  window.fbLoadReportPage = async function() { return {reports:[],cursor:null}; };
   window.fbLoadPsePaper = async function() { return {picks:[]}; };
   window.fbLoadCommandPrefs = async function() { return prefs; };
   window.fbSaveCommandPrefs = async function(value) { prefs = value; return value; };

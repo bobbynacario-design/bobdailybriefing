@@ -547,6 +547,37 @@ test('Search with no matches says what to do: ask a question, see the answer, or
   assert.match(show('What have I got on QBE',true,false),/the answer is above/);
   assert.match(show('What have I got on QBE',false,true),/No matching intelligence found/,'a member sees the plain message');
 });
+test('report pages use a snapshot cursor, include equal dates, and check the owner on direct reads',async()=>{
+  const docs=Array.from({length:51},(_,i)=>({id:'r'+i,exists:()=>true,data:()=>({uid:'one',saved:123,title:'Report '+i})}));
+  let uid='one',queries=[];
+  const c={getUid:()=>uid,db:{},RCOLL:'reports-bob',collection:()=>null,
+    doc:(_db,_coll,id)=>id,getDoc:async id=>docs.find(d=>d.id===id)||{exists:()=>false},
+    query:(_, ...clauses)=>clauses,where:(_,op,id)=>({op,id}),orderBy:(field,dir)=>({field,dir}),
+    startAfter:cursor=>({cursor}),limit:size=>({size}),getDocs:async clauses=>{
+      queries.push(clauses);
+      const from=docs.indexOf(clauses.find(x=>x.cursor)?.cursor)+1;
+      return {docs:docs.slice(from,from+clauses.at(-1).size)};
+    }};
+  c.window=c;
+  vm.createContext(c);
+  vm.runInContext(readFileSync(new URL('../lib/intelligence-search-core.js',import.meta.url),'utf8'),c);
+  vm.runInContext(html.slice(html.indexOf('function readReportDocument('),html.indexOf('window.fbDeleteReport =')),c);
+  const first=await c.fbLoadReportPage(),next=await c.fbLoadReportPage(first.cursor);
+  assert.equal(first.reports.length,50);
+  assert.equal(first.cursor,docs[49]);
+  assert.equal(queries[0][0].id,'one');
+  assert.equal(queries[1][2].cursor,docs[49]);
+  assert.equal(next.reports.length,1);
+  assert.equal(next.reports[0].id,'r50');
+  assert.equal(next.cursor,null);
+  assert.equal((await c.fbLoadReportById('r50')).title,'Report 50');
+  assert.equal(await c.fbLoadReportById('missing'),null);
+  const stale=c.fbLoadReportPage();
+  uid='two';
+  await assert.rejects(stale,/Account changed/);
+  assert.equal(await c.fbLoadReportById('r50'),null);
+});
+
 test('reports: citation markers leave the text and the summary, never code blocks, and a marker-only summary falls back',()=>{
   const {context}=environment(['stripCites','reportDek']);
   vm.runInContext(readFileSync(new URL('../lib/intelligence-search-core.js',import.meta.url),'utf8'),context);

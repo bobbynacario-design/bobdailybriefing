@@ -330,6 +330,19 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   closed decision outcomes without treating workflow metrics as forecast skill.
 
 - **Daily briefing** — OpenAI-generated intelligence desk (see below).
+- **Library → Reports** — Search titles, dates, tags and the full text of
+  loaded reports. Click a tag to narrow results or **Clear filters** to start
+  over. **Load older reports** adds the next 50 saved reports. **Refresh**
+  returns to the latest page. A report saved in Evidence can reopen directly
+  even when it falls outside the current page. If it is gone, the saved
+  excerpt stays in Evidence. Ask Daybook still reads up to 50 saved reports.
+  Library search and reopening reports use no paid generation.
+  Markdown headers supply titles, summaries, dates and tags. Earlier generated
+  reports recover missing fields when opened, without a database migration.
+  Imported HTML and Markdown open in the same isolated reader in regular and
+  full-screen views. Imported scripts and remote images are disabled. Print
+  and Save PDF use the browser's print dialog. Without the Mermaid library,
+  diagrams remain readable as source text.
 - **Unified search** — press `Ctrl+K` (`Cmd+K` on macOS) to search up to 100
   archived briefings plus research reports, decisions, and current Radar,
   Markets, and Sports snapshots. Ranking runs locally with no model call and

@@ -1,5 +1,7 @@
 "use strict";
 
+const {reportMetadata} = require("./intelligence-search-core");
+
 function extractResponseText(responseJson) {
   if (typeof responseJson.output_text === "string" && responseJson.output_text.trim()) {
     return responseJson.output_text.trim();
@@ -21,7 +23,7 @@ function researchResult(responseJson, now) {
   const completedAt = now == null ? Date.now() : now;
   if (status === "completed") {
     const md = extractResponseText(json);
-    if (md) return {terminal: true, update: {md, status: "ready", completedAt}};
+    if (md) return {terminal: true, update: {md, status: "ready", completedAt, ...reportMetadata(md)}};
     return {
       terminal: true,
       update: {status: "error", error: "Completed with empty output.", completedAt},

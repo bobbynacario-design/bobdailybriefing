@@ -214,7 +214,7 @@ footer p{font-size:.9rem;color:var(--ink2);max-width:80ch;margin-bottom:1rem;lin
   <div class="brand">Deep&nbsp;Research<span>Catastrophe &amp; BI Intelligence</span></div>
   <div class="tb-actions">
     <button class="tb-btn" id="themeBtn" title="Toggle theme">◐ Theme</button>
-    <button class="tb-btn" onclick="window.print()" title="Save as PDF / print">⎙ Save&nbsp;PDF</button>
+    <button class="tb-btn" id="print-report" title="Save as PDF / print">⎙ Save&nbsp;PDF</button>
   </div>
 </header>
 
@@ -261,9 +261,11 @@ footer p{font-size:.9rem;color:var(--ink2);max-width:80ch;margin-bottom:1rem;lin
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
 <script>
 // Mermaid — light figure theme (diagram panels stay light in both page themes)
+document.getElementById('print-report').onclick = function() { window.print(); };
+if (window.mermaid) {
 mermaid.initialize({
   startOnLoad:false,
-  securityLevel:'loose',
+  securityLevel:'strict',
   theme:'base',
   fontFamily:"'DM Mono','Courier New',monospace",
   themeVariables:{
@@ -326,6 +328,7 @@ if (mermaid.parseError) mermaid.parseError = function(){};
     });
   });
 })();
+}
 
 // Theme toggle (light default; toggles to dark)
 document.getElementById('themeBtn').addEventListener('click',function(){document.body.classList.toggle('dark');});

@@ -660,9 +660,9 @@ xychart-beta
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
 <script>
 // Mermaid — light figure theme (diagram panels stay light in both page themes)
-mermaid.initialize({
+if (window.mermaid) mermaid.initialize({
   startOnLoad:true,
-  securityLevel:'loose',
+  securityLevel:'strict',
   theme:'base',
   fontFamily:"'DM Mono','Courier New',monospace",
   themeVariables:{
