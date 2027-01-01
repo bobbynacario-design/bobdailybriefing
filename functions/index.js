@@ -182,6 +182,7 @@ function protectGeneration(feature, handler, {libraryOnly=false}={}) {
       if (feature === "research" && (typeof data.topic !== "string" || data.topic.trim().length < 8 || data.topic.length > 4000)) {
         throw new HttpsError("invalid-argument", "Enter a research topic between 8 and 4,000 characters.");
       }
+      if (feature === "research" && data.previousId !== undefined) Library.selection({reportIds:[data.previousId]});
       if (feature === "briefing" && String(data.date || "").length > 100) throw new HttpsError("invalid-argument", "Invalid date label.");
       if (feature === "dossier" && !cleanStory(data.story)) throw new HttpsError("invalid-argument", "Choose a briefing story to go deeper on.");
       if (feature === "meeting" && !cleanTopic(data.topic)) throw new HttpsError("invalid-argument", "Name the client, insurer or topic (at least three characters).");
@@ -199,7 +200,8 @@ function protectGeneration(feature, handler, {libraryOnly=false}={}) {
           libraryOnly ? {question:Ask.cleanQuestion(data.question),reportIds} :
           feature === "ask" ? {question:Ask.cleanQuestion(data.question),web:data.web === true,thread:Ask.cleanThread(data.thread).length} :
           feature === "note" ? Note.cleanNoteRequest(data) :
-          feature === "health" ? {week:WeeklyReviewCore.weekStart(phtDateKey()),refresh:data.refresh === true} : {topic:data.topic.trim(),premium:!!data.premium}
+          feature === "health" ? {week:WeeklyReviewCore.weekStart(phtDateKey()),refresh:data.refresh === true} :
+            {topic:data.topic.trim(),premium:!!data.premium,previousId:data.previousId}
       }, () => handler(request));
     } catch (error) {
       if (error instanceof HttpsError) throw error;
@@ -1480,6 +1482,12 @@ exports.generateDeepResearchReport = onCall(
     const db = getFirestore();
     const month = new Date().toISOString().slice(0, 7); // YYYY-MM
     const metaRef = db.collection(REPORTS_META).doc(uid);
+    const previousId = request.data.previousId;
+    if (previousId) {
+      // Require a readable, owned edition before a paid run. The previous
+      // report body and its private review are never added to the prompt.
+      await Library.loadReports(uid,[previousId],async id=>(await db.collection(REPORTS_COLL).doc(id).get()).data());
+    }
 
     // Monthly cap — server-authoritative
     const metaSnap = await metaRef.get();
@@ -1542,7 +1550,8 @@ exports.generateDeepResearchReport = onCall(
     // Placeholder report doc + usage increment
     const now = Date.now();
     const docRef = db.collection(REPORTS_COLL).doc();
-    await docRef.set({
+    const batch = db.batch();
+    batch.set(docRef,{
       title: topic.length > 90 ? topic.slice(0, 87) + "…" : topic,
       requestTopic: topic,
       dateLabel: "",
@@ -1557,6 +1566,11 @@ exports.generateDeepResearchReport = onCall(
       saved: now,
       uid,
     });
+    if (previousId) {
+      batch.set(db.collection(BRIEFINGS_COLL).doc("library-reviews-"+uid),
+        {uid,items:{[docRef.id]:{previousId}}},{merge:true});
+    }
+    await batch.commit();
     const savedCount = await db.runTransaction(async tx => {
       const latest = await tx.get(metaRef);
       const current = latest.exists && latest.data().month === month ? latest.data().count || 0 : 0;
@@ -1564,7 +1578,7 @@ exports.generateDeepResearchReport = onCall(
       return current + 1;
     });
 
-    return {docId: docRef.id, openaiId, model, remaining: Math.max(0, DEEP_RESEARCH_CAP - savedCount)};
+    return {docId: docRef.id, openaiId, model, ...(previousId ? {previousId} : {}), remaining: Math.max(0, DEEP_RESEARCH_CAP - savedCount)};
   })
 );
 

@@ -4,6 +4,47 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {extractResponseText, researchResult} = require("./research-result");
 
+test("new editions validate ownership before billing and commit the link with the new document", async () => {
+  const source = require("node:fs").readFileSync(require.resolve("./index.js"),"utf8");
+  const start = source.indexOf("exports.generateDeepResearchReport =");
+  const end = source.indexOf("async function retrieveOpenAIResponse",start);
+  assert.ok(start>0 && end>start);
+  const writes = [], calls = [];
+  let commits = 0;
+  const db = {
+    collection:collection=>({doc:(id="new")=>({collection,id,get:async()=>({
+      exists:collection==="reports", data:()=>({uid:id==="old" ? "owner" : "other",md:"private earlier edition",format:"md"})
+    })})}),
+    batch:()=>({set:(...args)=>writes.push(args),commit:async()=>{commits++;}}),
+    runTransaction:fn=>fn({get:async()=>({exists:false}),set:()=>{}})
+  };
+  const sandbox = {exports:{},onCall:(_,handler)=>handler,protectGeneration:(_,handler)=>handler,
+    Library:require("./ask-library"),getFirestore:()=>db,OPENAI_API_KEY:{value:()=>"fixture"},
+    DEEP_MODEL_DEFAULT:"default",DEEP_MODEL_PREMIUM:"premium",REPORTS_META:"meta",REPORTS_COLL:"reports",
+    BRIEFINGS_COLL:"briefings",DEEP_RESEARCH_CAP:20,loadProfile:async()=>null,buildDeepResearchPrompt:topic=>topic,
+    AbortSignal,fetch:async(_,options)=>{
+      calls.push(options.body);
+      return {ok:true,text:async()=>'{"id":"fixture-job"}'};
+    }};
+  require("node:vm").runInNewContext(source.slice(start,end),sandbox);
+  const run=previousId=>sandbox.exports.generateDeepResearchReport({auth:{uid:"owner"},data:{topic:"Check current port costs",previousId}});
+  await assert.rejects(run("foreign"),{code:"failed-precondition"});
+  assert.equal(calls.length,0);
+  assert.equal(writes.length,0);
+  const result=await run("old");
+  assert.equal(result.previousId,"old");
+  assert.equal(result.docId,"new");
+  assert.doesNotMatch(calls[0],/private earlier edition/);
+  assert.equal(commits,1);
+  assert.equal(writes[0][0].id,"new");
+  assert.equal(writes[1][0].id,"library-reviews-owner");
+  assert.equal(writes[1][1].items.new.previousId,"old");
+  assert.equal(writes[1][2].merge,true);
+  writes.length=0;
+  await run(undefined);
+  assert.equal(writes.length,1);
+});
+
 test("extracts output text from response items", () => {
   assert.equal(extractResponseText({output: [
     {content: [{type: "output_text", text: "hello "}]},

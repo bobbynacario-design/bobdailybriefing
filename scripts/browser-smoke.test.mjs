@@ -304,6 +304,14 @@ test('Ask my Library on mobile restricts a paid request to selected IDs and open
   await page.getByRole('button',{name:'All reports'}).click();
   await page.locator('#library-results').getByRole('button',{name:'Save answer to Evidence'}).click();
   assert.match(await page.locator('#evidence-picker-target').innerText(),/How did rates change/);
+  const snapshot=await page.evaluate(()=>{
+    const sets=EvidenceSetsCore.createSet({},'Charges',Date.now(),'rates').state;
+    const saved=EvidenceSetsCore.addItem(sets,'rates',evidenceSetState.pendingItem).state;
+    return saved.sets[0].items[0].reportRefs[0];
+  });
+  assert.equal(snapshot.appRef,'r0');
+  assert.equal(snapshot.sectionId,'storage-costs-1');
+  assert.equal(snapshot.excerpt,'Port rates were 80 units.');
   await page.keyboard.press('Escape');
   await page.evaluate(()=>{
     window.fbAskResearchLibrary=()=>new Promise(resolve=>{window.finishLibraryAnswer=resolve;});
@@ -365,6 +373,109 @@ test('Library reviews retain favourites and link to a previous edition outside t
   const output=await page.locator('#report-panel').innerText();
   assert.match(output,/70 units/);
   assert.match(output,/80 units/);
+  assert.deepEqual(errors,[]);
+});
+
+test('Library decision retains its original passage and opens the linked comparison on mobile', {timeout:60000}, async t=>{
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  t.after(()=>context.close());
+  await localOnly(context,fixtureBase);
+  const page=await context.newPage(),errors=watchErrors(page);
+  page.setDefaultTimeout(9000);
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  await page.evaluate(async()=>{
+    const old={id:'old',title:'Port report',dateLabel:'Nov 2026',tags:[],format:'md',md:'## Rates\n\nStorage was 70 units on 12 Nov 2026.'};
+    const latest={...old,id:'latest',dateLabel:'Dec 2026',md:'## Rates\n\nStorage is 80 units on 15 Dec 2026.'};
+    window.calls=[];
+    fbLoadDecisions=async()=>calls;
+    fbSaveDecision=async d=>calls.push({...d,id:'d1'});
+    fbLoadReportPage=async()=>({reports:[latest,old],cursor:null});
+    fbLoadLibraryReviews=async()=>({old:{conclusion:'Check tariffs',due:'2030-12-01'},
+      latest:{previousId:'old',conclusion:'Updated terms',status:'revised'}});
+    await switchPage('research');
+  });
+  await page.locator('[data-report="old"] .hist-date').click();
+  await page.locator('#report-section').selectOption('rates-1');
+  await page.locator('#report-review-toggle').click();
+  await page.locator('#report-draft').click();
+  assert.equal(await page.evaluate(()=>calls.length),0);
+  assert.equal(await page.locator('#decision-review-date').inputValue(),'2030-12-01');
+  assert.match(await page.locator('#decision-reason').inputValue(),/Check tariffs/);
+  await page.locator('#decision-reason').fill('Retain contract');
+  await page.getByRole('button',{name:'Save decision'}).click();
+  const trail=page.locator('.decision-research').first();
+  await trail.locator('summary').click();
+  assert.match(await trail.innerText(),/Storage was 70 units/);
+  await page.evaluate(()=>{
+    const archived=getReportById('old');
+    window._reportFeed=[getReportById('latest')];
+    fbLoadReportById=async id=>id==='old'?archived:null;
+    reportsChanged();
+  });
+  await trail.locator('button').click();
+  await page.locator('#report-compare').waitFor();
+  assert.equal(await page.locator('#report-section').inputValue(),'rates-1');
+  await page.locator('#report-compare').click();
+  await page.getByRole('button',{name:/Open next edition/}).click();
+  await page.locator('.report-values').waitFor();
+  const panel=page.locator('#report-panel');
+  assert.match(await panel.innerText(),/Check tariffs/);
+  assert.match(await panel.innerText(),/Updated terms/);
+  assert.match(await panel.locator('.report-values').innerText(),/12 Nov 2026[\s\S]*15 Dec 2026/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await panel.getByText('Go to section',{exact:true}).click();
+  assert.equal(await page.locator('#report-section').inputValue(),'rates-1');
+  assert.equal(await page.locator('#report-panel').isVisible(),false);
+  await page.evaluate(async()=>{
+    fbLoadReportById=async()=>null;
+    await switchPage('decisions');
+  });
+  await trail.locator('summary').click();
+  await trail.locator('button').click();
+  await page.frameLocator('#research-frame').getByText(/excerpt remains in the decision journal/).waitFor();
+  assert.match(await page.evaluate(()=>calls[0].linkedSignal.reportRefs[0].excerpt),/Storage was 70 units/);
+  assert.deepEqual(errors,[]);
+});
+
+test('Library new edition is an editable draft, requires confirmation and links the resulting report', {timeout:45000},async t=>{
+  const context=await browser.newContext();
+  t.after(()=>context.close());
+  await localOnly(context,fixtureBase);
+  const page=await context.newPage(),errors=watchErrors(page);
+  page.setDefaultTimeout(9000);
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  await page.evaluate(async()=>{
+    const reports=[{id:'old',title:'Old ports',requestTopic:'Original topic for ports',tags:[],format:'md',md:'## Fees\n\n70 units.'}];
+    window.paidCalls=[];
+    fbLoadReportPage=async()=>({reports,cursor:null});
+    fbLoadLibraryReviews=async()=>({});
+    fbGenerateDeepResearch=async(topic,premium,previousId)=>{
+      paidCalls.push({topic,premium,previousId});
+      reports.unshift({...reports[0],id:'latest',title:'New ports',md:'## Fees\n\n90 units.'});
+      return {docId:'latest',previousId};
+    };
+    await switchPage('research');
+  });
+  await page.locator('[data-report="old"] .hist-date').click();
+  await page.locator('#report-update').click();
+  assert.equal(await page.locator('#gen-topic').inputValue(),'Original topic for ports');
+  await page.locator('#gen-topic').fill('Current monthly port fees');
+  page.once('dialog',d=>d.dismiss());
+  await page.locator('#gen-start').click();
+  assert.equal(await page.evaluate(()=>paidCalls.length),0);
+  page.once('dialog',d=>d.accept());
+  await page.locator('#gen-start').click();
+  await page.locator('[data-report="latest"] .hist-date').click();
+  assert.deepEqual(await page.evaluate(()=>paidCalls),[{topic:'Current monthly port fees',previousId:'old',premium:false}]);
+  await page.locator('#report-compare').click();
+  await page.getByRole('button',{name:/Compare with previous · Old ports/}).click();
+  assert.match(await page.locator('.report-values').innerText(),/70 units[\s\S]*90 units/);
+  await page.locator('#report-update').click();
+  await page.evaluate(()=>resetReportSession());
+  assert.equal(await page.locator('#gen-topic').inputValue(),'');
+  assert.equal(await page.locator('#gen-edition').isVisible(),false);
   assert.deepEqual(errors,[]);
 });
 

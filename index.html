@@ -997,13 +997,13 @@ window.fbDeleteDecision = async function(id) {
 };
 
 // Kick off a deep-research report (long-running; poller finishes it server-side)
-window.fbGenerateDeepResearch = async function(topic, premium) {
+window.fbGenerateDeepResearch = async function(topic, premium, previousId) {
   var uid = getUid();
   if (!uid) { setSyncStatus('error','Sign in first'); throw new Error('Sign in first'); }
   try {
     setSyncStatus('syncing','Starting deep research...');
     var fn = httpsCallable(functions, 'generateDeepResearchReport', { timeout: 120000 });
-    var res = await fn({ topic: topic, premium: !!premium, requestId: crypto.randomUUID() });
+    var res = await fn({ topic: topic, premium: !!premium, ...(previousId ? {previousId:previousId} : {}), requestId: crypto.randomUUID() });
     setSyncStatus('ok','Research started');
     return res.data;
   } catch(e) {
@@ -3026,6 +3026,13 @@ a.pse-sym:hover{text-decoration:underline}
 .report-panel section{border-top:1px solid var(--rim);margin-top:.75rem;padding-top:.65rem}
 .report-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
 .report-pair p{background:var(--bg3);border-radius:var(--r-md);padding:.5rem}
+.report-pair>div{min-width:0}
+.report-values{margin-top:.65rem}
+.report-values summary,.decision-research summary{cursor:pointer;color:var(--gold);font-weight:600}
+.report-values .report-pair{margin-top:.4rem}
+.decision-research{margin:.6rem 0;color:var(--txt2);font-size:13px;overflow-wrap:anywhere;line-height:1.55}
+.decision-research blockquote{margin:.4rem 0 .7rem;border-left:2px solid var(--gold);padding:.2rem .7rem}
+.decision-research button{white-space:normal;text-align:left;overflow-wrap:anywhere;max-width:100%}
 .report-hit{display:block;width:100%;position:relative;cursor:pointer;text-align:left;font:inherit;font-size:12px;line-height:1.5;background:transparent;border:0;border-top:1px solid var(--rim);padding:.5rem 0;color:var(--txt2);overflow-wrap:anywhere}
 .report-hit b{display:block;color:var(--gold);font-weight:600}
 .report-hit:hover b{text-decoration:underline}
@@ -4727,13 +4734,16 @@ details.practice-card>summary {padding:1rem 1.2rem}
         <button class="filter-chip" onclick="setGenPreset(this,'phcon')">PH Consulting</button>
         <button class="filter-chip" onclick="setGenPreset(this,'custom')">Custom</button>
       </div>
-      <textarea id="gen-topic" placeholder="Describe the research topic — e.g. 'Business-interruption exposure from recent typhoon activity in the Visayas, with insured-loss and claims angles.'"></textarea>
+      <div id="gen-edition" hidden><strong id="gen-original"></strong>
+        <p>Edit the topic for a fresh web search. The earlier report and your review stay private. The new edition will link back here.</p>
+        <button class="tool-chip" onclick="LibraryWorkspace.detach()">Remove link</button></div>
+      <textarea id="gen-topic" maxlength="4000" aria-label="Research topic" placeholder="Describe the research topic — e.g. 'Business-interruption exposure from recent typhoon activity in the Visayas, with insured-loss and claims angles.'"></textarea>
       <label class="gen-opt"><input type="checkbox" id="gen-premium" onchange="updateGenCost()"> Premium model (o3 · deeper, slower, ~10× the cost)</label>
       <div class="paste-actions">
         <span class="paste-hint" id="gen-cost-note">o4-mini · ~$1 per report · runs a few minutes, appears in your feed when ready</span>
         <div class="btn-row">
           <button class="btn-sec" onclick="toggleResearchGen()">Cancel</button>
-          <button class="btn-primary" onclick="startDeepResearch()">Generate ↗</button>
+          <button class="btn-primary" id="gen-start" onclick="startDeepResearch()">Generate ↗</button>
         </div>
       </div>
     </div>
@@ -4794,6 +4804,7 @@ details.practice-card>summary {padding:1rem 1.2rem}
         <button class="tool-chip" id="report-sources" aria-expanded="false" aria-controls="report-panel" onclick="toggleReportPanel('sources')">Sources</button>
         <button class="tool-chip" id="report-compare" aria-expanded="false" aria-controls="report-panel" onclick="toggleReportPanel('compare')">Compare reports</button>
         <button class="tool-chip" id="report-review-toggle" aria-expanded="false" aria-controls="report-panel" onclick="toggleReportPanel('review')">Review</button>
+        <button class="tool-chip owner-only" id="report-update" onclick="LibraryWorkspace.newEdition()">New edition</button>
         <button class="tool-chip" onclick="LibraryWorkspace.fromReader()">Ask about report</button>
         <button class="tool-chip" onclick="reportTimeline()">View timeline</button>
       </div>
@@ -6956,6 +6967,7 @@ function saveAskAnswer() {
   var a = _askAnswers[_askShown];
   if (!a) return;
   openEvidencePicker({id: 'ask:' + _askShown + ':answer', source: 'Ask', title: 'Ask: ' + a.question, detail: askAnswerText(a),
+    ...(a.libraryReports ? {reportRefs:a.sources} : {}),
     meta: 'Ask Daybook · ' + String(a.generatedAt || '').slice(0, 10), page: 'evidence', ref: _askShown});
 }
 // What a decision drafted from an answer is about: the one Radar name or
@@ -6980,7 +6992,7 @@ function handleAskSend(action, button) {
   if (action === 'decision') {
     closeIntelligenceSearch();
     openDecisionFromInsight({title: askDecisionSubject(a), source: 'ask', detail: 'Asked: ' + a.question + '\n' + askAnswerText(a),
-      reviewDate: inWeek, label: asked});
+      reviewDate: inWeek, label: asked, ...(a.libraryReports ? {reportRefs:a.sources} : {})});
   } else if (action === 'check') {
     if (picker) picker.hidden = false;
     var date = document.getElementById('ask-check-date');
@@ -9181,6 +9193,7 @@ function openEvidenceAsDecision(setEncoded, keyEncoded) {
   if (!item) { showToast('That evidence item is no longer available','warn'); return; }
   var rows = evidenceDetailLines(item), body = rows ? [rows[0]].concat(rows.filter(function(line) { return /^(BI angle|Wrong if):/.test(line); })).join('\n') : item.detail;
   openDecisionFromInsight({title:item.title.replace(/^(Dossier|Meeting brief):\s*/, ''), source:'evidence', detail:[body,item.note ? 'Your note: ' + item.note : '',item.url ? 'Source: ' + item.url : ''].filter(Boolean).join('\n'),
+    reportRefs:item.source==='Research' ? [{appRef:item.ref,sectionId:item.sectionId,title:item.title,date:item.meta,excerpt:item.detail}] : item.reportRefs,
     invalidator:(String(item.detail || '').match(/(?:Wrong if|Would change the read):\s*([^\n]+)/i) || [,''])[1], label:'Evidence · ' + set.name, url:item.url || ''});
 }
 function paintEvidencePage() {
@@ -11920,7 +11933,8 @@ function openDecisionFromInsight(input) {
     asset:title, source:source, action:'watched', direction:'none', conviction:3,
     status:'open', createdDate:manilaDateKey(), reviewDate:String(input.reviewDate || '').slice(0,10),
     reason:detail, invalidator:String(input.invalidator || '').trim().slice(0,800),
-    linkedSignal:{kind:'insight', label:String(input.label || title).slice(0,240), url:/^https?:\/\//i.test(String(input.url || '')) ? String(input.url).slice(0,600) : ''}
+    linkedSignal:{kind:'insight', label:String(input.label || title).slice(0,240), url:/^https?:\/\//i.test(String(input.url || '')) ? String(input.url).slice(0,600) : '',
+      ...(input.reportRefs?.length ? {reportRefs:EvidenceSetsCore.reportReferences(input.reportRefs)} : {})}
   });
   window.scrollTo(0,0);
 }
@@ -12475,7 +12489,7 @@ function decisionRow(e) {
       (closed && !(decisionIsInsight(e) && !e.outcome) ? '<div><b>Review:</b> ' + decisionPill(effOutcome || 'closed', outcomeCls) + ' ' +
         esc(DECISION_MISTAKE_LABELS[e.mistakeType || 'none'] || e.mistakeType || 'none') +
         (e.outcomeNote ? ' - ' + esc(e.outcomeNote) : '') + '</div>' : '') +
-    '</div>' + decisionVerdictHtml(e) +
+    '</div>' + (e.linkedSignal?.reportRefs?.length ? LibraryWorkspace.decisionSources(e.linkedSignal.reportRefs) : '') + decisionVerdictHtml(e) +
     (closed ? decisionGradeHtml(e, grade) : decisionLiveHtml(decisionLive(e))) +
     '<div class="decision-foot"><span class="decision-mini">' + esc(decisionLinkedText(e.linkedSignal)) + '</span>' +
       '<div class="decision-buttons">' +
@@ -17253,13 +17267,18 @@ var GEN_PRESETS = {
 
 function toggleResearchGen() {
   var box = document.getElementById('research-gen');
-  if (!box) return;
+  if (!box || box.inert) return;
   var show = (box.style.display === 'none' || !box.style.display);
+  if (!show && reportSession.edition) {
+    document.getElementById('gen-topic').value = '';
+    LibraryWorkspace.detach();
+  }
   box.style.display = show ? 'block' : 'none';
   if (show) { var imp = document.getElementById('research-import'); if (imp) imp.style.display = 'none'; }
 }
 
 function setGenPreset(btn, key) {
+  LibraryWorkspace.detach();
   document.querySelectorAll('.research-preset-row .filter-chip').forEach(function(c){ c.classList.remove('active'); });
   if (btn) btn.classList.add('active');
   var ta = document.getElementById('gen-topic');
@@ -17276,28 +17295,44 @@ function updateGenCost() {
 }
 
 async function startDeepResearch() {
+  var session = reportSession, start = document.getElementById('gen-start');
+  if (start.disabled) return;
+  var prior = session.edition;
   var topic = (document.getElementById('gen-topic').value||'').trim();
   var premium = document.getElementById('gen-premium').checked;
   if (topic.length < 8) { showToast('Describe the research topic first','warn'); return; }
   if (!window.fbGenerateDeepResearch) { showToast('Sign in to generate','error'); return; }
   var est = premium ? '~$10 (up to ~$30)' : '~$1';
   if (!confirm('Start deep research with ' + (premium ? 'o3 (premium)' : 'o4-mini') + '?\n\n'
+    + (prior ? 'New edition of '+prior.label+'. The original will be kept.\n\n' : '')
     + 'This is a paid OpenAI run — roughly ' + est + ' per report — and takes a few minutes. '
     + 'It will appear in your feed when ready. Continue?')) return;
+  var box = document.getElementById('research-gen');
+  box.inert = true;
+  start.disabled = true;
+  start.textContent = 'Starting…';
   try {
-    var session = reportSession;
-    var res = await window.fbGenerateDeepResearch(topic, premium);
+    var res = await window.fbGenerateDeepResearch(topic, premium, prior?.id);
     if (session !== reportSession) return;
-    showToast('Deep research started — it will appear when ready'
+    if (prior && res?.previousId===prior.id && res.docId) LibraryWorkspace.rememberLink(res.docId,prior.id);
+    if (prior && res?.previousId!==prior.id) showToast('Research started without a link. Set Previous edition in Review when ready.','warn');
+    else showToast('Deep research started — it will appear when ready'
       + (res && typeof res.remaining === 'number' ? ' (' + res.remaining + ' left this month)' : ''), 'ok');
     document.getElementById('gen-topic').value = '';
     document.getElementById('gen-premium').checked = false;
     updateGenCost();
-    toggleResearchGen();
+    LibraryWorkspace.detach();
+    box.style.display = 'none';
     clearReportFilters();
     loadReportPage(false);
   } catch(e) {
-    showToast(e.message || 'Could not start deep research', 'error');
+    if (session===reportSession) showToast(e.message || 'Could not start deep research', 'error');
+  } finally {
+    if (session===reportSession) {
+      box.inert = false;
+      start.disabled = false;
+      start.textContent = 'Generate ↗';
+    }
   }
 }
 

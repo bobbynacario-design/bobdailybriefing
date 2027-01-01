@@ -353,7 +353,12 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   the first difference per section, and lists added and removed source URLs.
   **Review** saves a favourite, conclusion, status, review date and previous
   edition. Filter loaded reports by favourite, review date or status. Use
-  **Compare with previous** to check a linked edition.
+  **Compare with previous** to check a linked edition. Compare saved conclusions,
+  links and changes in figures and dates across matching sections. **New edition**
+  opens an editable topic. Only a confirmed generation starts a paid search.
+  The new report links to the original and leaves its evidence intact.
+  **Draft decision** carries a review or Library answer into the decision journal.
+  **Research behind this decision** keeps the original excerpts and section links.
   **Ask my Library** accepts one to five selected reports, including older
   editions. Preview up to four passages per report locally for free. An owner
   can confirm a paid answer against the Ask Daybook allowance. The answer
