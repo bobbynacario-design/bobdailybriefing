@@ -17,7 +17,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const SHARED = ["scout-core.js", "command-center-core.js", "briefing-prompt-core.js", "daily-boost.js", "intelligence-search-core.js", "weekly-review-core.js",
-  "daybook-calendar-core.js", "flights-core.js", "life-records-core.js", "pse-research-core.js", "health-core.js", "checkup-core.js", "lifestyle-core.js"];
+  "daybook-calendar-core.js", "flights-core.js", "life-records-core.js", "pse-research-core.js", "health-core.js", "checkup-core.js", "lifestyle-core.js",
+  "report-passages.js", "report-questions.js"];
 
 const libDir = path.resolve(__dirname, "..", "lib");
 SHARED.forEach((name) => {
@@ -25,4 +26,5 @@ SHARED.forEach((name) => {
   const target = path.resolve(__dirname, name);
   fs.writeFileSync(target, fs.readFileSync(source, "utf8"));
 });
+fs.copyFileSync(path.resolve(libDir, "../reports/mindanao-eq-2026.html"), path.join(__dirname,"research-mindanao.html"));
 console.log("synced shared cores into Functions source: " + SHARED.join(", "));

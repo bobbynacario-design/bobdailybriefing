@@ -110,6 +110,7 @@ const HealthResearch = require("./health-research");
 const PsePaper = require("./pse-paper");
 const {buildMirrorInput, buildMirrorPrompt, cleanMirror, keepRecent, MIRROR_SCHEMA, SYSTEM: MIRROR_SYSTEM} = require("./weekly-mirror");
 const Ask = require("./ask-daybook");
+const Library = require("./ask-library");
 const Haiku = require("./haiku");
 const TripActivities = require("./trip-activities");
 const ActivityLocations = require("./activity-locations");
@@ -169,11 +170,12 @@ exports.tripActivities = onCall({region:"asia-southeast1",secrets:[ANTHROPIC_API
     }});
   } catch(e) {throw new HttpsError(["unauthenticated","permission-denied","invalid-argument","failed-precondition","resource-exhausted","unavailable","aborted","internal"].includes(e.code)?e.code:"internal",e.code?e.message:"Could not build a grounded activity plan. No automatic retry was made.",e.details);}
 });
-function protectGeneration(feature, handler) {
+function protectGeneration(feature, handler, {libraryOnly=false}={}) {
   return async request => {
     try {
       authorize(request.auth, GENERATION_OWNERS);
       const data = request.data || {};
+      const reportIds = libraryOnly ? Library.selection(data) : null;
       if (feature === "briefing" && data.model && data.model !== BRIEFING_MODEL) {
         throw new HttpsError("invalid-argument", "The requested model is not enabled.");
       }
@@ -194,6 +196,7 @@ function protectGeneration(feature, handler) {
         requestId:data.requestId,
         input:feature === "briefing" ? {date:data.date || "",model:BRIEFING_MODEL} : feature === "mirror" ? {week:phtDateKey()} : feature === "dossier" ? {story:storyDossierKey(cleanStory(data.story)),refresh:data.refresh === true} :
           feature === "meeting" ? {topic:cleanTopic(data.topic),items:cleanMaterial(data.material).length} :
+          libraryOnly ? {question:Ask.cleanQuestion(data.question),reportIds} :
           feature === "ask" ? {question:Ask.cleanQuestion(data.question),web:data.web === true,thread:Ask.cleanThread(data.thread).length} :
           feature === "note" ? Note.cleanNoteRequest(data) :
           feature === "health" ? {week:WeeklyReviewCore.weekStart(phtDateKey()),refresh:data.refresh === true} : {topic:data.topic.trim(),premium:!!data.premium}
@@ -1292,6 +1295,25 @@ async function openaiResponse(body, label, timeoutMs) {
   }
   return json;
 }
+
+// Same owner, daily budget and ledger as Ask Daybook. This path never loads
+// the general index, profile, conversation history or web search tools.
+exports.askResearchLibrary = onCall(
+  {region:"asia-southeast1",timeoutSeconds:180,memory:"512MiB",secrets:[ANTHROPIC_API_KEY]},
+  protectGeneration("ask",async request=>{
+    const db = getFirestore(), uid = request.auth.uid;
+    const answer = await Library.answer({uid,data:request.data,apiKey:ANTHROPIC_API_KEY.value(),
+      read:async id=>(await db.collection(REPORTS_COLL).doc(id).get()).data(),
+      onUsage:(model,usage)=>recordUsage(db,"ask-daybook",model,usage,phtDateKey())});
+    const id = "a"+Date.now().toString(36);
+    const ref = db.collection(BRIEFINGS_COLL).doc("ask-"+uid);
+    await db.runTransaction(async tx=>{
+      const snap = await tx.get(ref);
+      tx.set(ref,{uid,kind:"ask",items:Ask.keepAnswers(snap.data()?.items,id,answer),updatedAt:answer.generatedAt});
+    });
+    return {id,answer};
+  },{libraryOnly:true})
+);
 
 exports.askDaybook = onCall(
   {

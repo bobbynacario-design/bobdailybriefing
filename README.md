@@ -351,6 +351,13 @@ Private daily briefing desk: briefing, markets, decisions and a daily spark.
   **Compare reports** compares the open report with another loaded report
   locally. It matches headings by name and occurrence, shows excerpts around
   the first difference per section, and lists added and removed source URLs.
+  **Review** saves a favourite, conclusion, status, review date and previous
+  edition. Filter loaded reports by favourite, review date or status. Use
+  **Compare with previous** to check a linked edition.
+  **Ask my Library** accepts one to five selected reports, including older
+  editions. Preview up to four passages per report locally for free. An owner
+  can confirm a paid answer against the Ask Daybook allowance. The answer
+  includes matched quotations that reopen the corresponding report sections.
   See [Working questions](docs/working-questions.md) for the evidence workflow.
 - **Unified search** — press `Ctrl+K` (`Cmd+K` on macOS) to search up to 100
   archived briefings plus research reports, decisions, and current Radar,

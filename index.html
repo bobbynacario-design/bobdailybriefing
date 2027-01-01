@@ -32,6 +32,8 @@ Object.keys(window).filter(function(key) { return /^fbLoad/.test(key) && key !==
 <script src="./lib/research-library.js"></script>
 <script src="./lib/report-passages.js"></script>
 <script src="./lib/report-tools.js"></script>
+<script src="./lib/report-questions.js"></script>
+<script src="./lib/library-workspace.js"></script>
 <script defer src="./assets/report-reader/purify-3.5.2.min.js"></script>
 <script defer src="./assets/report-reader/marked-12.0.2.min.js"></script>
 <script src="./lib/evidence-sets-core.js"></script>
@@ -767,6 +769,14 @@ window.fbAskDaybook = async function(question, thread, web) {
   var res = await ask({ question: question, thread: thread || [], web: web === true, requestId: crypto.randomUUID() });
   return res.data;
 };
+window.fbAskResearchLibrary = async function(question, reportIds) {
+  var uid = getUid();
+  if (!uid) throw Error('Sign in first');
+  var ask = httpsCallable(functions,'askResearchLibrary',{timeout:190000});
+  var result = await ask({question:question,reportIds:reportIds,requestId:crypto.randomUUID()});
+  if (uid !== getUid()) throw Error('Account changed');
+  return result.data;
+};
 window.fbLoadAsks = async function(uid) {
   if (!uid || uid !== getUid()) throw new Error('Account changed');
   try {
@@ -802,6 +812,28 @@ window.fbSaveWeeklyMirrorAnswer = async function(uid, weekKey, answer) {
 
 // ── DEEP RESEARCH REPORTS (reports-bob, uid-scoped — mirrors briefings) ──
 const RCOLL = 'reports-bob';
+
+window.fbLoadLibraryReviews = async function() {
+  var uid = getUid();
+  if (!uid) throw Error('Sign in first');
+  var snap;
+  try { snap = await getDoc(doc(db,COLL,'library-reviews-'+uid)); }
+  catch (err) {
+    if (err.code === 'permission-denied' && uid === getUid()) return {};
+    throw err;
+  }
+  if (uid !== getUid()) throw Error('Account changed');
+  return snap.exists() && snap.data().uid === uid ? snap.data().items || {} : {};
+};
+
+window.fbSaveLibraryReview = async function(id, review) {
+  var uid = getUid();
+  if (!uid || !/^[a-zA-Z0-9_-]{1,160}$/.test(id)) throw Error('Invalid report');
+  await setDoc(doc(db,COLL,'library-reviews-'+uid),{
+    uid:uid,items:{[id]:window.ReportQuestions.review(review)}
+  },{merge:true});
+  if (uid !== getUid()) throw Error('Account changed');
+};
 
 window.fbSaveReport = async function(report) {
   var uid = getUid();
@@ -2998,6 +3030,23 @@ a.pse-sym:hover{text-decoration:underline}
 .report-hit b{display:block;color:var(--gold);font-weight:600}
 .report-hit:hover b{text-decoration:underline}
 #report-tools [hidden]{display:none!important}
+#library-questions[hidden],#library-questions [hidden],#library-launch[hidden]{display:none!important}
+#library-questions{margin:.8rem 0 1rem;padding:1rem;border:1px solid var(--rim2);border-radius:var(--r-lg);background:var(--bg2);color:var(--txt2);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+#library-questions h2{font:700 19px var(--serif);margin:0;color:var(--txt)}
+#library-questions p{margin:.45rem 0}
+#library-questions .research-input,#report-review .research-input{margin:.4rem 0;font-size:14px;resize:vertical}
+#library-questions .ask-text{white-space:pre-line}
+.library-row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.45rem 0}
+.library-row select,#library-filter{font:inherit;font-size:13px;border:1px solid var(--rim2);border-radius:var(--r-md);padding:.45rem;color:var(--txt);background:var(--bg3);max-width:100%;min-width:0}
+.library-row .tool-chip,.library-add{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+#research-out .library-add{position:relative;cursor:pointer;margin-top:.6rem}
+#research-out .library-add[aria-pressed=true],#library-launch[aria-expanded=true]{border-color:var(--gold);color:var(--gold)}
+.library-review-line{margin:.4rem 0;color:var(--gold);font-size:12px;line-height:1.5}
+.library-excerpt{margin:.65rem 0;padding:.55rem .75rem;border-left:2px solid var(--gold);background:var(--bg3);border-radius:0 var(--r-md) var(--r-md) 0}
+.library-excerpt button{background:none;border:0;padding:0;text-align:left;font:inherit;font-weight:600;color:var(--txt);cursor:pointer;overflow-wrap:anywhere;max-width:100%}
+.library-excerpt button:hover{text-decoration:underline}
+.library-excerpt blockquote{margin:.35rem 0 0;white-space:pre-wrap}
+#report-review label{display:block;margin:.4rem 0}
 .report-more{position:relative;font-size:12px;line-height:1.6;color:var(--txt2)}
 .report-more summary{cursor:pointer;padding:.4rem 0}
 #report-picker-fields{font-size:12px;color:var(--txt2);margin-bottom:.65rem}
@@ -4651,7 +4700,24 @@ details.practice-card>summary {padding:1rem 1.2rem}
     <div class="digest-btn-wrap" style="display:flex;gap:.5rem;flex-wrap:wrap">
       <button class="btn-primary owner-only" onclick="toggleResearchGen()"><svg class="ico" aria-hidden="true"><use href="#i-sparkle"/></svg> Generate deep research</button>
       <button class="btn-sec" onclick="toggleResearchImport()">＋ Add report</button>
+      <button class="btn-sec" id="library-launch" aria-expanded="false" aria-controls="library-questions" onclick="LibraryWorkspace.toggle()">Ask my Library</button>
     </div>
+
+    <section id="library-questions" hidden aria-labelledby="library-ask-title">
+      <h2 id="library-ask-title">Ask my Library</h2>
+      <p>Choose up to five reports below. Preview passages on this device for free.</p>
+      <div class="library-row" id="library-picked"></div>
+      <label for="library-query">Your question</label>
+      <textarea class="research-input" rows="2" maxlength="400" id="library-query" placeholder="Which evidence should we collect in the first 48 hours?" oninput="LibraryWorkspace.edit()"></textarea>
+      <div class="library-row">
+        <button class="btn-sec" id="library-preview" onclick="LibraryWorkspace.preview()">Preview passages</button>
+        <button class="btn-primary owner-only" id="library-answer" onclick="LibraryWorkspace.answer()">Ask selected reports</button>
+        <button class="tool-chip" id="library-clear" onclick="LibraryWorkspace.clear()">Clear</button>
+      </div>
+      <p class="owner-only">Asking uses one paid Ask Daybook attempt. Claude receives your question and passages from selected reports with their titles, dates and headings. No web search.</p>
+      <div id="library-status" role="status"></div>
+      <div id="library-results"></div>
+    </section>
 
     <div class="paste-zone owner-only" id="research-gen" style="display:none;border-color:rgba(155,111,232,.4)">
       <div class="paste-label">Generate Deep Research — autonomous web research → rich report (paid OpenAI run)</div>
@@ -4699,6 +4765,12 @@ details.practice-card>summary {padding:1rem 1.2rem}
     </div>
     <div id="research-controls">
       <span id="research-count" role="status"></span>
+      <select aria-label="Filter reports" id="library-filter" onchange="paintResearchList()">
+        <option value="">All reports</option><option value="favourite">Favourites</option>
+        <option value="due">Review due</option><option value="upcoming">Upcoming reviews</option>
+        <option value="current">Still current</option><option value="revised">Revised</option>
+        <option value="unresolved">Unresolved</option>
+      </select>
       <button class="tool-chip" id="research-clear" onclick="clearReportFilters()" hidden>Clear filters</button>
       <button class="tool-chip" onclick="loadReportPage(false)">Refresh</button>
     </div>
@@ -4721,6 +4793,8 @@ details.practice-card>summary {padding:1rem 1.2rem}
         <button class="tool-chip" onclick="saveReportFinding('report')" title="Save the whole report reference">Save to Evidence</button>
         <button class="tool-chip" id="report-sources" aria-expanded="false" aria-controls="report-panel" onclick="toggleReportPanel('sources')">Sources</button>
         <button class="tool-chip" id="report-compare" aria-expanded="false" aria-controls="report-panel" onclick="toggleReportPanel('compare')">Compare reports</button>
+        <button class="tool-chip" id="report-review-toggle" aria-expanded="false" aria-controls="report-panel" onclick="toggleReportPanel('review')">Review</button>
+        <button class="tool-chip" onclick="LibraryWorkspace.fromReader()">Ask about report</button>
         <button class="tool-chip" onclick="reportTimeline()">View timeline</button>
       </div>
       <div id="report-notice" role="status"></div>
@@ -6729,10 +6803,12 @@ function askAnswerHtml(a, following) {
       : '<a class="ask-ref" href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(s.title) + '">' + ref + '</a>');
   });
   var html = '<div class="ask-answer"><p class="ask-q">' + (following ? 'Following up · ' : '') + esc(a.question || '') + '</p><p class="ask-text">' + body + '</p>';
+  if (a.libraryReports) html += '<p class="ask-gap">Selected reports only · '+esc(a.libraryReports.map(function(r) { return r.title; }).join(' · '))+'</p>';
   if (a.not_found) html += '<p class="ask-gap">' + esc(a.not_found) + '</p>';
   if ((a.unverified || []).length) html += '<p class="ask-unverified">' + esc(askUnverifiedText(a)) + '</p>';
   var list = (a.sources || []).map(function(s) {
-    return '<li><button type="button" class="ask-ref" data-ask-ref="' + esc(s.ref) + '">' + esc(s.ref) + '</button><span>' + esc([s.source, s.title, s.date].filter(Boolean).join(' · ')) + '</span></li>';
+    return '<li><button type="button" class="ask-ref" data-ask-ref="' + esc(s.ref) + '">' + esc(s.ref) + '</button><span>' + esc([s.source, s.title, s.date].filter(Boolean).join(' · ')) +
+      (a.libraryReports && s.excerpt ? '<br>“' + esc(s.excerpt) + '”' : '') + '</span></li>';
   }).concat((a.web_sources || []).map(function(w) {
     return '<li><a class="ask-ref" href="' + esc(w.url) + '" target="_blank" rel="noopener noreferrer">' + esc(w.ref) + '</a><span>' + esc(w.title) + '</span></li>';
   }));
@@ -6750,7 +6826,7 @@ function askAnswerHtml(a, following) {
       '<button type="button" class="tool-chip" data-ask-send="confirm-check">Add to To check</button></div>' +
       '<p class="ask-send-status" id="ask-send-status" role="status"></p></details></div>';
   var at = a.generatedAt ? new Date(a.generatedAt) : null;
-  html += '<div class="ask-meta">' + esc([(a.looked_up || 0) + ' of your items looked at', a.lookups ? a.lookups + (a.lookups === 1 ? ' lookup' : ' lookups') : '',
+  html += '<div class="ask-meta">' + esc([(a.looked_up || 0) + (a.libraryReports ? ' passages considered' : ' of your items looked at'), a.lookups ? a.lookups + (a.lookups === 1 ? ' lookup' : ' lookups') : '',
     a.web ? 'with the web' : 'your Daybook only', at && !isNaN(at) ? at.toLocaleString('en-AU', {day:'numeric', month:'short', hour:'numeric', minute:'2-digit'}) : ''].filter(Boolean).join(' · ')) + '</div></div>';
   return html;
 }
@@ -6767,14 +6843,19 @@ async function loadAsks() {
   var uid = window._firebaseUid || null;
   if (!uid || window.daybookMember || typeof window.fbLoadAsks !== 'function' || _askFor === uid) return;
   _askFor = uid;
-  try { _askAnswers = (await window.fbLoadAsks(uid)) || {}; } catch (e) { _askAnswers = {}; _askFor = null; }
+  var pending = _askAnswers;
+  try {
+    var saved = await window.fbLoadAsks(uid);
+    if (window._firebaseUid !== uid || _askAnswers !== pending) return;
+    _askAnswers = Object.assign({}, saved || {}, pending);
+  } catch (e) { if (_askAnswers === pending) _askFor = null; }
   paintAskHistory();
 }
 // Picking an earlier answer shows it, and a follow-up continues from it.
 function showAskAnswer(id) {
   var a = _askAnswers[id], out = document.getElementById('ask-out');
   if (!a || !out) return;
-  _askShown = id; _askThread = [{q: a.question, a: a.answer}];
+  _askShown = id; _askThread = a.libraryReports ? [] : [{q: a.question, a: a.answer}];
   out.hidden = false; out.innerHTML = askAnswerHtml(a, false);
 }
 function newAskQuestion() {
@@ -6855,7 +6936,8 @@ function openAskSource(ref) {
   var a = _askAnswers[_askShown], s = a && (a.sources || []).find(function(x) { return x.ref === ref; });
   if (!s) return;
   closeIntelligenceSearch();
-  openIndexedIntelligenceItem({id: s.id, source: s.source, title: s.title, page: s.page, ref: s.appRef});
+  openIndexedIntelligenceItem({id: s.id, source: s.source, title: s.title, page: s.page, ref: s.appRef,
+    ...(s.sectionId ? {sectionId:s.sectionId,detail:s.excerpt} : {})});
 }
 // An answer as plain text: no ref marks, then the sources it cited. Evidence,
 // a decision draft and Copy as text all use it.
@@ -6864,9 +6946,10 @@ function askUnverifiedText(a) {
   return 'Not in the records it cited: ' + (a.unverified || []).join(', ') + '. Check before relying on ' + ((a.unverified || []).length === 1 ? 'it.' : 'them.');
 }
 function askAnswerText(a) {
-  var sources = (a.sources || []).map(function(s) { return s.ref + ' ' + [s.source, s.title, s.date].filter(Boolean).join(' · '); })
+  var sources = (a.sources || []).map(function(s) { return s.ref + ' ' + [s.source, s.title, s.date].filter(Boolean).join(' · ') +
+    (a.libraryReports && s.excerpt ? ' “' + s.excerpt + '”' : ''); })
     .concat((a.web_sources || []).map(function(w) { return w.ref + ' ' + w.title + ' ' + w.url; }));
-  return [String(a.answer).replace(/\s*\[[SW]\d+\]/g, '')].concat(a.not_found ? [a.not_found] : [], (a.unverified || []).length ? [askUnverifiedText(a)] : [], sources.length ? ['Sources:'].concat(sources) : []).join('\n');
+  return [a.libraryReports ? a.answer : String(a.answer).replace(/\s*\[[SW]\d+\]/g, '')].concat(a.not_found ? [a.not_found] : [], (a.unverified || []).length ? [askUnverifiedText(a)] : [], sources.length ? ['Sources:'].concat(sources) : []).join('\n');
 }
 // Saved to Evidence as a document.
 function saveAskAnswer() {
@@ -16947,7 +17030,7 @@ function mdToReportHtml(rawMd, report, readerNonce) {
 function paintResearchList() {
   var el = document.getElementById('research-out');
   var search = document.getElementById('research-search').value.trim();
-  var filtered = reportMatches(search);
+  var filtered = LibraryWorkspace.filter(reportMatches(search));
   paintReportControls(reportSession.index.all.length,filtered.length,search);
   if (!filtered.length) {
     el.innerHTML = '<div class="empty-state">'+(reportSession.busy ? 'Loading reports…' : 'No matching reports in the loaded collection.')+'</div>';
@@ -16978,13 +17061,14 @@ function paintResearchList() {
     if (pending) html += '<span class="report-badge gen">' + aiWorkingHtml('Generating', {since:r.saved, slow:1200}) + '</span>';
     else if (failed) html += '<span class="report-badge err">' + uiIcon('alert') + ' Failed</span>';
     else html += '<span class="report-badge">'+(r.format==='md' ? uiIcon('note') + ' Markdown' : uiIcon('doc') + ' Full report')+'</span>';
-    html += '</div></div>';
+    html += '</div>'+(!pending && !failed ? LibraryWorkspace.card(r) : '')+'</div>';
   });
   html += '</div>';
   el.innerHTML = html;
 
   el.querySelectorAll('.hist-card').forEach(function(card,position) {
     card.addEventListener('click', function(e) {
+      if (e.target.closest('.library-add')) { LibraryWorkspace.pick(filtered[position].id); return; }
       if (e.target.closest('.hist-delete,.report-more summary')) return;
       var tag = e.target.closest('[data-report-tag]');
       if (tag) {
@@ -17150,6 +17234,7 @@ function deleteResearchReport(id) {
   window.fbDeleteReport(id).then(function() {
     if (session !== reportSession) return;
     window._reportFeed = (window._reportFeed||[]).filter(function(x){ return x.id!==id; });
+    LibraryWorkspace.forget(id);
     reportsChanged();
     if (session.busy) loadReportPage(false);
     showToast('Report deleted','ok');

@@ -252,6 +252,122 @@ test('Library compares figures and links locally and captures a selection from p
   assert.deepEqual(errors,[]);
 });
 
+test('Ask my Library on mobile restricts a paid request to selected IDs and opens the cited section', {timeout:60000},async t=>{
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  t.after(()=>context.close());
+  await localOnly(context,fixtureBase);
+  const page=await context.newPage(),errors=watchErrors(page);
+  page.setDefaultTimeout(10000);
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  await page.evaluate(async()=>{
+    const reports=['Ports December','Ports November','Other report'].map((title,i)=>({
+      id:'r'+i,title,format:'md',tags:[],md:'## Storage costs\n\nPort rates were '+(80-i*10)+' units.'
+    }));
+    window.fbLoadReportPage=async()=>({reports,cursor:null});
+    window.paidCalls=[];
+    window.fbAskResearchLibrary=async(question,ids)=>{
+      paidCalls.push({question,ids});
+      return {id:'answer1',answer:{question,answer:'Port rates reached 80 units. [S1]',generatedAt:'2026-12-31T10:00:00Z',
+        sources:[{ref:'S1',source:'Research',page:'research',appRef:'r0',sectionId:'storage-costs-1',excerpt:'Port rates were 80 units.',title:'Storage costs'}],
+        libraryReports:ids.map(id=>({id,title:getReportById(id).title})),looked_up:2}};
+    };
+    await switchPage('research');
+  });
+  await page.locator('#library-launch').click();
+  await page.locator('[data-report="r0"] .library-add').click();
+  await page.locator('#research-search').fill('November');
+  await page.locator('[data-report="r1"] .library-add').click();
+  await page.locator('#library-query').fill('How did rates change?');
+  await page.locator('#library-preview').click();
+  assert.match(await page.locator('#library-picked').innerText(),/2 of 5/);
+  assert.equal(await page.locator('#library-results details').count(),2);
+  assert.doesNotMatch(await page.locator('#library-results').textContent(),/Other report|60 units/);
+  page.once('dialog',d=>d.dismiss());
+  await page.locator('#library-answer').click();
+  assert.equal(await page.evaluate(()=>paidCalls.length),0);
+  page.once('dialog',d=>d.accept());
+  await page.locator('#library-answer').click();
+  await page.locator('#library-results .ask-text').waitFor();
+  assert.deepEqual(await page.evaluate(()=>paidCalls),[{question:'How did rates change?',ids:['r0','r1']}]);
+  const history = await page.evaluate(()=>{
+    showAskAnswer('answer1');
+    return [document.querySelector('#ask-out .ask-sources').textContent,askAnswerText(_askAnswers.answer1),_askThread.length];
+  });
+  assert.match(history[0],/Port rates were 80 units/);
+  assert.match(history[1],/\[S1\][\s\S]*Port rates were 80 units/);
+  assert.equal(history[2],0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.locator('#library-results .library-excerpt button').click();
+  await page.frameLocator('#research-frame').locator('article').getByText('Port rates were 80 units.').waitFor();
+  assert.equal(await page.locator('#report-section').inputValue(),'storage-costs-1');
+  await page.getByRole('button',{name:'All reports'}).click();
+  await page.locator('#library-results').getByRole('button',{name:'Save answer to Evidence'}).click();
+  assert.match(await page.locator('#evidence-picker-target').innerText(),/How did rates change/);
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>{
+    window.fbAskResearchLibrary=()=>new Promise(resolve=>{window.finishLibraryAnswer=resolve;});
+    window.confirm=()=>true;
+    window.pending=LibraryWorkspace.answer();
+    resetReportSession();
+    finishLibraryAnswer({id:'stale',answer:{question:'private'}});
+    return pending;
+  });
+  assert.equal(await page.locator('#library-results').textContent(),'');
+  assert.equal(await page.locator('#library-query').inputValue(),'');
+  assert.equal(await page.evaluate(()=>!!_askAnswers.stale),false);
+  assert.deepEqual(errors,[]);
+});
+
+test('Library reviews retain favourites and link to a previous edition outside the current page', {timeout:45000},async t=>{
+  const context=await browser.newContext();
+  t.after(()=>context.close());
+  await localOnly(context,fixtureBase);
+  const page=await context.newPage(), errors=watchErrors(page);
+  page.setDefaultTimeout(10000);
+  await page.goto(fixtureBase+'/');
+  await page.locator('#dash-edit').waitFor();
+  await page.evaluate(async()=>{
+    const a={id:'new',title:'December',tags:[],format:'md',md:'## Rates\n\nCharges reached 80 units.'};
+    const b={id:'old',title:'November',tags:[],format:'md',md:'## Rates\n\nCharges reached 70 units.'};
+    window.savedReviews={};
+    fbLoadLibraryReviews=async()=>savedReviews;
+    fbSaveLibraryReview=async(id,review)=>{savedReviews[id]=review;};
+    fbLoadReportPage=async()=>({reports:[a,b],cursor:null});
+    fbLoadReportById=async id=>id==='old'?b:null;
+    await switchPage('research');
+  });
+  await page.locator('[data-report="new"] .hist-date').click();
+  await page.locator('#report-review-toggle').click();
+  const form=page.locator('#report-review');
+  await form.locator('input[name=favourite]').check();
+  await form.locator('select[name=status]').selectOption('revised');
+  await form.locator('input[name=due]').fill('2025-01-01');
+  await form.locator('textarea').fill('Revisit storage charges');
+  await form.locator('select[name=previousId]').selectOption('old');
+  await form.getByRole('button',{name:'Save review'}).click();
+  await form.getByText('Review saved.').waitFor();
+  assert.equal(await page.evaluate(()=>savedReviews.new.conclusion),'Revisit storage charges');
+  await page.getByRole('button',{name:'All reports'}).click();
+  for(const mode of ['due','favourite','revised']){
+    await page.locator('#library-filter').selectOption(mode);
+    assert.equal(await page.locator('#research-out .hist-card').count(),1);
+  }
+  await page.evaluate(async()=>{
+    const latest=getReportById('new');
+    resetReportSession();
+    fbLoadReportPage=async()=>({reports:[latest],cursor:null});
+    await renderResearchList();
+  });
+  await page.locator('[data-report="new"] .hist-date').click();
+  await page.locator('#report-compare').click();
+  await page.getByRole('button',{name:/Compare with previous/}).click();
+  const output=await page.locator('#report-panel').innerText();
+  assert.match(output,/70 units/);
+  assert.match(output,/80 units/);
+  assert.deepEqual(errors,[]);
+});
+
 test('Library ignores stale requests and polls only pending reports', {timeout: 30000}, async t => {
   const context = await browser.newContext();
   t.after(() => context.close());

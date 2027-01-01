@@ -19,6 +19,20 @@ For example, search the bundled Mindanao report for “Rapid evidence collection
 
 **Compare reports** uses the selected report as the baseline and the open report as the current edition. It compares text and links without a model call. A renamed heading appears as a removal and addition. Check the full text for other changes, especially in long sections.
 
-Questions use the existing account-scoped evidence document and transactional conflict handling. Unsaved form drafts survive in-app selection changes during the session; save before closing the app. Signing out clears session drafts. Existing sets remain valid without a question. No additional model calls, background jobs, or database rules are required.
+Working questions use the existing account-scoped evidence document and transactional conflict handling. Unsaved form drafts survive in-app selection changes during the session. Save before closing the app. Signing out clears session drafts. Existing sets remain valid without a question. Creating a working question and collecting evidence require no model calls.
+
+## Asking about selected reports
+
+1. Open **Ask my Library** in Reports. Select one to five reports. You can change filters or load older reports without losing your selection.
+2. Enter a question and choose **Preview passages**. This free local search ranks up to four passages per report. If the preview misses an important passage, try words from its heading or text.
+3. The owner can choose **Ask selected reports** and confirm one paid Ask Daybook attempt. The server reads the chosen reports again and sends Claude the question, ranked passages, titles, dates and headings. It excludes web search, profile data, earlier conversations and other reports.
+4. Check each quotation against its linked heading. The server omits findings with unmatched quotations. A matching quote can still be misinterpreted, and the passages may omit relevant details elsewhere in the report.
+5. Use **Save answer to Evidence** for a snapshot. Reopen the answer in **Earlier questions** to follow its citations. For a durable link to a particular finding, also save the original section.
+
+## Reviewing recurring reports
+
+Open **Review** in the reader. Mark a favourite, record your conclusion, choose **Still current**, **Revised** or **Unresolved**, and set the next review date. To link editions, choose a loaded report under **Previous edition** and save. In **Compare reports**, **Compare with previous** can retrieve that linked edition even when it is outside the current page.
+
+The Library filters apply to loaded reports. **Review due** includes today and overdue dates in Manila time. **Upcoming reviews** lists future dates. Change or clear the date after reviewing. Reviews are saved to your account and do not trigger reminders, report refreshes or paid requests.
 
 Validation: full test suite; legacy normalization, question round trips, export structure, and simultaneous question/evidence edits; browser fixture covering create, save, search, attach evidence, review checkpoint, export preview, and draft preservation. The fixture does not write production data.
