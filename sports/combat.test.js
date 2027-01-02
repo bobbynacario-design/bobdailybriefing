@@ -95,14 +95,14 @@ test('an overdue fight missing from the lists is looked up by id, scored on its 
   assert.equal(j.fights.late.winner, 'B'); assert.equal(j.fights.late.winnerPct, 40); assert.equal(j.fights.broken.winner, undefined);
 });
 
-test('a feed that answers but has stopped is named: unsettled recent fights, or nothing listed for two weeks', () => {
+test('a feed that answers but has stopped is named: unsettled recent fights, or nothing listed for three weeks', () => {
   const now = Date.parse('2026-12-16T13:00:00Z'), at = d => new Date(now + d * 86400000).toISOString();
   const rows = (n, settled, day, seen) => Object.fromEntries(Array.from({ length: n }, (_, i) => [day + '-' + i, { id: day + '-' + i, date: at(day), pct: [60, 40], seenAt: at(seen), winner: i < settled ? 'A' : undefined }]));
   assert.equal(combatIssue({ fights: rows(41, 34, -5, -6) }, now), '', '7 of 41 waiting was a normal December week');
   assert.equal(combatIssue({ fights: rows(52, 38, -5, -6) }, now), '14 of 52 recent fights still have no confirmed result');
   assert.equal(combatIssue({ fights: rows(20, 0, -1, -2) }, now), '', 'yesterday\'s card is not late yet');
-  assert.equal(combatIssue({ fights: rows(10, 10, -12, -13) }, now), '', 'a quiet fortnight is normal');
-  assert.equal(combatIssue({ fights: rows(10, 10, -14, -15) }, now), 'no upcoming fight has been listed since 2026-12-01');
+  assert.equal(combatIssue({ fights: rows(10, 10, -19, -20) }, now), '', 'a quiet fortnight is normal');
+  assert.equal(combatIssue({ fights: rows(10, 10, -21, -22) }, now), 'no upcoming fight has been listed since 2026-11-24');
   assert.equal(combatIssue(null, now), '');
 });
 

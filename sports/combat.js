@@ -157,14 +157,15 @@ export function overdueFights(journal, nowMs) {
 // A feed can answer normally and still have stopped. Two signs: recent fights
 // go unsettled (a normal week never passed 17% from Oct to mid-Dec 2026; the
 // December stall would have shown on the 16th), or nothing new is listed for
-// two weeks. Returns '' when neither holds.
+// three weeks (UFC cards appear about five days ahead, so two can be a normal
+// winter break). Returns '' when neither holds.
 export function combatIssue(journal, nowMs) {
   const rows = Object.values((journal && journal.fights) || {}).filter(r => r.date && r.pct);
   const due = rows.filter(r => { const age = nowMs - Date.parse(r.date); return age >= 3 * DAY && age <= 21 * DAY; });
   const waiting = due.filter(r => !r.winner && !r.void);
   if (waiting.length >= 5 && waiting.length / due.length >= 0.25) return waiting.length + ' of ' + due.length + ' recent fights still have no confirmed result';
   const listed = rows.map(r => r.seenAt || '').sort().at(-1);
-  if (listed && nowMs - Date.parse(listed) > 14 * DAY) return 'no upcoming fight has been listed since ' + listed.slice(0, 10);
+  if (listed && nowMs - Date.parse(listed) > 21 * DAY) return 'no upcoming fight has been listed since ' + listed.slice(0, 10);
   return '';
 }
 
