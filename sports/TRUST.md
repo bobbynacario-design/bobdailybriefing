@@ -104,8 +104,8 @@ grouped under last reported activity, with their checked time and saved score.
 These twice-daily feeds do not supply continuous live coverage.
 
 NBA probability buckets display Moderate/Strong lean, including legacy edge
-tags. The page leads with the bookmaker's favourite and lists no gaps between it
-and the model: over 171 games the model's side won 32%, the bookmaker's figure.
+tags. The signed-in page leads with the bookmaker's favourite; the public page
+shows no bookmaker odds. Neither lists gaps between the bookmaker and the model: over 171 games the model's side won 32%, the bookmaker's figure.
 Fewer than 50 matched games show too few outcomes to assess reliability; larger
 samples are still described as recorded comparisons rather than proof of an
 edge. No extra model calls or refresh schedules are introduced.

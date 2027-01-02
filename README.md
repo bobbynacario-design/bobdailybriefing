@@ -463,8 +463,9 @@ These are heuristic estimates, not calibrated forecasts. Injuries and confirmed
 lineups are displayed separately and do not change the model. No LLM API is used.
 The NBA journal preserves the first directional pick and the last game-day
 estimate, including toss-ups for probability scoring. Both Sports pages show
-matched bookmaker comparisons, a prospective 300-game margin trial and
-Moderate and Strong tennis picks with their coverage. See
+a prospective 300-game margin trial and Moderate and Strong tennis picks with
+their coverage. Bookmaker odds and comparisons appear only in the signed-in
+app, never on the public page. See
 [Sports scoring and checks](sports/TRUST.md) for the timing and archive rules.
 Run `npm --prefix sports test` to test locally.
 

@@ -2278,7 +2278,9 @@ test('sports hides retired PBA even in legacy data and renders NBA probability s
     projectionJournal:{resolved:1,accuracy:100,decisive:0,gameDay:{n:1,picks:0,brier:.25},
       trial:{n:1,target:300,eligible:1,decision:'collecting',form:model,margin:model}}}}});
   const nba=element('sports-out').innerHTML;
-  assert.match(nba,/Bookmaker favours Home 80%/);assert.match(nba,/45-day margin trial · 1.300/);assert.match(nba,/Brier 0.25 across 1/);
+  assert.match(nba,/Our model favors Home 65%/);assert.match(nba,/Model leans \(uncalibrated\): <b>Home<\/b> 65%/);
+  assert.doesNotMatch(nba,/bookmaker|80%|O\/U|Quote checked/i,'no odds on the public page');
+  assert.match(nba,/45-day margin trial · 1.300/);assert.match(nba,/Brier 0.25 across 1/);
   publicContext.location.search='?module=tennis';
   const call={id:'t',status:'SCHEDULED',date:game.utcDate,players:[{name:'<A>'},{name:'B'}],proj:{tag:'Strong',favorite:'<A>',favPct:78}};
   const event={id:'e',name:'Test Open',draws:{women:{rounds:[{matches:[call,{...call,id:'weak',proj:{tag:'Lean',favorite:'Weak',favPct:56}}]}]}}};
