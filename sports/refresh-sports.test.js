@@ -973,6 +973,24 @@ test('tennis athlete ids survive abbreviation, reversal and ambiguous missing id
   assert.equal(end({name:'Alice Smith',athleteId:'3'}).stats.notPlayed,1);
 });
 
+test('a tennis player id is read from where ESPN sends it, on the page and in the whole feed',()=>{
+  // The shape of ESPN's own feed on 2 January 2027: the id is beside the athlete.
+  const side=(id,name)=>({id,uid:'s:850~l:900~a:'+id,type:'athlete',athlete:{guid:'c837b059',displayName:name,shortName:name[0]+'. '+name.split(' ').pop(),fullName:name}});
+  const comp={id:'187373',date:'2027-01-04T05:00Z',round:{id:'1',displayName:'Round 1'},status:{type:{state:'pre'}},competitors:[side('14147','Melisa Ercan'),side('-4','TBD')]};
+  const ids=m=>m.players.map(p=>p.athleteId);
+  const event={id:'e',name:'US Open',date:'2027-01-04T00:00Z',groupings:[{grouping:{displayName:"Women's Singles"},competitions:[comp]}]};
+  assert.deepEqual(ids(tennisFeedMatches([event])[0]),['14147',null],'a TBD placeholder is not a player');
+  const draws=Object.values(normTennisEvent(event,'wta').draws).filter(Boolean);
+  assert.deepEqual(ids(draws[0].rounds[0].matches[0]),['14147',null]);
+  // A saved pick with no ids takes them by name, then a namesake in the slot closes it.
+  const at=(id,a,b)=>tennisFeedMatches([{groupings:[{competitions:[{...comp,id,competitors:[a,b]}]}]}]);
+  const pick={id:'5',playerA:'Anna Kalinskaya',playerB:'Coco Gauff',pA:.4,favorite:'Coco Gauff',favPct:60,tag:'Lean',firstSeen:'2027-01-01T00:00:00Z',utcDate:'2027-01-04T05:00Z',resolved:false};
+  const named=buildTennisJournal({preds:{5:pick}},at('5',side('1','Anna Kalinskaya'),side('2','Coco Gauff')),'2027-01-02T00:00:00Z');
+  assert.deepEqual([named.preds['5'].idA,named.preds['5'].idB],['1','2']);
+  const swapped=buildTennisJournal(named,at('5',side('3','Anna Bondar'),side('2','Coco Gauff')),'2027-01-03T00:00:00Z');
+  assert.equal(swapped.stats.notPlayed,1);assert.equal(swapped.stats.identityUnverified,0);
+});
+
 test('historical pairing verifies each archived quote and never seeds the forward trial',async()=>{
   const old=grade(observe(null,.69,.31));
   const p=old.preds.trial;

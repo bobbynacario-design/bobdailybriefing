@@ -782,6 +782,9 @@ if (notesDoc) {
     const right = rows.filter((p) => p.favorite === p.winner).length, twice = scored.length - new Set(scored.map((p) => p.id)).size, closed = live.filter((p) => p.notPlayed).length;
     check('Sports: the tennis record matches a count by hand over every stored pick', !twice && told.resolved === rows.length && told.accuracy === Math.round(right / rows.length * 100) && told.timingExcluded === scored.length - rows.length && (told.notPlayed || 0) === closed,
       'by hand ' + rows.length + ' scored, ' + right + ' right, ' + (scored.length - rows.length) + ' without a start time, ' + closed + ' not played · shown ' + told.resolved + ', ' + told.accuracy + '%, ' + told.timingExcluded + ', ' + told.notPlayed + ' · ' + (scored.length - packed.length) + ' as rows, ' + packed.length + ' packed' + (twice ? '; ' + twice + ' counted twice' : ''));
+    // Picks are matched by ESPN's player id; on 2 January 2027 none had one and nothing said so.
+    const open = live.filter((p) => !p.resolved && !p.notPlayed), known = open.filter((p) => p.idA && p.idB).length;
+    if (open.length && !known) warn('Sports: tennis player ids', 'none of ' + open.length + ' open picks has one, so they are matched by name');
     const [kb, entries] = size(tennis);
     check('Sports: the tennis record is clear of the database limits', kb < 800 && entries < 32000, kb + ' of 1,024 KB, about ' + entries + ' of 40,000 index entries');
   }

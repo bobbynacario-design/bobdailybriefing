@@ -1955,9 +1955,12 @@ function tennisPlayer(competitor) {
   var sets = (competitor.linescores || []).map(function (ls) {
     return { g: ls.value == null ? null : Math.round(ls.value), tb: ls.tiebreak == null ? null : ls.tiebreak };
   });
+  // ESPN keeps a player's id on the competitor, not on the athlete inside it.
+  // An empty TBD slot has a negative placeholder there, which names nobody.
+  var id = String(competitor.id == null ? '' : competitor.id);
   return {
     name: name,
-    athleteId: ath.id == null ? null : String(ath.id),
+    athleteId: /^\d+$/.test(id) ? id : null,
     shortOnly: !ath.displayName,
     seed: competitor.seed == null ? null : competitor.seed,
     winner: competitor.winner === true,
