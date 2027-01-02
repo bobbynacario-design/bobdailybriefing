@@ -1,3 +1,4 @@
+import { encodeArchive, decodeArchive } from './forecast-archive.js';
 // sports/combat.js — Boxing & UFC from Polymarket (lane 4).
 //
 // Polymarket lists most UFC cards and a share of boxing, one event per fight,
@@ -67,12 +68,16 @@ export function normFight(event, sport, nowMs, filipino) {
   const winnerIdx=oracleResolved && ((prices[0]===1 && prices[1]===0) || (prices[0]===0 && prices[1]===1)) ? prices.indexOf(1) : -1;
   const noWinner=oracleResolved && prices[0]===0.5 && prices[1]===0.5;
   const settlementConfirmed=winnerIdx>=0 || noWinner;
+  const total = prices[0] + prices[1];
+  const pFirst = total > 0 ? prices[0] / total : null;
+  const pct = Math.round(pFirst * 100);
   const preStart=Trust.before(new Date(nowMs).toISOString(),date);
   const flag = new Set((filipino || COMBAT_FILIPINO).map(norm));
   return {
     id: String(event.id), sport, card: parsed.card, bout: parsed.bout, weightClass: parsed.weightClass, segment: parsed.segment,
     date, volume: Math.round(volume), liquidity: Math.round(liquidity), priced,
-    fighters: names.map((name, i) => ({ name, pct: priced && !closed && preStart ? Math.round(prices[i] * 100) : null })),
+    pFirst: priced && !closed && preStart ? pFirst : null,
+    fighters: names.map((name, i) => ({ name, pct: priced && !closed && preStart && pFirst != null ? (i ? 100 - pct : pct) : null })),
     filipino: names.some(n => flag.has(norm(n))),
     status:winnerIdx>=0 ? 'finished' : noWinner ? 'void' : closed || (date && !preStart) ? 'awaiting result' : date ? 'upcoming' : 'start unconfirmed',
     winner: winnerIdx >= 0 ? names[winnerIdx] : null,
@@ -83,12 +88,14 @@ export function normFight(event, sport, nowMs, filipino) {
 
 // Keeps each fight's last priced chance before it starts, then scores it.
 export function buildCombatJournal(prior, fights, nowIso) {
-  const rows = Object.assign({}, prior && prior.fights);
+  const archive = decodeArchive(prior?.archive);
+  const rows = Object.fromEntries(archive.map(r => [r.id, r]));
+  Object.assign(rows, prior?.fights);
   for (const f of fights) {
     const old = rows[f.id] ? Object.assign({}, rows[f.id]) : null;
     if (f.status === 'upcoming' && Trust.before(nowIso,f.date) && !(old && old.winner) && f.priced && f.fighters[0].pct != null) {
       rows[f.id] = Object.assign(old || {}, { id: f.id, sport: f.sport, bout: f.bout, card: f.card, date: f.date,
-        names: f.fighters.map(x => x.name), pct: f.fighters.map(x => x.pct), seenAt: nowIso,marketId:f.marketId || '' });
+        names: f.fighters.map(x => x.name), pct: f.fighters.map(x => x.pct), pFirst: f.pFirst ?? null, seenAt: nowIso,marketId:f.marketId || '' });
     } else if (f.settlementConfirmed && (f.status==='finished' || f.status==='void')) {
       // Seen only after it ended: the result stands, its pre-fight chance is unknown.
       const base = old || { id: f.id, sport: f.sport, bout: f.bout, card: f.card, date: f.date, names: f.fighters.map(x => x.name), pct: null };
@@ -102,18 +109,28 @@ export function buildCombatJournal(prior, fights, nowIso) {
     }
   }
   const all = Object.values(rows);
-  const scored = all.filter(r => r.settlementConfirmed && r.preFightVerified && r.winner && !r.void && r.winnerPct != null && r.pct && r.pct[0] !== r.pct[1]);
-  const favWon = scored.filter(r => r.winnerPct > 50).length;
-  const brier = scored.length ? scored.reduce((a, r) => a + Math.pow(1 - r.winnerPct / 100, 2), 0) / scored.length : null;
+  const scored = [];
+  for (const r of all) {
+    if (!r.settlementConfirmed || !r.preFightVerified || r.void || !r.winner || !r.pct || r.winnerPct == null) continue;
+    const exact = Trust.probability(r.pFirst);
+    const p = exact ? r.pFirst : r.pct[0] / (r.pct[0] + r.pct[1]);
+    if (!Trust.probability(p) || p === 0.5 || !r.names.includes(r.winner)) continue;
+    const firstWon = r.winner === r.names[0];
+    scored.push({sport:r.sport, exact, correct:(p > .5) === firstWon, loss:(p - Number(firstWon)) ** 2});
+  }
+  const summary = list => ({ scored:list.length, favouritesWon:list.filter(r => r.correct).length,
+    brier:list.length ? Math.round(list.reduce((sum, r) => sum + r.loss, 0) / list.length * 1e4) / 1e4 : null });
+  const bySport = Object.fromEntries(['boxing','ufc'].map(sport => [sport, summary(scored.filter(r => r.sport === sport))]));
   const recent = all.filter(r => r.settlementConfirmed && (r.winner || r.void)).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 12)
     .map(r => ({ id: r.id, sport: r.sport, bout: r.bout, card: r.card, date: r.date, winner: r.winner, winnerPct: r.winnerPct,
       loser: r.names.find(n => n !== r.winner) || '',void:!!r.void,settlementConfirmed:true }));
-  // Bound the stored doc: open fights plus the 400 newest results.
-  const keep = {};
-  all.filter(r => !r.winner && !r.void).forEach(r => { keep[r.id] = r; });
-  all.filter(r => r.winner || r.void).sort((a, b) => String(b.resolvedAt).localeCompare(String(a.resolvedAt))).slice(0, 400).forEach(r => { keep[r.id] = r; });
-  return { fights: keep, updatedAt: nowIso,
-    stats: { scored: scored.length, favouritesWon: favWon, brier: brier == null ? null : Math.round(brier * 1e4) / 1e4, recent,
+  // Keep settled history out of the indexed map without dropping its scores.
+  const settled = all.filter(r => r.winner || r.void).sort((a,b) => String(b.resolvedAt).localeCompare(String(a.resolvedAt)));
+  const open = all.filter(r => !r.winner && !r.void);
+  const keep = Object.fromEntries([...open, ...settled.slice(0,400)].map(r => [r.id,r]));
+  return { fights: keep, archive: encodeArchive(settled.slice(400)), updatedAt: nowIso,
+    stats: { ...summary(scored), recent, bySport, legacyPrices:scored.filter(r => !r.exact).length,
+      overdue:open.filter(r => Date.parse(r.date) < Date.parse(nowIso)).length,
       unverifiedResults:all.filter(r=>r.winner && !r.settlementConfirmed).length,
       timingExcluded:all.filter(r=>r.settlementConfirmed && r.winner && !r.preFightVerified).length,
       noWinner:all.filter(r=>r.settlementConfirmed && r.void).length } };
@@ -148,10 +165,13 @@ async function gamma(fetchImpl, query) {
 // Recorded fights past their start with no result yet. The closed list only
 // reaches back ten days, so these are looked up one by one, for 45 days.
 export function overdueFights(journal, nowMs) {
-  return Object.values((journal && journal.fights) || {}).filter(r => {
-    const age = nowMs - Date.parse(r.date);
-    return !r.winner && !r.void && age > 0 && age <= 45 * DAY;
-  }).map(r => ({ id: String(r.id), sport: r.sport }));
+  const due = Object.values(journal?.fights || {}).filter(r => !r.winner && !r.void && Date.parse(r.date) < nowMs);
+  const recent = due.filter(r => nowMs - Date.parse(r.date) <= 45 * DAY);
+  const older = due.filter(r => nowMs - Date.parse(r.date) > 45 * DAY);
+  // Recheck a rotating handful of older unresolved IDs without unbounded requests.
+  const offset = Math.floor(nowMs / DAY) * 3;
+  for (let i = 0; i < Math.min(3, older.length); i++) recent.push(older[(offset + i) % older.length]);
+  return recent.map(r => ({id: String(r.id), sport: r.sport}));
 }
 
 // A feed can answer normally and still have stopped. Two signs: recent fights

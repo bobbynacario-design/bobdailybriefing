@@ -45,6 +45,7 @@ Object.keys(window).filter(function(key) { return /^fbLoad/.test(key) && key !==
 <script src="./lib/practice-ui.js"></script>
 <script src="./lib/flights-core.js"></script>
 <script src="./lib/sports-trust-core.js"></script>
+<script src="./lib/sports-forecast-ui.js"></script>
 <script src="./lib/llm-trend-core.js"></script>
 <script src="./lib/pse-research-core.js"></script>
 <script src="./lib/pse-research-ui.js"></script>
@@ -5646,7 +5647,7 @@ details.practice-card>summary {padding:1rem 1.2rem}
         <li><b>NBA</b> — schedule/results, standings, last-five form, rest, game leaders, availability, and estimated match probabilities when recent form is sufficient.</li>
         <li><b>League Leaders</b> — the top five in points, rebounds, assists, 3-pointers, steals, blocks, field goal % and free throw % from ESPN. Before opening night it shows last season's final leaders and says so; early in a season it says how few games they rest on. Gold names play for a team you follow; "now MIA" marks a player who has moved since.</li>
         <li><b>Bookmaker first</b> — an NBA card leads with the bookmaker&rsquo;s favourite, then our own form model. The list of gaps between the two went on 2 January 2027: over 171 games the model&rsquo;s side won 32%, exactly what the bookmaker had said.</li>
-        <li><b>Projection accuracy</b> — estimates are recorded before tip-off and scored once games finish; preseason games and stale form get no estimate. NBA scores the first pick, and beside it the last forecast before the game and the bookmaker&rsquo;s favourite on the same games.</li>
+        <li><b>Projection accuracy</b> — estimates are recorded before tip-off and scored once games finish; preseason games and stale form get no estimate. NBA compares the first pick with the last forecast inside 24 hours of tip and the quote from that refresh. A 300-game trial tracks a 45-day margin model alongside current form.</li>
         <li><b>Boxing &amp; UFC</b> — the page says so, and its Fights pill turns amber, when results stop arriving or nothing new has been listed for three weeks.</li>
         <li><b>Tennis</b> — ATP/WTA tournament draws, results, estimated match probabilities, and a forward accuracy journal. When ESPN sends no rankings, the last ones it sent are used for up to three weeks and the page says so; after that the Tennis pill turns amber.</li>
         <li><b>Competition Bracket</b> — uses provider-published NBA round/series data for the postseason.</li>
@@ -14029,25 +14030,24 @@ function sportsProjectionHtml(m) {
 // chance with the margin removed. The model's gap to it used to be listed as
 // something to look at; over 171 games its side won 32%, the 32% the bookmaker
 // had said, not the model's 51% (2 Jan 2027), so the gap is no longer shown.
-function sportsBookFavourite(m) {
-  var p = m && m.market && m.market.pHome;
-  if (!SportsTrust.probability(p)) return null;
-  var home = Math.round(p * 100);
-  return home === 50 ? { team: null, pct: 50 } : { team: home > 50 ? m.home : m.away, pct: Math.max(home, 100 - home) };
+function sportsBookFavourite(m, mod) {
+  return SportsTrust.pregameQuote(m, mod) && SportsTrust.probability(m.market.pHome) ? SportsForecast.prices(m) : null;
 }
 function sportsShortTeam(name) { var parts = String(name || '').split(' '); return parts[parts.length - 1] || name; }
-function sportsMarketHtml(m) {
+function sportsMarketHtml(m, mod) {
+  if (!SportsTrust.pregameQuote(m, mod)) return "";
   var k = m && m.market;
   if (!k) return '';
   var bits = [];
   if (k.details) bits.push(k.details);
   if (k.total != null) bits.push('O/U ' + k.total);
-  if (k.pHome != null) bits.push(sportsShortTeam(m.home) + ' ' + Math.round(k.pHome * 100) + '% · ' + sportsShortTeam(m.away) + ' ' + (100 - Math.round(k.pHome * 100)) + '%');
+  var split = SportsTrust.probability(k.pHome) ? SportsForecast.prices(m) : null;
+  if (split) bits.push(sportsShortTeam(m.home) + ' ' + split.home + '% · ' + sportsShortTeam(m.away) + ' ' + split.away + '%');
   if (k.pHomeOpen != null && k.pHome != null && Math.abs(k.pHome - k.pHomeOpen) >= 0.03) {
     var mv = Math.round((k.pHome - k.pHomeOpen) * 100);
     bits.push('moved ' + (mv > 0 ? sportsShortTeam(m.home) : sportsShortTeam(m.away)) + ' +' + Math.abs(mv) + ' since open');
   }
-  var fav = sportsBookFavourite(m);
+  var fav = sportsBookFavourite(m, mod);
   var html = fav ? '<div class="sports-market"><b>' + esc(fav.team ? 'Bookmaker favours ' + fav.team + ' ' + fav.pct + '%' : 'Bookmaker: even') + '</b></div>' : '';
   html += '<div class="sports-market">' + esc((k.provider || 'Bookmaker') + ': ' + bits.join(' · ')) + '</div>';
   if(k.observedAt)html += '<div class="sports-market">Quote checked '+esc(sportsDate(k.observedAt))+'</div>';
@@ -14082,10 +14082,11 @@ function sportsWinProbHtml(m) {
 }
 // Lead the next games with the clearest favourites: the bookmaker's, 65% and
 // up, once any game has a quote; else the model's Moderate and Strong leans.
-function sportsConfidentCalls(upcoming) {
-  var quoted = (upcoming || []).filter(function (m) { return m.status === 'SCHEDULED' && sportsBookFavourite(m); });
+function sportsConfidentCalls(upcoming, mod) {
+  if (mod) upcoming = (upcoming || []).filter(m => SportsTrust.pregame(m, mod));
+  var quoted = (upcoming || []).map(m => sportsBookFavourite(m, mod)).filter(Boolean);
   if (quoted.length) {
-    var clear = quoted.map(sportsBookFavourite).filter(function (f) { return f.team && f.pct >= 65; });
+    var clear = quoted.filter(function (f) { return f.team && f.pct >= 65; });
     return clear.length ? '<div class="sports-confcalls">' + uiIcon('command') + ' Bookmaker’s clear favourites: ' + clear.slice(0, 8).map(function (f) { return '<b>' + esc(f.team) + '</b> ' + f.pct + '%'; }).join(' · ') + '</div>' : '';
   }
   var calls = (upcoming || []).filter(function (m) {
@@ -14452,7 +14453,7 @@ function tennisNotable(m, bestOf) {
 }
 function tennisProjHtml(m) {
   var p = m.proj;
-  if (!p || m.status === 'FINISHED') return '';
+  if (!p || m.status !== 'SCHEDULED' || !(Date.parse(m.date) > Date.now())) return '';
   var pa = Math.round(p.a * 100), pb = 100 - pa;
   var decisive = p.tag === 'Strong' || p.tag === 'Moderate';
   var label = p.tag === 'Toss-up' ? ('Toss-up ' + Math.max(pa, pb) + '%')
@@ -14576,8 +14577,7 @@ function tennisTierView(tier, isSlam) {
 function tennisJournalHtml(j) {
   if (!j) return '';
   var head = '<div class="journal-section">Projection accuracy — grading the model</div>';
-  if (j.notPlayed) head += '<div class="decision-stat-note">' + j.notPlayed + (j.notPlayed === 1 ? ' pick is' : ' picks are') + ' not counted: a player withdrew before the match and someone else played.</div>';
-  if(j.timingExcluded)head += '<div class="decision-stat-note">'+j.timingExcluded+' predictions excluded: pre-start timing unverified. Original records are retained.</div>';
+  head += SportsForecast.tennisExclusions(j);
   if (!j.resolved) {
     return head + '<div class="sports-empty">Accrues as scheduled matches resolve. Only verified pre-start projections are scored when the match finishes — nothing is graded with hindsight.</div>';
   }
@@ -14591,7 +14591,7 @@ function tennisJournalHtml(j) {
   html += '<div class="decision-stat-note">Forward journal: only verified pre-start projections are scored when the match resolves. Brier is measured against a 50/50 baseline (0.25); skill ' + skill + ' (higher is better). Model framing, not advice.</div>';
   if (j.byTag && j.byTag.length) {
     html += '<div class="journal-section">By confidence</div><div class="jlist">' + j.byTag.map(function (r) {
-      return '<div class="jrow jrow-wide"><span class="jrow-sym">' + esc(SportsTrust.tag(r.tag)) + '</span><span class="decision-mini">n=' + r.n + '</span><span class="jrow-date">' + (r.accuracy == null ? '—' : r.accuracy + '%') + '</span></div>';
+      return '<div class="jrow jrow-wide"><span class="jrow-sym">' + esc(SportsTrust.tag(r.tag)) + '</span><span class="decision-mini">n=' + r.n + (r.expected != null ? ' · expected ' + r.expected + '%' : '') + '</span><span class="jrow-date">' + (r.accuracy == null ? '—' : r.accuracy + '%') + '</span></div>';
     }).join('') + '</div>';
   }
   if (j.recent && j.recent.length) {
@@ -14609,7 +14609,8 @@ function tennisJournalHtml(j) {
 // NBA journal shows each matchup.
 function nbaJournalHtml(j) {
   if (!j) return '';
-  var head = '<div class="journal-section">Projection accuracy — grading the model</div>';
+  var evaluation = SportsForecast.gameDay(j);
+  var head = evaluation + '<div class="journal-section">Projection accuracy — grading the model</div>';
   if(j.timingExcluded)head += '<div class="decision-stat-note">'+j.timingExcluded+' predictions excluded: pre-start timing unverified. Original records are retained.</div>';
   if (!j.resolved) {
     return head + '<div class="sports-empty">Accrues as scheduled matches resolve. Only verified pre-start projections are scored when the match finishes — nothing is graded with hindsight.</div>';
@@ -14622,21 +14623,13 @@ function nbaJournalHtml(j) {
     jTile(j.brier == null ? 'n/a' : j.brier, 'Brier (vs 0.25)') +
   '</div>';
   html += '<div class="decision-stat-note">Forward journal: only verified pre-start projections are scored when the match resolves. The figures above grade the first pick, often made weeks ahead. Brier is measured against a 50/50 baseline (0.25); skill ' + skill + ' (higher is better). Model framing, not advice.</div>';
-  var share = function (right, n) { return right + ' of ' + n + ' (' + Math.round(right / n * 100) + '%)'; };
-  var gd = j.gameDay;
-  if (gd && gd.picks) {
-    html += '<div class="decision-stat-note"><b>Last forecast before the game</b> · right in ' + share(gd.correct, gd.picks) + '. On the same games the first pick had ' + gd.firstCorrect + ' right' +
-      (gd.quoted ? (gd.quoted === gd.picks ? ' and the bookmaker’s favourite ' + gd.marketCorrect : '; the bookmaker’s favourite won ' + share(gd.marketCorrect, gd.quoted) + ' of those with odds') : '') + '.' +
-      (gd.n > gd.picks ? ' ' + (gd.n - gd.picks) + ' more had become too close to call.' : '') + '</div>';
-  }
   if (j.market && j.market.n) {
     var beat = j.market.modelBrier < j.market.marketBrier;
-    if (j.market.marketCorrect != null) html += '<div class="decision-stat-note"><b>Bookmaker’s favourite</b> · won ' + share(j.market.marketCorrect, j.market.n) + '; the model’s first pick won ' + j.market.modelCorrect + ' of the same games.</div>';
     html += '<div class="decision-stat-note"><b>Model vs bookmaker</b> · ' + j.market.n + ' matched games: model Brier ' + j.market.modelBrier + ', last observed pre-tip quote ' + j.market.marketBrier + ' (lower is better). ' + (j.market.n < 50 ? 'Too few matched games to assess reliability.' : 'Lower recorded Brier in this sample: ' + (beat ? 'model' : 'bookmaker') + '. This does not establish a reliable edge.') + '</div>';
   }
   if (j.byTag && j.byTag.length) {
     html += '<div class="journal-section">By confidence</div><div class="jlist">' + j.byTag.map(function (r) {
-      return '<div class="jrow jrow-wide"><span class="jrow-sym">' + esc(SportsTrust.tag(r.tag)) + '</span><span class="decision-mini">n=' + r.n + '</span><span class="jrow-date">' + (r.accuracy == null ? '—' : r.accuracy + '%') + '</span></div>';
+      return '<div class="jrow jrow-wide"><span class="jrow-sym">' + esc(SportsTrust.tag(r.tag)) + '</span><span class="decision-mini">n=' + r.n + (r.expected != null ? ' · expected ' + r.expected + '%' : '') + '</span><span class="jrow-date">' + (r.accuracy == null ? '—' : r.accuracy + '%') + '</span></div>';
     }).join('') + '</div>';
   }
   if (j.recent && j.recent.length) {
@@ -14661,7 +14654,7 @@ function tennisFollowedHtml(list) {
     var live = p.live ? '<div class="tf-line"><b>Live</b>' + esc(m2(p.live)) + '</div>' : '';
     function m2(m) { return m.round + ' vs ' + m.opponent + tennisRankTxt(m.oppRank) + (m.score ? ' · ' + m.score : ''); }
     var next = p.next ? '<div class="tf-line"><b>Next</b>' + esc(p.next.round) + ' vs ' + esc(p.next.opponent) + esc(tennisRankTxt(p.next.oppRank)) + ' · ' + where(p.next) + ' · ' + esc(sportsDate(p.next.date)) +
-        (p.next.proj ? ' · ' + esc(p.next.proj.tag === 'Toss-up' ? 'toss-up' : (p.next.proj.pct >= 50 ? 'model favours ' + p.name.split(' ').pop() : 'model favours opponent')) + ' ' + Math.max(p.next.proj.pct, 100 - p.next.proj.pct) + '%' : '') + '</div>'
+        (p.next.proj && Date.parse(p.next.date) > Date.now() ? ' · ' + esc(p.next.proj.tag === 'Toss-up' ? 'toss-up' : (p.next.proj.pct >= 50 ? 'model favours ' + p.name.split(' ').pop() : 'model favours opponent')) + ' ' + Math.max(p.next.proj.pct, 100 - p.next.proj.pct) + '%' : '') + '</div>'
       : (p.live ? '' : '<div class="tf-line"><b>Next</b>No match scheduled yet. ESPN lists it once the draw is out.</div>');
     var recent = (p.recent || []).slice(0, 4).map(function (m) {
       return '<li><span class="' + (m.won ? 'w' : 'l') + '">' + (m.won ? 'W' : 'L') + '</span> ' + esc(m.round) + ', ' + where(m) + ' — ' + (m.won ? 'beat ' : 'lost to ') + esc(m.opponent) + esc(tennisRankTxt(m.oppRank)) + ' ' + esc(m.score || '') + ' · ' + esc(sportsDateOnly(m.date)) + '</li>';
@@ -14711,6 +14704,13 @@ function sportsCombatHtml(mod) {
   var res = (mod.results || []).filter(function(r){return r.settlementConfirmed===true;}), rec = mod.record || {};
   html += '<div class="sports-panel"><div class="sports-panel-title">Recent results</div>' + (rec.scored ? '<div class="decision-stat-note">Favourites won ' + rec.favouritesWon + ' of ' + rec.scored + ' fights with a recorded pre-fight price' + (rec.brier != null ? ' (Brier ' + rec.brier + ', 0.25 = coin flip)' : '') + '.</div>' : '') +
     (res.length ? res.slice(0, 8).map(combatResultHtml).join('') : '<div class="sports-empty">Results appear after confirmed settlement. Chances use the last verified observation before the scheduled start.</div>') + '</div>';
+  if (rec.bySport) {
+    ['ufc', 'boxing'].forEach(function (sport) {
+      var r = rec.bySport[sport];
+      if (r && r.scored) html += '<div class="decision-stat-note">' + (sport === 'ufc' ? 'UFC' : 'Boxing') + ' · ' + r.favouritesWon + '/' + r.scored + ' favorites won · Brier ' + r.brier + '</div>';
+    });
+    html += '<div class="decision-stat-note">' + (rec.legacyPrices || 0) + ' older prices normalized from rounded percentages · ' + (rec.overdue || 0) + ' past start awaiting settlement · ' + (rec.noWinner || 0) + ' no winner.</div>';
+  }
   if(rec.unverifiedResults || rec.timingExcluded)html += '<div class="decision-stat-note">Excluded from accuracy: '+(rec.unverifiedResults || 0)+' results without confirmed settlement; '+(rec.timingExcluded || 0)+' results without a verified pre-start price.</div>';
   if (mod.providerNote) html += '<div class="sports-empty" style="margin-top:.6rem">' + esc(mod.providerNote) + '</div>';
   return html;
@@ -14736,6 +14736,7 @@ function sportsTennisHtml(mod) {
     '<div class="sports-brief-phase">' + esc(mod.phase || 'setup') + '<br>' + esc(shortDayLabel(mod.asOf)) + '</div></div>';
   html += sportsFreshnessHtml(mod);
   html += tennisRanksNote(mod.rankings);
+  html += SportsForecast.tennisLead(mod, sportsDate);
   html += tennisFollowedHtml(mod.followed);
   function tennisTierLive(k) { return tiers[k] && tiers[k].current && tiers[k].current.status === 'live'; }
   var liveTier = tennisTierLive('slam') ? 'slam' : (tennisTierLive('masters') ? 'masters' : (tennisTierLive('tour500') ? 'tour500' : null));
@@ -14920,7 +14921,7 @@ function sportsNextUpHtml(mod, key) {
   if (!matches.length) return '<div class="sports-empty">No upcoming fixtures are published in the current window.</div>';
   return '<div class="sports-next-list">' + matches.map(function (match) {
     var pinned = sportsIsFollowedMatch(match, followed);
-    return '<div class="sports-next-item"><div class="sports-next-time">' + esc(sportsMatchWhen(match)) + '</div><div><div class="sports-next-match">' + esc((match.home || 'TBD') + ' vs ' + (match.away || 'TBD')) + '</div><div class="sports-next-meta">' + esc(sportsStageLabel(match.stage) + (match.venue ? ' · ' + match.venue : '')) + '</div>' + sportsMarketHtml(match) + sportsWinProbHtml(match) + '</div><div class="sports-next-flag">' + (pinned ? 'Followed' : 'League') + '</div></div>';
+    return '<div class="sports-next-item"><div class="sports-next-time">' + esc(sportsMatchWhen(match)) + '</div><div><div class="sports-next-match">' + esc((match.home || 'TBD') + ' vs ' + (match.away || 'TBD')) + '</div><div class="sports-next-meta">' + esc(sportsStageLabel(match.stage) + (match.venue ? ' · ' + match.venue : '')) + '</div>' + (SportsTrust.pregame(match, mod) ? sportsMarketHtml(match, mod) + sportsWinProbHtml(match) + SportsForecast.history(match, sportsDate) : '') + '</div><div class="sports-next-flag">' + (pinned ? 'Followed' : 'League') + '</div></div>';
   }).join('') + '</div>';
 }
 function sportsChangesHtml(mod, key) {
@@ -15069,7 +15070,7 @@ function sportsGenericModuleHtml(mod, key) {
   html += sportsPhaseNote(mod, key);
   html += sportsFreshnessHtml(mod);
   html += sportsFollowSettingsHtml(mod, key);
-  html += '<div class="sports-brief-grid"><div><section class="sports-brief-section"><div class="sports-brief-title"><h3>Next Up</h3><span class="sports-brief-count">' + (mod.upcoming || []).length + ' scheduled</span></div>' + sportsConfidentCalls(mod.upcoming) + sportsNextUpHtml(mod, key) + '</section><section class="sports-brief-section"><div class="sports-brief-title"><h3>Since Last Update</h3><span class="sports-brief-count">' + esc((mod.changes && mod.changes.since) ? sportsDate(mod.changes.since) : 'baseline') + '</span></div>' + sportsChangesHtml(mod, key) + '</section></div>';
+  html += '<div class="sports-brief-grid"><div><section class="sports-brief-section"><div class="sports-brief-title"><h3>Next Up</h3><span class="sports-brief-count">' + (mod.upcoming || []).length + ' scheduled</span></div>' + sportsConfidentCalls(mod.upcoming, mod) + sportsNextUpHtml(mod, key) + '</section><section class="sports-brief-section"><div class="sports-brief-title"><h3>Since Last Update</h3><span class="sports-brief-count">' + esc((mod.changes && mod.changes.since) ? sportsDate(mod.changes.since) : 'baseline') + '</span></div>' + sportsChangesHtml(mod, key) + '</section></div>';
   html += '<div><section class="sports-brief-section"><div class="sports-brief-title"><h3>My Teams</h3><span class="sports-brief-count">followed</span></div>' + sportsMyTeamsHtml(mod, key) + '</section><section class="sports-brief-section"><div class="sports-brief-title"><h3>My Players</h3><span class="sports-brief-count">followed</span></div>' + sportsMyPlayersHtml(mod, key) + '</section></div></div>';
   html += '<section class="sports-context"><div class="sports-brief-title"><h3>Competition Context</h3><span class="sports-brief-count">current table</span></div>' + sportsContextHtml(mod, key) + '</section>';
   if (key === 'nba') html += '<section class="sports-context"><div class="sports-brief-title"><h3>League Leaders</h3><span class="sports-brief-count">' + esc(nbaLeadersCount(mod.leaders)) + '</span></div>' + nbaLeadersHtml(mod, Date.now()) + '</section>';
@@ -15099,7 +15100,7 @@ function sportsDigestItems(d, nowMs) {
   (nba.matches || []).forEach(function (m) {
     if (cupRound(m) || !sportsIsFollowedMatch(m, followed)) return;
     if (m.status === 'SCHEDULED' && within(m.utcDate, nowMs, nowMs + ahead)) {
-      var k = m.market, line = nf.current && k && k.pHome != null ? sportsShortTeam(m.home) + ' ' + Math.round(k.pHome * 100) + '% · ' + sportsShortTeam(m.away) + ' ' + (100 - Math.round(k.pHome * 100)) + '% (' + (k.details || 'bookmaker') + ')' : '';
+      var k = m.market, split = SportsTrust.pregameQuote(m, nba, nowMs) && SportsTrust.probability(k.pHome) && SportsForecast.prices(m), line = split ? sportsShortTeam(m.home) + ' ' + split.home + '% · ' + sportsShortTeam(m.away) + ' ' + split.away + '% (' + (k.details || 'bookmaker') + ')' : '';
       today.push({ at: m.utcDate, tag: 'NBA', text: m.away + ' at ' + m.home + (m.stage === 'preseason' ? ' (preseason)' : ''), sub: sportsDate(m.utcDate) + (line ? ' · ' + line : '')+checked(nf) });
     }
     if (m.status === 'FINISHED' && within(m.utcDate, nowMs - back, nowMs) && m.score && m.score.home != null) {
@@ -15120,7 +15121,7 @@ function sportsDigestItems(d, nowMs) {
   (tennis.followed || []).forEach(function (p) {
     var who = (p.filipino ? '🇵🇭 ' : '') + p.name;
     if (p.live) (tf.live ? today : lastReported).push({ at: p.live.date, tag: tf.live ? 'LIVE' : 'LAST SEEN', text: who + ' vs ' + p.live.opponent + (p.live.score ? ' · '+(tf.live ? '' : 'last reported score ')+p.live.score : ''), sub: p.live.event + ', ' + p.live.round+checked(tf) });
-    else if (p.next && within(p.next.date, nowMs, nowMs + 36 * 3600000)) today.push({ at: p.next.date, tag: 'TENNIS', text: who + ' vs ' + p.next.opponent + tennisRankTxt(p.next.oppRank), sub: sportsDate(p.next.date) + ' · ' + p.next.event + ', ' + p.next.round + (tf.current && p.next.proj ? ' · model ' + (p.next.proj.pct >= 50 ? 'favours ' + p.name.split(' ').pop() + ' ' + p.next.proj.pct : 'favours opponent ' + (100 - p.next.proj.pct)) + '%' : '')+checked(tf) });
+    else if (p.next && within(p.next.date, nowMs, nowMs + 36 * 3600000)) today.push({ at: p.next.date, tag: 'TENNIS', text: who + ' vs ' + p.next.opponent + tennisRankTxt(p.next.oppRank), sub: sportsDate(p.next.date) + ' · ' + p.next.event + ', ' + p.next.round + (tf.current && p.next.proj && Date.parse(p.next.date) > nowMs ? ' · model ' + (p.next.proj.pct >= 50 ? 'favours ' + p.name.split(' ').pop() + ' ' + p.next.proj.pct : 'favours opponent ' + (100 - p.next.proj.pct)) + '%' : '')+checked(tf) });
     var last = (p.recent || [])[0];
     if (last && within(last.date, nowMs - 48 * 3600000, nowMs)) overnight.push({ at: last.date, tag: 'TENNIS', text: who + (last.won ? ' beat ' : ' lost to ') + last.opponent + tennisRankTxt(last.oppRank) + ' ' + (last.score || ''), sub: last.event + ', ' + last.round+checked(tf) });
   });

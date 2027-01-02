@@ -17,6 +17,7 @@ import {
   buildNbaBracket,
   nbaSeasonYear,
   buildNbaJournal,
+  recoverNbaPairs,
   updateTennisJournal,
   tennisFeedMatches,
   combatRecord,
@@ -685,17 +686,17 @@ test('bookmaker odds become margin-free chances; the closing line is scored like
   var g = { id: 'g', status: 'SCHEDULED', home: 'Orlando Magic', away: 'Atlanta Hawks', utcDate: '2026-11-01T00:00:00Z', market: mk,
     projection: { favorite: 'Orlando Magic', tag: 'Moderate edge', modelVersion: 'v', probs: { home: 0.66, away: 0.34 } } };
   var j1 = buildNbaJournal(null, [g], '2026-10-30T00:00:00Z');
-  g.market = Object.assign({}, mk, { pHome: 0.6 });
+  g.market = Object.assign({}, mk, { pHome: 0.6, observedAt: '2026-10-31T00:00:00Z' });
   var j2 = buildNbaJournal(j1, [g], '2026-10-31T00:00:00Z');
   assert.equal(j2.preds.g.mktHome, 0.6); assert.equal(j2.preds.g.pHome, 0.66);
   var done = Object.assign({}, g, { status: 'FINISHED', score: { home: 90, away: 100 } });
   var j3 = buildNbaJournal(j2, [done], '2026-11-01T05:00:00Z');
   assert.equal(j3.preds.g.brier, 0.4356); assert.equal(j3.preds.g.mktBrier, 0.36);
-  assert.deepEqual(j3.stats.market, { n: 1, modelBrier: 0.4356, marketBrier: 0.36, modelCorrect: 0, marketCorrect: 0 });
+  assert.deepEqual(j3.stats.market, { n: 1, modelBrier: 0.4356, marketBrier: 0.36, favorites: 1, modelCorrect: 0, marketCorrect: 0 });
 });
 
 test('NBA freezes bookmaker observations at tip-off and excludes unverified legacy quote timing',()=>{
-  const g={id:'g',status:'SCHEDULED',home:'H',away:'A',utcDate:'2026-10-13T10:00:00Z',market:{pHome:0.6},projection:{favorite:'H',tag:'Moderate lean',probs:{home:0.7,away:0.3}}};
+  const g={id:'g',status:'SCHEDULED',home:'H',away:'A',utcDate:'2026-10-13T10:00:00Z',market:{pHome:0.6,observedAt:'2026-10-13T09:00:00Z'},projection:{favorite:'H',tag:'Moderate lean',probs:{home:0.7,away:0.3}}};
   const pre=buildNbaJournal(null,[g],'2026-10-13T09:00:00Z');
   for(const now of ['2026-10-13T10:00:00Z','2026-10-13T11:00:00Z']){
     const after=buildNbaJournal(pre,[{...g,market:{pHome:0.99}}],now);assert.equal(after.preds.g.mktHome,0.6);assert.equal(after.preds.g.mktSeenAt,'2026-10-13T09:00:00Z');
@@ -705,7 +706,7 @@ test('NBA freezes bookmaker observations at tip-off and excludes unverified lega
   const scored=buildNbaJournal(legacy,[done],'2026-10-13T12:00:00Z');assert.equal(scored.stats.resolved,1);assert.equal(scored.stats.market,null);
 });
 test('the last forecast inside a day of tip-off is scored beside the first pick, which never moves',()=>{
-  const tip='2026-12-10T18:00:00Z',g=(p,more)=>({id:'g',status:'SCHEDULED',home:'H',away:'A',utcDate:tip,market:{pHome:0.4},projection:{favorite:p>=.55?'H':p<=.45?'A':null,tag:'x',probs:{home:p,away:1-p}},...more});
+  const tip='2026-12-10T18:00:00Z',g=(p,more)=>({id:'g',status:'SCHEDULED',home:'H',away:'A',utcDate:tip,market:{pHome:0.4,observedAt:'2026-12-10T07:00:00Z'},projection:{favorite:p>=.55?'H':p<=.45?'A':null,tag:'x',probs:{home:p,away:1-p}},...more});
   const over={status:'FINISHED',score:{home:100,away:101}};
   let j=buildNbaJournal(null,[g(.7)],'2026-12-01T00:00:00Z');assert.equal(j.preds.g.gdHome,undefined,'nine days out is not game day');
   j=buildNbaJournal(j,[g(.6)],'2026-12-10T01:00:00Z');assert.equal(j.preds.g.gdHome,.6);
@@ -713,7 +714,7 @@ test('the last forecast inside a day of tip-off is scored beside the first pick,
   j=buildNbaJournal(j,[g(.9)],tip);assert.equal(j.preds.g.gdHome,.42,'nothing at or after tip-off');
   const done=buildNbaJournal(j,[g(.9,over)],'2026-12-10T23:00:00Z');
   assert.equal(done.preds.g.pHome,.7);assert.equal(done.preds.g.correct,false);
-  assert.deepEqual(done.stats.gameDay,{n:1,picks:1,correct:1,firstCorrect:0,quoted:1,marketCorrect:1,brier:.1764});
+  assert.deepEqual(done.stats.gameDay,{n:1,picks:1,correct:1,firstCorrect:0,quoted:1,marketCorrect:1,brier:.1764,legacy:0,paired:{n:1,firstBrier:.49,formBrier:.1764,marketBrier:.16,firstCorrect:0,formCorrect:1}});
   // It became a toss-up: no pick, Brier only.
   const toss=buildNbaJournal(buildNbaJournal(j,[g(.51)],'2026-12-10T12:00:00Z'),[g(.9,over)],'2026-12-10T23:00:00Z').stats.gameDay;
   assert.deepEqual([toss.n,toss.picks,toss.correct,toss.brier],[1,0,0,.2601]);
@@ -872,4 +873,122 @@ test('tennis journal failures cannot reset the saved history or publish unpersis
 test('combat audit exclusions survive the shared/public module summary',()=>{
   const stats={scored:4,favouritesWon:3,brier:0.2,unverifiedResults:7,timingExcluded:2,noWinner:1,recent:[]};
   assert.deepEqual(combatRecord(stats),{scored:4,favouritesWon:3,brier:0.2,unverifiedResults:7,timingExcluded:2,noWinner:1});
+});
+
+const trialTime = h => new Date(Date.UTC(2027, 0, 10, h)).toISOString();
+const trialGame = (p, q, at = 12) => ({
+  id:'trial', home:'A', away:'B', status:'SCHEDULED', stage:'regular-season', utcDate:trialTime(18),
+  projection:{ modelVersion:'nba-form-v1', favorite:p >= .55 ? 'A' : p <= .45 ? 'B' : null, tag:'Watch only', probs:{home:p,away:1-p} },
+  market:q == null ? null : {pHome:q, observedAt:trialTime(at)}
+});
+const trialFinal = { ...trialGame(.6), status:'FINISHED', score:{home:98, away:90} };
+const trialHistory = [1,2,3].map(i => ({ ...trialFinal, id:'past'+i, utcDate:trialTime(-48*i) }));
+const grade = prior => buildNbaJournal(prior, [trialFinal], trialTime(22));
+const observe = (prior, p, q, at=12) => buildNbaJournal(prior, [...trialHistory, trialGame(p,q,at)], trialTime(at));
+
+test('a quote from a different refresh never follows a changed game-day forecast', () => {
+  const first = observe(null,.7,.62,2);
+  const updated = observe(first,.39,null,12);
+  const {stats, preds} = grade(updated);
+  assert.equal(preds.trial.pHome,.7);
+  assert.equal(stats.market.marketBrier,.1444);
+  assert.equal(stats.gameDay.quoted,0);
+  assert.equal(stats.gameDay.paired.n,0);
+  assert.equal(stats.trial.n,1);
+  assert.equal(stats.trial.form.brier,.3721);
+  assert.equal(stats.trial.market.n,0);
+  assert.equal(stats.gameDay.correct,0);
+  const tied = grade(observe(first,.39,.5));
+  assert.equal(tied.stats.market.n,1);
+  assert.equal(tied.stats.market.favorites,0);
+  assert.equal(tied.stats.gameDay.quoted,0);
+  assert.equal(tied.stats.gameDay.paired.marketBrier,.25);
+  assert.equal(tied.stats.trial.market.n,1);
+  const late = buildNbaJournal(first,[trialGame(.62,.9,19)],trialTime(13));
+  assert.equal(grade(late).stats.gameDay.quoted,0);
+  assert.equal(late.preds.trial.mktHome,.62);
+  const absent = grade(first);
+  delete absent.preds.trial.gdSeenAt;
+  assert.equal(grade(absent).stats.gameDay,null);
+  const historical = grade(first);
+  delete historical.preds.trial.gdSnapshot;
+  historical.preds.trial.mktSeenAt = trialTime(10);
+  assert.equal(grade(historical).stats.gameDay.quoted,0);
+  assert.equal(grade(historical).stats.trial.n,0);
+});
+
+test('all-toss games contribute probabilities without creating fictitious first picks', () => {
+  const first = observe(null,.53,.7);
+  const s = grade(first).stats;
+  assert.equal(s.resolved,0);
+  assert.equal(s.gameDay.picks,0);
+  assert.equal(s.gameDay.n,1);
+  assert.equal(s.gameDay.brier,.2209);
+  assert.equal(s.trial.n,1);
+  assert.equal(s.trial.form.picks,0);
+  assert.equal(s.trial.form.brier,.2209);
+  assert.equal(s.trial.margin.brier,Math.round((1/(1+Math.exp(-(48/11+2)/8))-1)**2*1e4)/1e4);
+  assert.equal(grade(observe(first,.72,.68,15)).stats.accuracy,100);
+  const moved = buildNbaJournal(first,[{...trialFinal,utcDate:trialTime(50)}],trialTime(56));
+  assert.equal(moved.stats.trial.n,0);
+  assert.equal(moved.stats.gameDay,null);
+});
+
+test('trial freezes its first 300 forward pairs across archive rollover', () => {
+  const base = grade(observe(null,.55,.64)).preds.trial;
+  const preds = {};
+  for (let i=0;i<820;i++) {
+    const at = h => trialTime(i*24+h);
+    preds[i] = {...base,id:String(i),firstSeen:at(12),utcDate:at(18),finalTip:at(18),
+      gdSeenAt:at(12),mktSeenAt:at(12),resolvedAt:at(22),
+      gdSnapshot:JSON.stringify({...JSON.parse(base.gdSnapshot),tip:at(18),quoteAt:at(12),margin:i<300?.8:.1})};
+  }
+  const j=buildNbaJournal({preds},[],trialTime(20000));
+  assert.equal(j.stats.trial.n,300);
+  assert.equal(j.stats.trial.margin.brier,.04);
+  assert.equal(j.stats.trial.decision,'review');
+  assert.equal(j.stats.trial.market.n,300);
+  assert.equal(j.stats.gameDay.n,820);
+  const oneMissing = {...preds[0],gdSnapshot:JSON.stringify({...JSON.parse(preds[0].gdSnapshot),margin:null})};
+  const incomplete = buildNbaJournal({preds:{...preds,0:oneMissing}},[],trialTime(20000));
+  assert.equal(incomplete.stats.trial.eligible,301);
+  assert.equal(incomplete.stats.trial.decision,'extend');
+  assert.ok(j.archive.startsWith('gz1:'));
+
+  assert.deepEqual(buildNbaJournal(j,[],trialTime(20010)).stats,j.stats);
+});
+
+test('tennis athlete ids survive abbreviation, reversal and ambiguous missing ids',()=>{
+  const players=[{name:'Alice Smith',athleteId:'1'},{name:'Bob Doe',athleteId:'2'}];
+  const m={id:'t1',players,date:trialTime(15),status:'SCHEDULED',proj:{a:.7,tag:'Moderate',favorite:'Alice Smith',favPct:70}};
+  const prior=buildTennisJournal(null,[m],trialTime(9));
+  const end = (a,prev=prior) => buildTennisJournal(prev,[{...m,status:'FINISHED',players:[players[1],{...a,winner:true}]}],trialTime(20));
+  const unknown=end({name:'A. Smith',shortOnly:true});
+  assert.equal(unknown.stats.identityUnverified,1);
+  assert.equal(unknown.stats.notPlayed,0);
+  const verified=end({name:'A. Smith',athleteId:'1'},unknown);
+  assert.equal(verified.stats.identityUnverified,0);
+  assert.equal(verified.stats.accuracy,100);
+  assert.equal(verified.preds.t1.winner,'Alice Smith');
+  assert.equal(end({name:'Alice Smith',athleteId:'3'}).stats.notPlayed,1);
+});
+
+test('historical pairing verifies each archived quote and never seeds the forward trial',async()=>{
+  const old=grade(observe(null,.69,.31));
+  const p=old.preds.trial;
+  delete p.gdSnapshot;
+  p.mktSeenAt=trialTime(17);
+  const db={collection:()=>({doc:k=>k}),getAll:async()=>[{data:()=>({modules:{nba:{
+    refreshStatus:'ok',lastSuccessfulAt:trialTime(12),matches:[trialGame(.69,.67)]}}})}]};
+  const prior=await recoverNbaPairs(db,old,{refreshStatus:'ok',matches:[trialFinal]});
+  const s=grade(prior).stats;
+  assert.equal(p.gdSnapshot,undefined);
+  assert.equal(s.trial.n,0);
+  assert.equal(s.gameDay.legacy,1);
+  assert.equal(s.gameDay.marketCorrect,1);
+  assert.equal(s.gameDay.paired.marketBrier,.1089);
+  assert.equal(s.market.marketCorrect,0);
+  const different={...old,preds:{trial:{...p,gdHome:.55}}};
+  assert.equal(grade(await recoverNbaPairs(db,different)).stats.gameDay.quoted,0);
+  assert.equal(await recoverNbaPairs({},Object.assign(prior,{pairedHistory:true})),prior);
 });

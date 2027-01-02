@@ -461,10 +461,12 @@ means no estimate, rather than an invented 50/50 opponent.
 
 These are heuristic estimates, not calibrated forecasts. Injuries and confirmed
 lineups are displayed separately and do not change the model. No LLM API is used.
-The `sports-nba-journal` locks non-toss-up predictions before tip-off and scores
-only those locks against completed games, recording accuracy, Brier score and
-log loss. Historical results are never graded with today's form. At a season
-restart the projection panel waits until enough recent form exists.
+The NBA journal preserves the first directional pick and the last game-day
+estimate, including toss-ups for probability scoring. Both Sports pages show
+matched bookmaker comparisons, a prospective 300-game margin trial and
+Moderate and Strong tennis picks with their coverage. See
+[Sports scoring and checks](sports/TRUST.md) for the timing and archive rules.
+Run `npm --prefix sports test` to test locally.
 
 ## Model API generation
 

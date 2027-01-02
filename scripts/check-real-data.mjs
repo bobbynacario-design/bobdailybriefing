@@ -11,6 +11,7 @@
 // Ask answers from the last day against the records they cite (lib/ and
 // functions/ask-daybook.js). Exit code 1 when a check fails.
 
+import {decodeArchive} from '../sports/forecast-archive.js';
 import {existsSync, readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
@@ -702,15 +703,73 @@ if (notesDoc) {
   const nba = await get(COLL, 'sports-nba-journal'), shown = sports && sports.modules && sports.modules.nba && sports.modules.nba.projectionJournal;
   if (!nba || !shown) warn('Sports: NBA record', 'nothing stored yet');
   else {
-    const packed = JSON.parse(nba.archive || '[]').map((c) => ({id: c[0], home: c[1], away: c[2], favorite: c[4], firstSeen: c[6], utcDate: c[7], gdHome: c[11], winner: c[13]}));
-    const live = Object.values(nba.preds || {}).filter((p) => p.resolved), rows = live.concat(packed).filter((p) => p.firstSeen < p.utcDate);
-    const right = rows.filter((p) => p.favorite === p.winner).length, twice = live.length + packed.length - new Set(live.concat(packed).map((p) => p.id)).size;
-    const pick = (p) => (p.gdHome >= 0.55 ? p.home : p.gdHome <= 0.45 ? p.away : null), last = rows.filter((p) => p.gdHome != null && pick(p)), gd = shown.gameDay || {picks: 0, correct: 0};
-    const lastRight = last.filter((p) => pick(p) === p.winner).length;
-    check('Sports: the NBA record matches a count by hand over every stored game', !twice && shown.resolved === rows.length && shown.accuracy === Math.round(right / rows.length * 100) && gd.picks === last.length && gd.correct === lastRight,
-      'by hand ' + rows.length + ' scored, first pick right ' + right + ', last forecast ' + lastRight + ' of ' + last.length + ' · shown ' + shown.resolved + ', ' + shown.accuracy + '%, ' + gd.correct + ' of ' + gd.picks + ' · ' + live.length + ' as rows, ' + packed.length + ' packed' + (twice ? '; ' + twice + ' counted twice' : ''));
+    const packed = decodeArchive(nba.archive).map(c => ({
+      id:c[0], home:c[1], away:c[2], favorite:c[4], firstSeen:c[6], utcDate:c[7],
+      mktHome:c[9], mktSeenAt:c[10], gdHome:c[11], gdSeenAt:c[12], winner:c[13],
+      gdSnapshot:c[15], finalTip:c[16], archived:true
+    }));
+    const live = Object.values(nba.preds || {}).filter(p => p.resolved), all = live.concat(packed);
+    const twice = all.length - new Set(all.map(p => p.id)).size;
+    const rows = all.filter(p => Date.parse(p.firstSeen) < Date.parse(p.utcDate) &&
+      Date.parse(p.firstSeen) < Date.parse(p.finalTip || p.utcDate));
+    const first = rows.filter(p => p.favorite), right = first.filter(p => p.favorite === p.winner).length;
+    const gd = shown.gameDay || {};
+    const losses = [], quoteLosses = [];
+    let picks = 0, correct = 0, quoted = 0, bookRight = 0, formRight = 0, firstRight = 0, trial = 0;
+    for (const p of rows) {
+      const seen = Date.parse(p.gdSeenAt), tip = Date.parse(p.finalTip || p.utcDate);
+      const meta = p.gdSnapshot ? JSON.parse(p.gdSnapshot) : null;
+      const inWindow = t => seen < t && t - seen <= 86400000;
+      if (!Number.isFinite(p.gdHome) || p.gdHome < 0 || p.gdHome > 1 || !inWindow(tip) ||
+          seen < Date.parse(p.firstSeen) || (meta && !inWindow(Date.parse(meta.tip)))) continue;
+      const y = Number(p.winner === p.home);
+      losses.push((p.gdHome - y) ** 2);
+      if (meta?.trial === 'margin-45d-v1' && meta.version === 'nba-form-v1' && Number.isFinite(meta.margin)) trial++;
+      const picked = meta ? meta.pick : p.gdHome >= .55 ? p.home : p.gdHome <= .45 ? p.away : null;
+      if (picked && p.favorite) { picks++; correct += Number(picked === p.winner); }
+      const price = meta ? meta.quote : p.mktHome, time = Date.parse(meta ? meta.quoteAt : p.mktSeenAt);
+      if (!p.favorite || !Number.isFinite(price) || price < 0 || price > 1 ||
+          !(time < tip && Math.abs(time - seen) < 60000) ||
+          (meta ? !(time < Date.parse(meta.tip)) : !p.archived && p.mktBrier == null)) continue;
+      quoteLosses.push((price - y) ** 2);
+      if (picked && price !== .5) {
+        quoted++;
+        bookRight += Number((price > .5 ? p.home : p.away) === p.winner);
+        formRight += Number(picked === p.winner);
+        firstRight += Number(p.favorite === p.winner);
+      }
+    }
+    const meanLoss = a => a.length ? Math.round(a.reduce((s,v) => s+v,0) * 1e4 / a.length) / 1e4 : null;
+    check('Sports: the NBA record matches a count by hand over every stored game',
+      !twice && shown.resolved === first.length && shown.accuracy === (first.length ? Math.round(right / first.length * 100) : null) &&
+      (gd.picks || 0) === picks && (gd.correct || 0) === correct && (gd.n || 0) === losses.length,
+      'by hand ' + first.length + ' first picks, ' + right + ' right, game day ' + correct + '/' + picks +
+      ' · ' + live.length + ' rows, ' + packed.length + ' packed · ' + twice + ' duplicates');
+    if (shown.trial) {
+      check('Sports: game-day timing, paired quotes and trial count agree',
+        (gd.brier ?? null) === meanLoss(losses) && (gd.paired?.n || 0) === quoteLosses.length &&
+        (gd.paired?.marketBrier ?? null) === meanLoss(quoteLosses) && (gd.quoted || 0) === quoted &&
+        (gd.marketCorrect || 0) === bookRight && (gd.paired?.firstCorrect || 0) === firstRight &&
+        (gd.paired?.formCorrect || 0) === formRight && shown.trial.n === Math.min(300, trial),
+        losses.length + ' forecasts, ' + quoteLosses.length + ' matched prices, ' + quoted + ' directional, ' + trial + ' forward pairs');
+    }
     const [kb, entries] = size(nba);
     check('Sports: the NBA record is clear of the database limits', kb < 800 && entries < 32000, kb + ' of 1,024 KB, about ' + entries + ' of 40,000 index entries');
+  }
+  const combat = await get(COLL, 'sports-combat-journal');
+  if (combat) {
+    const bouts = Object.values(combat.fights || {}).concat(decodeArchive(combat.archive));
+    const played = bouts.filter(r => r.settlementConfirmed && r.preFightVerified && r.winner &&
+      !r.void && r.winnerPct != null && r.pct && r.names.includes(r.winner));
+    const prices = played.map(r => ({p:r.pFirst ?? r.pct[0] / (r.pct[0] + r.pct[1]), y:Number(r.names[0] === r.winner)}))
+      .filter(r => Number.isFinite(r.p) && r.p !== .5);
+    const rec = sports?.modules?.combat?.record;
+    const score = prices.length ? Math.round(1e4 * prices.reduce((a,r) => a + (r.p - r.y) ** 2, 0) / prices.length) / 1e4 : null;
+    if (rec?.bySport) check('Sports: combat prices and archived outcomes match',
+      new Set(bouts.map(r => r.id)).size === bouts.length && rec.scored === prices.length && rec.brier === score &&
+      rec.favouritesWon === prices.filter(r => (r.p > .5) === !!r.y).length, prices.length + ' scored, Brier ' + score);
+    const [kb, entries] = size(combat);
+    check('Sports: combat journal has storage headroom', kb < 800 && entries < 32000, kb + ' KB, about ' + entries + ' index entries');
   }
   const total = (d, k) => { const m = d && d.modules && d.modules[k]; return k === 'combat' ? m && m.record && m.record.scored : m && m.projectionJournal && m.projectionJournal.resolved; };
   const earlier = (await Promise.all([1, 2, 3].map((n) => get(COLL, 'sports-' + day(n))))).find(Boolean);

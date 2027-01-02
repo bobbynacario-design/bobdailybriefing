@@ -22,6 +22,8 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import { dirname, join } from 'path';
 import { initializeApp, cert, applicationDefault } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { encodeArchive, decodeArchive } from './forecast-archive.js';
+import { marginModel, captureGameDay, evaluateGameDay, onGameDay, sameQuote } from './nba-evaluation.js';
 import { buildNbaProjections } from './nba-projections.js';
 import '../lib/sports-trust-core.js';
 const Trust=globalThis.SportsTrust;
@@ -1486,11 +1488,6 @@ function nbaMatchWinner(match) {
 function collectNbaMatches(mod) {
   return ((mod && mod.matches) || []).filter(function (m) { return m && m.id; });
 }
-// A forecast seen in the last day before tip-off counts as the game-day one.
-var NBA_GAME_DAY_MS = 24 * 3600000;
-function onNbaGameDay(seenAt, tipAt) { return Trust.before(seenAt, tipAt) && Date.parse(tipAt) - Date.parse(seenAt) <= NBA_GAME_DAY_MS; }
-// The model's pick at a home chance; under 55% either way is too close to call.
-function nbaPick(pHome, row) { return pHome >= 0.55 ? row.home : pHome <= 0.45 ? row.away : null; }
 function brierOf(p, happened) { p = Math.max(0.01, Math.min(0.99, p)); return Math.round(Math.pow(p - happened, 2) * 1e4) / 1e4; }
 function scoreNbaRow(pr, winner) {
   var outcomeHome = winner === pr.home ? 1 : 0, pHome = Math.max(0.01, Math.min(0.99, pr.pHome));
@@ -1508,10 +1505,11 @@ function scoreNbaRow(pr, winner) {
 // out again on reading.
 var JOURNAL_ROWS_KEPT = 500;
 function packRows(rows, cols) {
-  return JSON.stringify(rows.map(function (p) { return cols.map(function (k) { return p[k] == null ? null : p[k]; }); }));
+  const cells = rows.map(p => cols.map(k => p[k] ?? null));
+  return cols === NBA_ARCHIVE_COLS ? encodeArchive(cells) : JSON.stringify(cells);
 }
 function unpackRows(text, cols) {
-  return (text ? JSON.parse(text) : []).map(function (cells) {
+  return decodeArchive(text).map(function (cells) {
     var p = {};
     cols.forEach(function (k, i) { if (cells[i] != null) p[k] = cells[i]; });
     return p;
@@ -1524,7 +1522,7 @@ function splitJournal(live) {
   scored.slice(0, JOURNAL_ROWS_KEPT).forEach(function (p) { keep[p.id] = p; });
   return { keep: keep, older: scored.slice(JOURNAL_ROWS_KEPT) };
 }
-var NBA_ARCHIVE_COLS = ['id', 'home', 'away', 'pHome', 'favorite', 'tag', 'firstSeen', 'utcDate', 'modelVersion', 'mktHome', 'mktSeenAt', 'gdHome', 'gdSeenAt', 'winner', 'resolvedAt'];
+var NBA_ARCHIVE_COLS = ['id', 'home', 'away', 'pHome', 'favorite', 'tag', 'firstSeen', 'utcDate', 'modelVersion', 'mktHome', 'mktSeenAt', 'gdHome', 'gdSeenAt', 'winner', 'resolvedAt', 'gdSnapshot', 'finalTip'];
 function packNbaRows(rows) {
   // A quote that was not scored at the time must not be scored later.
   return packRows(rows.map(function (p) { return p.mktBrier == null ? Object.assign({}, p, { mktHome: null, mktSeenAt: null }) : p; }), NBA_ARCHIVE_COLS);
@@ -1537,61 +1535,59 @@ function unpackNbaRows(text) {
     return p;
   });
 }
-// The last forecast before tip-off beside the first pick and the bookmaker, on
-// the same games. A game that had become too close to call counts in Brier only.
-function nbaGameDayStats(resolved) {
-  var seen = resolved.filter(function (p) { return Trust.probability(p.gdHome); });
-  if (!seen.length) return null;
-  var picks = seen.filter(function (p) { return nbaPick(p.gdHome, p); });
-  var quoted = picks.filter(function (p) { return p.mktBrier != null && p.mktHome !== 0.5; });
-  function right(list, team) { return list.filter(function (p) { return team(p) === p.winner; }).length; }
-  return { n: seen.length, picks: picks.length, correct: right(picks, function (p) { return nbaPick(p.gdHome, p); }),
-    firstCorrect: right(picks, function (p) { return p.favorite; }), quoted: quoted.length,
-    marketCorrect: right(quoted, function (p) { return p.mktHome > 0.5 ? p.home : p.away; }),
-    brier: Math.round(seen.reduce(function (a, p) { return a + brierOf(p.gdHome, p.winner === p.home ? 1 : 0); }, 0) / seen.length * 1e4) / 1e4 };
-}
 function buildNbaJournal(prior, matches, nowIso) {
+  const estimate = marginModel(matches || [], Date.parse(nowIso));
   var preds = {}, archived = unpackNbaRows(prior && prior.archive), inArchive = {};
   archived.forEach(function (p) { inArchive[p.id] = true; });
   var priorPreds = (prior && prior.preds) || {};
   Object.keys(priorPreds).forEach(function (k) { preds[k] = Object.assign({}, priorPreds[k]); });
   (matches || []).forEach(function (m) {
     var finished = m.status === 'FINISHED';
-    // Toss-ups (favorite:null) are never locked — grading "no pick" as a miss
-    // would silently deflate accuracy for exactly the games the model is
-    // honestly unsure about.
-    if (!preds[m.id] && !inArchive[m.id] && m.status === 'SCHEDULED' && Trust.before(nowIso,m.utcDate) && m.projection && m.projection.favorite && Trust.probability(m.projection.probs?.home) && Trust.probability(m.projection.probs?.away)) {
-      preds[m.id] = {
+    const scheduled = m.status === 'SCHEDULED' && Trust.before(nowIso, m.utcDate);
+    const projection = m.projection;
+    let pr = preds[m.id];
+    if (pr && (pr.resolved || pr.home !== m.home || pr.away !== m.away)) return;
+    // Start a probability-only record within 24 hours even when neither side
+    // is favored. Its first directional pick, if one arrives, is immutable.
+    if (scheduled && !inArchive[m.id] && (!pr || !pr.favorite) &&
+        (projection?.favorite || onGameDay(nowIso, m.utcDate)) &&
+        Trust.probability(projection?.probs?.home) && Trust.probability(projection?.probs?.away) &&
+        (!pr || projection.favorite)) {
+      pr = preds[m.id] = {
+        ...(pr?.mktSeenAt ? { mktHome:pr.mktHome, mktSeenAt:pr.mktSeenAt, marketTimingVerified:true } : {}),
         id: m.id, home: m.home, away: m.away,
-        pHome: m.projection.probs.home, favorite: m.projection.favorite,
-        favPct: Math.round(Math.max(m.projection.probs.home, m.projection.probs.away) * 100),
-        tag: m.projection.tag, firstSeen: nowIso, utcDate: m.utcDate, modelVersion: m.projection.modelVersion, resolved: false
+        pHome: projection.probs.home, favorite: projection.favorite || null,
+        favPct: Math.round(Math.max(projection.probs.home, projection.probs.away) * 100),
+        tag: projection.tag, firstSeen: nowIso, utcDate: m.utcDate, modelVersion: projection.modelVersion, resolved: false
       };
     }
-    // The market's chance is refreshed until tip-off, so it ends as the
-    // closing line; the model's lock never moves.
-    var pr=preds[m.id];
-    if(pr && !pr.resolved && m.status==='SCHEDULED' && Trust.before(nowIso,m.utcDate) && m.home===pr.home && m.away===pr.away && m.market && Trust.probability(m.market.pHome)){
-      pr.mktHome=m.market.pHome;pr.mktSeenAt=nowIso;pr.marketTimingVerified=true;
-    }
-    // So is the model's own latest forecast, kept apart from its first pick.
-    if (pr && !pr.resolved && m.status === 'SCHEDULED' && onNbaGameDay(nowIso, m.utcDate) && m.home === pr.home && m.away === pr.away && m.projection && Trust.probability(m.projection.probs?.home)) {
-      pr.gdHome = m.projection.probs.home; pr.gdSeenAt = nowIso;
+    if (pr && scheduled) {
+      // The last observed quote is a separate benchmark from the paired quote.
+      const seen = m.market?.observedAt;
+      if (Trust.probability(m.market?.pHome) && Trust.before(seen, m.utcDate) &&
+          Date.parse(seen) <= Date.parse(nowIso) && !(Date.parse(pr.mktSeenAt) > Date.parse(seen))) {
+        pr.mktHome = m.market.pHome;
+        pr.mktSeenAt = seen;
+        pr.marketTimingVerified = true;
+      }
+      captureGameDay(pr, m, nowIso, estimate);
     }
     if (finished && preds[m.id] && !preds[m.id].resolved) {
       var winner = nbaMatchWinner(m);
       if (winner && Trust.before(preds[m.id].firstSeen,m.utcDate) && m.home===preds[m.id].home && m.away===preds[m.id].away) {
-        var pr = preds[m.id];
+        pr.finalTip = m.utcDate;
         var outcomeHome = scoreNbaRow(pr, winner);
         pr.resolvedAt = nowIso;
         if (Trust.probability(pr.mktHome) && Trust.before(pr.mktSeenAt,m.utcDate)) pr.mktBrier = brierOf(pr.mktHome, outcomeHome);
         // The game moved after that forecast: it was not the game-day one.
-        if (pr.gdSeenAt && !onNbaGameDay(pr.gdSeenAt, m.utcDate)) { delete pr.gdHome; delete pr.gdSeenAt; }
+        if (pr.gdSeenAt && !onGameDay(pr.gdSeenAt, m.utcDate)) { delete pr.gdHome; delete pr.gdSeenAt; delete pr.gdSnapshot; }
       }
     }
   });
   var live = Object.keys(preds).map(function (k) { return preds[k]; }), all = archived.concat(live);
-  var resolved = all.filter(function (p) { return p.resolved && Trust.before(p.firstSeen,p.utcDate); });
+  const verified = all.filter(p => p.resolved && Trust.before(p.firstSeen, p.utcDate) && Trust.before(p.firstSeen, p.finalTip || p.utcDate));
+  const resolved = verified.filter(p => p.favorite);
+  const evaluation = evaluateGameDay(verified);
   var decisive = resolved.filter(function (p) { return Trust.decisive(p.tag); });
   function acc(list) { return list.length ? Math.round(list.filter(function (p) { return p.correct; }).length / list.length * 100) : null; }
   function mean(list, f) { return list.length ? list.reduce(function (a, p) { return a + f(p); }, 0) / list.length : null; }
@@ -1599,16 +1595,18 @@ function buildNbaJournal(prior, matches, nowIso) {
   var logLoss = mean(resolved, function (p) { return p.logLoss; });
   var byTag = ['Toss-up', 'Watch only', 'Moderate lean', 'Strong lean'].map(function (tag) {
     var l = resolved.filter(function (p) { return Trust.tag(p.tag) === tag; });
-    return { tag: tag, n: l.length, accuracy: acc(l) };
+    return { tag: tag, n: l.length, accuracy: acc(l),
+      expected: l.length ? Math.round(mean(l, p => Math.max(p.pA ?? p.pHome, 1 - (p.pA ?? p.pHome))) * 1000) / 10 : null };
   }).filter(function (r) { return r.n > 0; });
   var recent = resolved.slice().sort(function (a, b) { return String(b.resolvedAt).localeCompare(String(a.resolvedAt)); }).slice(0, 8)
     .map(function (p) { return { home: p.home, away: p.away, favorite: p.favorite, favPct: p.favPct, tag: p.tag, winner: p.winner, correct: p.correct }; });
   var stats = {
     resolved: resolved.length,
-    pending: all.filter(function(p){return !p.resolved && Trust.before(p.firstSeen,p.utcDate);}).length,
+    pending: all.filter(p => !p.resolved && p.favorite && Trust.before(p.firstSeen, p.utcDate)).length,
     timingExcluded:all.filter(function(p){return p.resolved && !Trust.before(p.firstSeen,p.utcDate);}).length,
     accuracy: acc(resolved),
     decisive: decisive.length,
+    decisiveCorrect: decisive.filter(p => p.correct).length,
     decisiveAccuracy: acc(decisive),
     brier: brier == null ? null : Math.round(brier * 1e4) / 1e4,
     baselineBrier: 0.25,
@@ -1618,18 +1616,56 @@ function buildNbaJournal(prior, matches, nowIso) {
     recent: recent,
     // Like for like: both scored on the same games that had odds.
     market: (function () {
-      var both = resolved.filter(function (p) { return p.mktBrier != null && Trust.before(p.mktSeenAt,p.utcDate); });
+      var both = resolved.filter(p => p.mktBrier != null && Trust.probability(p.mktHome) && Trust.before(p.mktSeenAt, p.finalTip || p.utcDate));
+      const favorites = both.filter(p => p.mktHome !== 0.5);
       if (!both.length) return null;
       return { n: both.length, modelBrier: Math.round(mean(both, function (p) { return p.brier; }) * 1e4) / 1e4,
         marketBrier: Math.round(mean(both, function (p) { return p.mktBrier; }) * 1e4) / 1e4,
-        modelCorrect: both.filter(function (p) { return p.correct; }).length,
+        favorites: favorites.length, modelCorrect: favorites.filter(p => p.correct).length,
         marketCorrect: both.filter(function (p) { return p.mktHome !== 0.5 && (p.mktHome > 0.5 ? p.home : p.away) === p.winner; }).length };
     })(),
-    gameDay: nbaGameDayStats(resolved)
+    gameDay: evaluation.gameDay, trial: evaluation.trial
   };
   var split = splitJournal(live);
   return { preds: split.keep, archive: split.older.length ? packNbaRows(archived.concat(split.older)) : (prior && prior.archive) || '', stats: stats, updatedAt: nowIso };
 }
+// One-time upgrade for the old daily reconstruction. The last pre-tip quote
+// is often from a later refresh. Recover only a matching archived observation.
+// Read final times from completed fixtures, never use final form as a forecast.
+export async function recoverNbaPairs(db, prior, current) {
+  if (!db || !prior || prior.pairedHistory) return prior;
+  const older = unpackNbaRows(prior.archive);
+  const preds = Object.fromEntries(Object.entries(prior.preds || {}).map(([k,p]) => [k,{...p}]));
+  const wanted = new Map([...older,...Object.values(preds)].filter(p =>
+    !p.gdSnapshot && p.gdSeenAt && Trust.probability(p.gdHome)).map(p => [p.id,p]));
+  if (!wanted.size) return prior;
+  const days = new Set([...wanted.values()].map(p => phtDateKeyFor(p.gdSeenAt)).filter(Boolean));
+  const refs = [...days].sort().map(day => db.collection(COLL).doc('sports-' + day));
+  const fieldMask = ['matches','lastSuccessfulAt','fallback','refreshStatus'].map(k => 'modules.nba.' + k);
+  const inspect = lane => {
+    if (!lane || lane.fallback || lane.refreshStatus !== 'ok') return;
+    for (const m of lane.matches || []) {
+      const p = wanted.get(m.id);
+      if (!p || p.home !== m.home || p.away !== m.away) continue;
+      if (m.status === 'FINISHED' && nbaMatchWinner(m) === p.winner && Trust.before(p.firstSeen,m.utcDate)) {
+        p.finalTip = m.utcDate;
+      } else if (m.status === 'SCHEDULED' && m.projection?.probs?.home === p.gdHome &&
+                 onGameDay(p.gdSeenAt, m.utcDate) && sameQuote(p.gdSeenAt, lane.lastSuccessfulAt, m.utcDate)) {
+        const q = m.market;
+        const matched = Trust.probability(q?.pHome) && sameQuote(p.gdSeenAt,q.observedAt,m.utcDate);
+        p.gdSnapshot = JSON.stringify({ historical:true, tip:m.utcDate, version:m.projection.modelVersion,
+          pick:m.projection.favorite || null, quote:matched ? q.pHome : null, quoteAt:matched ? q.observedAt : null });
+      }
+    }
+  };
+  for (let i=0; i<refs.length; i+=10) {
+    const batch = await db.getAll(...refs.slice(i,i+10), {fieldMask});
+    for (const doc of batch) inspect(doc.data()?.modules?.nba);
+  }
+  inspect(current);
+  return {...prior, preds, archive:older.length ? packNbaRows(older) : ''};
+}
+
 async function updateNbaJournal(db, module, dryRun) {
   var nowIso = new Date().toISOString();
   var matches = collectNbaMatches(module);
@@ -1640,12 +1676,21 @@ async function updateNbaJournal(db, module, dryRun) {
       if (snap.exists) prior = snap.data() || null;
     } catch (e) { throw new Error('NBA journal unavailable; retaining prior snapshot: ' + (e.message || e)); }
   }
+  prior = await recoverNbaPairs(db, prior, module);
   var journal = buildNbaJournal(prior, matches, nowIso);
+  journal.pairedHistory = true;
   if (db && !dryRun) {
     try { await db.collection(COLL).doc('sports-nba-journal').set(journal); }
     catch (e) { throw new Error('NBA journal write failed; retaining prior snapshot: ' + (e.message || e)); }
   }
-  module.projectionJournal = journal.stats; // compact stats only in the daily doc
+  module.projectionJournal = journal.stats;
+  for (const match of module.upcoming || []) {
+    const p = journal.preds[match.id];
+    if (p && !p.resolved && p.home === match.home && p.away === match.away && p.favorite) {
+      match.firstPick = { team: p.favorite, pct: p.favPct, at: p.firstSeen };
+      if (p.gdSeenAt && onGameDay(p.gdSeenAt, match.utcDate)) match.gameDayAt = p.gdSeenAt;
+    }
+  }
   console.log('NBA journal: ' + journal.stats.resolved + ' scored, ' + journal.stats.pending + ' pending' +
     (journal.stats.accuracy != null ? ', ' + journal.stats.accuracy + '% overall / ' + (journal.stats.decisiveAccuracy == null ? '—' : journal.stats.decisiveAccuracy + '%') + ' decisive' : '') + '.');
   return journal.stats;
@@ -1912,6 +1957,8 @@ function tennisPlayer(competitor) {
   });
   return {
     name: name,
+    athleteId: ath.id == null ? null : String(ath.id),
+    shortOnly: !ath.displayName,
     seed: competitor.seed == null ? null : competitor.seed,
     winner: competitor.winner === true,
     sets: sets
@@ -2254,7 +2301,7 @@ function buildFollowedPlayers(atpEvents, wtaEvents, follows, atpMap, wtaMap, now
               item.score = tennisScoreLine(m.players, item.won ? idx : 1 - idx);
             } else if (m.status === 'LIVE') {
               item.score = tennisScoreLine(m.players, idx);
-            } else if (me.points && them.points) {
+            } else if (me.points && them.points && Date.parse(m.date) > nowMs) {
               var pr = tennisWinProb(me.points, them.points);
               item.proj = { pct: Math.round(pr * 100), tag: tennisProjTag(pr - 0.5) };
             }
@@ -2376,7 +2423,7 @@ function collectTennisMatches(mod) {
         (draw.rounds || []).forEach(function (r) {
           r.matches.forEach(function (m) {
             if (!m.id || out[m.id]) return;
-            out[m.id] = { id: m.id, tournament: t.name, tier: tk, tour: tour, round: m.round, status: m.status, date:m.date, players: m.players || [], proj: m.proj || null };
+            out[m.id] = { id: m.id, tournament: t.name, tier: tk, tour: tour, surface: t.surface || null, format: tk === 'slam' && tour === 'men' ? 5 : 3, round: m.round, status: m.status, date:m.date, players: m.players || [], proj: m.proj || null };
             order.push(m.id);
           });
         });
@@ -2386,10 +2433,6 @@ function collectTennisMatches(mod) {
   return order.map(function (id) { return out[id]; });
 }
 
-function tennisMatchWinner(players) {
-  var w = (players || []).filter(function (p) { return p.winner; })[0];
-  return w ? w.name : null;
-}
 // Every singles match ESPN sent, on the page or not. The page keeps the last two
 // finished tournaments of a tier: on 1 Nov 2026 Basel, Vienna and Tokyo ended
 // together, Tokyo dropped off, and the pick on its final was never scored.
@@ -2409,12 +2452,24 @@ function tennisFeedMatches(events) {
 function tennisNameKey(name) {
   return String(name || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}]+/u).filter(Boolean).sort().join(' ');
 }
-function tennisPairKey(a, b) { return [tennisNameKey(a), tennisNameKey(b)].sort().join('|'); }
-// A withdrawal puts someone else in the same match slot. The saved pick is then
-// about a match nobody will play; an empty slot (TBD) says nothing yet.
-function tennisReplaced(pick, players) {
-  return (players || []).length === 2 && players.every(function (p) { return p && p.name && !/^TBD$/i.test(p.name); }) &&
-    tennisPairKey(pick.playerA, pick.playerB) !== tennisPairKey(players[0].name, players[1].name);
+// Match by stable identity across name changes and reversed draw order.
+// A shortened name alone cannot establish that a player withdrew.
+function tennisPair(pick, players) {
+  if (players?.length !== 2 || players.some(p => !p?.name || /^TBD$/i.test(p.name))) return 'unknown';
+  const ids = [pick.idA, pick.idB], names = [pick.playerA, pick.playerB];
+  const matches = (i, p) => ids[i] && p.athleteId
+    ? String(ids[i]) === String(p.athleteId)
+    : tennisNameKey(names[i]) === tennisNameKey(p.name);
+  const direct = matches(0, players[0]) && matches(1, players[1]);
+  const reversed = matches(0, players[1]) && matches(1, players[0]);
+  if (direct && reversed) return 'unknown';
+  if (direct || reversed) return direct ? 'same' : 'reversed';
+  if (ids.every(Boolean) && players.every(p => p.athleteId)) return 'changed';
+  const abbreviated = name => tennisNameKey(name).split(' ').some(word => word.length < 2) || !String(name).trim().includes(' ');
+  if (players.some(p => p.shortOnly || abbreviated(p.name)) || names.some(abbreviated)) return 'unknown';
+  // With no ids, treat a possible spelling correction as inconclusive.
+  const sharesName = (a, b) => tennisNameKey(a).split(' ').some(word => tennisNameKey(b).split(' ').includes(word));
+  return players.some(p => !names.some(n => sharesName(n, p.name))) ? 'changed' : 'unknown';
 }
 
 function scoreTennisRow(pr, winner) {
@@ -2427,7 +2482,7 @@ function scoreTennisRow(pr, winner) {
   pr.logLoss = Math.round((-(outcomeA * Math.log(pA) + (1 - outcomeA) * Math.log(1 - pA))) * 1e4) / 1e4;
 }
 // A pick with no start time is archived without one and stays out of the accuracy.
-var TENNIS_ARCHIVE_COLS = ['id', 'tournament', 'tier', 'tour', 'round', 'playerA', 'playerB', 'pA', 'favorite', 'favPct', 'tag', 'firstSeen', 'utcDate', 'winner', 'resolvedAt'];
+var TENNIS_ARCHIVE_COLS = ['id', 'tournament', 'tier', 'tour', 'round', 'playerA', 'playerB', 'pA', 'favorite', 'favPct', 'tag', 'firstSeen', 'utcDate', 'winner', 'resolvedAt', 'idA', 'idB', 'context'];
 function unpackTennisRows(text) {
   return unpackRows(text, TENNIS_ARCHIVE_COLS).map(function (p) { scoreTennisRow(p, p.winner); return p; });
 }
@@ -2439,7 +2494,13 @@ function buildTennisJournal(prior, matches, nowIso) {
   (matches || []).forEach(function (m) {
     var finished = m.status === 'FINISHED';
     var old = preds[m.id];
-    if (old && !old.resolved && tennisReplaced(old, m.players)) {
+    const pairing = old && !old.resolved ? tennisPair(old, m.players) : null;
+    if (pairing === 'unknown') {
+      old.identityUnverified = true;
+      return;
+    }
+    if (pairing) delete old.identityUnverified;
+    if (pairing === 'changed') {
       // Kept as a record of its own, never scored, so the slot is free for a
       // pick on the match that will be played.
       var n = 1;
@@ -2454,17 +2515,21 @@ function buildTennisJournal(prior, matches, nowIso) {
       preds[m.id] = {
         id: m.id, tournament: m.tournament, tier: m.tier, tour: m.tour, round: m.round,
         playerA: (m.players[0] || {}).name, playerB: (m.players[1] || {}).name,
+        idA: m.players[0]?.athleteId || null, idB: m.players[1]?.athleteId || null,
+        context: JSON.stringify({ version: 'tennis-points-v1', surface: m.surface, bestOf: m.format,
+          pointsA: m.players[0]?.points, pointsB: m.players[1]?.points }),
         pA: m.proj.a, favorite: m.proj.favorite, favPct: m.proj.favPct, tag: m.proj.tag,
         firstSeen: nowIso, utcDate:m.date, resolved: false
       };
     }
     var existing=preds[m.id];
     if(existing && !existing.utcDate && m.date)existing.utcDate=m.date;
-    if (finished && existing && !existing.resolved && Trust.before(existing.firstSeen,m.date) &&
-      m.players.length===2 && tennisPairKey(m.players[0].name,m.players[1].name)===tennisPairKey(existing.playerA,existing.playerB)) {
-      var won = tennisNameKey(tennisMatchWinner(m.players));
-      var winner = [existing.playerA,existing.playerB].filter(function(name){return won && tennisNameKey(name)===won;})[0];
-      if (winner) {
+    if (existing && pairing && pairing !== 'changed') {
+      const order = pairing === 'same' ? m.players : [m.players[1], m.players[0]];
+      if (!existing.idA && order[0].athleteId) existing.idA = order[0].athleteId;
+      if (!existing.idB && order[1].athleteId) existing.idB = order[1].athleteId;
+      if (finished && Trust.before(existing.firstSeen,m.date) && order.filter(p => p.winner).length === 1) {
+        const winner = order[0].winner ? existing.playerA : existing.playerB;
         scoreTennisRow(existing, winner);
         existing.resolvedAt = nowIso;
       }
@@ -2479,17 +2544,20 @@ function buildTennisJournal(prior, matches, nowIso) {
   var logLoss = mean(resolved, function (p) { return p.logLoss; });
   var byTag = ['Toss-up', 'Lean', 'Moderate', 'Strong'].map(function (tag) {
     var l = resolved.filter(function (p) { return p.tag === tag; });
-    return { tag: tag, n: l.length, accuracy: acc(l) };
+    return { tag: tag, n: l.length, accuracy: acc(l),
+      expected: l.length ? Math.round(mean(l, p => Math.max(p.pA ?? p.pHome, 1 - (p.pA ?? p.pHome))) * 1000) / 10 : null };
   }).filter(function (r) { return r.n > 0; });
   var recent = resolved.slice().sort(function (a, b) { return String(b.resolvedAt).localeCompare(String(a.resolvedAt)); }).slice(0, 8)
     .map(function (p) { return { tournament: p.tournament, round: p.round, favorite: p.favorite, favPct: p.favPct, tag: p.tag, winner: p.winner, correct: p.correct }; });
   var stats = {
     resolved: resolved.length,
     pending: all.filter(function(p){return !p.resolved && !p.notPlayed && Trust.before(p.firstSeen,p.utcDate);}).length,
+    identityUnverified: live.filter(p => p.identityUnverified).length,
     notPlayed: all.filter(function(p){return !!p.notPlayed;}).length,
     timingExcluded:all.filter(function(p){return !p.notPlayed && !Trust.before(p.firstSeen,p.utcDate);}).length,
     accuracy: acc(resolved),
     decisive: decisive.length,
+    decisiveCorrect: decisive.filter(p => p.correct).length,
     decisiveAccuracy: acc(decisive),
     brier: brier == null ? null : Math.round(brier * 1e4) / 1e4,
     baselineBrier: 0.25,
@@ -2541,22 +2609,22 @@ function combatModuleHasData(mod) {
 }
 function combatRecord(stats){
   return {scored:stats.scored,favouritesWon:stats.favouritesWon,brier:stats.brier,
+    ...(stats.bySport ? {bySport:stats.bySport, legacyPrices:stats.legacyPrices, overdue:stats.overdue} : {}),
     unverifiedResults:stats.unverifiedResults,timingExcluded:stats.timingExcluded,noWinner:stats.noWinner};
 }
 async function fetchCombatModule(db, dryRun) {
   var now = new Date(), nowIso = now.toISOString();
-  var prior = null, readOk = !db;
+  var prior = null;
   if (db) {
-    try { var snap = await db.collection(COLL).doc('sports-combat-journal').get(); prior = snap.exists ? snap.data() : null; readOk = true; }
-    catch (e) { console.warn('combat journal read failed (not rewriting it):', e.message || e); }
+    try { var snap = await db.collection(COLL).doc('sports-combat-journal').get(); prior = snap.exists ? snap.data() : null; }
+    catch (e) { throw new Error('Combat journal read failed: ' + e.message); }
   }
   var fights = await fetchCombatFights(fetch, now, overdueFights(prior, now.getTime()));
   if (!fights.length) throw new Error('Polymarket returned no boxing or UFC fights.');
   var journal = buildCombatJournal(prior, fights, nowIso);
-  // A failed read must not replace the journal with a fresh one.
-  if (db && !dryRun && readOk) {
+  if (db && !dryRun) {
     try { await db.collection(COLL).doc('sports-combat-journal').set(journal); }
-    catch (e) { console.warn('combat journal write failed:', e.message || e); }
+    catch (e) { throw new Error('Combat journal write failed: ' + e.message); }
   }
   var view = buildCombatView(fights, now.getTime());
   return {
@@ -2566,7 +2634,7 @@ async function fetchCombatModule(db, dryRun) {
     providerNote: 'Fights and chances from Polymarket, one market per fight. A chance shows only when the market has traded or holds real orders; an empty book reads 50/50 and says nothing. Polymarket lists most UFC cards but only some boxing, so Filipino fights in Asia are often missing. Access to Polymarket may be restricted where you are; the figures here are read-only.',
     asOf: phtDateKey(), generatedAt: nowIso, refreshAttemptedAt: nowIso, lastSuccessfulAt: nowIso,
     refreshStatus: 'ok', fallback: false, staleAfterHours: 36,
-    issue: readOk ? combatIssue(journal, now.getTime()) : '',
+    issue: combatIssue(journal, now.getTime()),
     cards: view.cards, boxing: view.boxing, results: journal.stats.recent,
     record:combatRecord(journal.stats)
   };

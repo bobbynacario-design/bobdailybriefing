@@ -214,6 +214,7 @@ function environment(names, extra={}) {
   ['HERO_DAYS','HERO_MONTHS','_feedHealthOpen'].forEach(name=>{const s=html.indexOf('var '+name+' =');vm.runInContext(html.slice(s,html.indexOf('\n',s)),context);});
   if(!names.includes('shortDayLabel')) vm.runInContext(handler('shortDayLabel'),context);
   vm.runInContext(readFileSync(new URL('../lib/sports-trust-core.js',import.meta.url),'utf8'),context);
+  vm.runInContext(readFileSync(new URL('../lib/sports-forecast-ui.js',import.meta.url),'utf8'),context);
   return {context,element};
 }
 
@@ -2256,7 +2257,7 @@ test('sports hides retired PBA even in legacy data and renders NBA probability s
   const keys=context.sportsAvailableModules({modules:{nba:{},pba:{},tennis:{}},worldCup:{}}).map(m=>m.key);
   assert.deepEqual(Array.from(keys),['nba','tennis']);
   assert.deepEqual(Array.from(context.sportsAvailableModules({worldCup:{}}).map(m=>m.key)),['worldcup']);
-  const game={home:'Home',away:'Away',projection:{favorite:'Home',tag:'Moderate edge',probs:{home:.65,draw:0,away:.35}}};
+  const game={home:'Home',away:'Away',status:'SCHEDULED',utcDate:new Date(Date.now()+3600000).toISOString(),projection:{favorite:'Home',tag:'Moderate edge',probs:{home:.65,draw:0,away:.35}}};
   const output=context.sportsWinProbHtml(game);
   assert.match(output,/Home 65%/);assert.match(output,/Away 35%/);assert.doesNotMatch(output,/draw/i);
   const publicHtml=readFileSync(new URL('../sports.html',import.meta.url),'utf8');
@@ -2265,11 +2266,30 @@ test('sports hides retired PBA even in legacy data and renders NBA probability s
   const publicContext={Date,URLSearchParams,location:{search:'?module=pba'},localStorage:{getItem:()=>null},document:{getElementById:element},console};
   vm.createContext(publicContext);
   vm.runInContext(readFileSync(new URL('../lib/sports-trust-core.js',import.meta.url),'utf8'),publicContext);
+  vm.runInContext(readFileSync(new URL('../lib/sports-forecast-ui.js',import.meta.url),'utf8'),publicContext);
   vm.runInContext(script.slice(0,script.lastIndexOf("fetch('./sports-public.json")),publicContext);
-  publicContext.renderSports({title:'Sports',modules:{nba:{title:'NBA',upcoming:[game]},pba:{title:'PBA',upcoming:[game]}}});
+  publicContext.renderSports({title:'Sports',modules:{nba:{title:'NBA',generatedAt:new Date().toISOString(),upcoming:[game]},pba:{title:'PBA',upcoming:[game]}}});
   assert.equal(element('page-title').textContent,'NBA');
   assert.match(element('sports-out').innerHTML,/Home 65%/);
   assert.doesNotMatch(element('sports-out').innerHTML,/PBA|draw 0%/);
+  const checked=new Date().toISOString();
+  const model={n:1,picks:1,correct:1,brier:.1,logLoss:.3};
+  publicContext.renderSports({modules:{nba:{generatedAt:checked,upcoming:[{...game,market:{pHome:.8,observedAt:checked}}],
+    projectionJournal:{resolved:1,accuracy:100,decisive:0,gameDay:{n:1,picks:0,brier:.25},
+      trial:{n:1,target:300,eligible:1,decision:'collecting',form:model,margin:model}}}}});
+  const nba=element('sports-out').innerHTML;
+  assert.match(nba,/Bookmaker favours Home 80%/);assert.match(nba,/45-day margin trial · 1.300/);assert.match(nba,/Brier 0.25 across 1/);
+  publicContext.location.search='?module=tennis';
+  const call={id:'t',status:'SCHEDULED',date:game.utcDate,players:[{name:'<A>'},{name:'B'}],proj:{tag:'Strong',favorite:'<A>',favPct:78}};
+  const event={id:'e',name:'Test Open',draws:{women:{rounds:[{matches:[call,{...call,id:'weak',proj:{tag:'Lean',favorite:'Weak',favPct:56}}]}]}}};
+  const tennis={generatedAt:checked,rankings:{atp:{state:'live'},wta:{state:'kept',asOf:checked}},tiers:{tour500:{current:event,next:event}},
+    projectionJournal:{resolved:10,accuracy:60,decisive:3,decisiveCorrect:2,timingExcluded:4,notPlayed:2}};
+  publicContext.renderSports({modules:{tennis}});
+  const tennisOutput=element('sports-out').innerHTML;
+  assert.match(tennisOutput,/30% coverage/);assert.match(tennisOutput,/2 picks are excluded/);assert.match(tennisOutput,/4 predictions excluded/);
+  assert.match(tennisOutput,/last ones it sent/);assert.equal(tennisOutput.split('&lt;A&gt; 78%').length,2);
+  assert.doesNotMatch(tennisOutput,/<A>|Weak 56%/);
+  assert.doesNotMatch(publicContext.SportsForecast.tennisLead({...tennis,fallback:true},String),/Test Open/);
 });
 
 // The 11 Oct prune: folded pages have no tab of their own, so a #trends,
@@ -2538,14 +2558,14 @@ test('tennis flags a clear ranking upset ahead of long matches; NBA preseason no
 
 test('the tennis record says how many picks a withdrawal closed', () => {
   const r = environment(['tennisJournalHtml', 'jTile'], {esc: escHtml, SportsTrust: {tag: (x) => x}}).context.tennisJournalHtml, j = {resolved: 342, pending: 10, accuracy: 60, byTag: [], recent: []};
-  assert.match(r({...j, notPlayed: 7}), /7 picks are not counted: a player withdrew before the match and someone else played\./);
-  assert.match(r({...j, notPlayed: 1}), /1 pick is not counted/);
+  assert.match(r({...j, notPlayed: 7}), /7 picks are excluded after a change of players\./);
+  assert.match(r({...j, notPlayed: 1}), /1 pick is excluded/);
   assert.doesNotMatch(r({...j, notPlayed: 0}) + r(j), /withdrew/);
 });
 test('Your players: live, next with the model side, recent results and record, escaped',()=>{
   const {context}=environment(['tennisFollowedHtml','tennisRankTxt','sportsDate','sportsDateOnly'],{esc:escHtml});
   const html=context.tennisFollowedHtml([{name:'Alexandra Eala',tour:'WTA',rank:19,filipino:true,record:{won:24,lost:12},form:'LLLWW',
-    next:{round:'Round 2',opponent:'Iva <Jovic>',oppRank:11,event:'Japan Open',tier:'500',date:'2026-10-20T03:00:00Z',proj:{pct:42,tag:'Lean'}},
+    next:{round:'Round 2',opponent:'Iva <Jovic>',oppRank:11,event:'Japan Open',tier:'500',date:new Date(Date.now()+3600000).toISOString(),proj:{pct:42,tag:'Lean'}},
     recent:[{won:false,round:'Round 1',event:'Wuhan Open',tier:'1000',opponent:'Shi Han',score:'4-6 6-3 6-3',date:'2026-10-12T13:05:00Z'}]}]);
   assert.match(html,/🇵🇭 Alexandra Eala/);assert.match(html,/WTA · #19 · 24–12 in the last 5 months · form L L L W W/);
   assert.ok(html.includes('Round 2 vs Iva &lt;Jovic> (#11) · Japan Open (500)'));assert.doesNotMatch(html,/<Jovic/);assert.match(html,/model favours opponent 58%/);
@@ -2566,28 +2586,39 @@ test('Your players: live, next with the model side, recent results and record, e
 });
 
 test('NBA cards lead with the bookmaker favourite and the move since open, never the model gap; the journal compares both',()=>{
-  const {context}=environment(['sportsMarketHtml','sportsBookFavourite','sportsConfidentCalls','sportsShortTeam','nbaJournalHtml','jTile'],{esc:escHtml,uiIcon:()=>''});
-  const g={home:'Orlando Magic',away:'Atlanta Hawks',market:{provider:'Draft Kings',details:'ORL -2.5',total:233.5,pHome:0.551,pHomeOpen:0.5},edge:{gap:11,side:'Orlando Magic',size:11}};
-  const h=context.sportsMarketHtml(g);
+  const {context}=environment(['sportsMarketHtml','sportsBookFavourite','sportsConfidentCalls','sportsShortTeam','nbaJournalHtml','jTile','sportsDate','sportsDateOnly'],{esc:escHtml,uiIcon:()=>''});
+  const now=Date.now(),at=h=>new Date(now+h*3600000).toISOString(),mod={generatedAt:at(-1)};
+  const g={home:'Orlando Magic',away:'Atlanta Hawks',status:'SCHEDULED',utcDate:at(3),market:{observedAt:at(-1),provider:'Draft Kings',details:'ORL -2.5',total:233.5,pHome:0.551,pHomeOpen:0.5},edge:{gap:11,side:'Orlando Magic',size:11}};
+  const h=context.sportsMarketHtml(g,mod);
   assert.ok(h.includes('Draft Kings: ORL -2.5 · O/U 233.5 · Magic 55% · Hawks 45% · moved Magic +5 since open'));
   assert.ok(h.indexOf('Bookmaker favours Orlando Magic 55%')<h.indexOf('Draft Kings:'));assert.doesNotMatch(h,/Difference from bookmaker|model/);
-  assert.match(context.sportsMarketHtml({...g,market:{pHome:.31}}),/Bookmaker favours Atlanta Hawks 69%/);
-  assert.match(context.sportsMarketHtml({...g,market:{pHome:.502}}),/Bookmaker: even/);
+  assert.match(context.sportsMarketHtml({...g,market:{observedAt:at(-1),pHome:.31}},mod),/Bookmaker favours Atlanta Hawks 69%/);
+  assert.match(context.sportsMarketHtml({...g,market:{observedAt:at(-1),pHome:.502}},mod),/Bookmaker favours Orlando Magic 50.2%/);
   assert.doesNotMatch(context.sportsMarketHtml({...g,market:{provider:'X',spreadHome:-2,details:'ORL -2'}}),/favours|even/);
+  assert.match(context.sportsMarketHtml({...g,market:{observedAt:at(-1),pHome:.5}},mod),/Bookmaker: even/);
+  for(const change of [{status:'LIVE'},{utcDate:at(-.5)},{market:{pHome:.8}},{market:{pHome:.8,observedAt:at(4)}}]){
+    assert.equal(context.sportsMarketHtml({...g,...change},mod),'');
+    assert.equal(context.sportsConfidentCalls([{...g,...change}],mod),'');
+  }
+  assert.equal(context.sportsMarketHtml(g,{...mod,fallback:true}),'');
+  assert.equal(context.sportsMarketHtml(g,{generatedAt:at(-25)}),'');
   // The strip above the games: the bookmaker's 65%+ favourites; the model only when no game has odds.
-  const u=(home,pHome,more)=>({home,away:'Z',status:'SCHEDULED',market:pHome==null?null:{pHome},projection:{favorite:'Z',tag:'Strong lean',probs:{home:.2,away:.8}},...more});
-  const strip=context.sportsConfidentCalls([u('A',.78),u('B',.6),u('C',.3),u('D',null),u('E',.9,{status:'LIVE'})]);
+  const u=(home,pHome,more)=>({home,away:'Z',status:'SCHEDULED',utcDate:at(3),market:pHome==null?null:{pHome,observedAt:at(-1)},projection:{favorite:'Z',tag:'Strong lean',probs:{home:.2,away:.8}},...more});
+  const strip=context.sportsConfidentCalls([u('A',.78),u('B',.6),u('C',.3),u('D',null),u('E',.9,{status:'LIVE'})],mod);
   assert.match(strip,/clear favourites: <b>A<\/b> 78% · <b>Z<\/b> 70%<\/div>/);
-  assert.equal(context.sportsConfidentCalls([u('B',.6)]),'');
+  assert.equal(context.sportsConfidentCalls([u('B',.6)],mod),'');
   assert.equal(context.sportsMarketHtml({home:'A',away:'B'}),'');
   const j=context.nbaJournalHtml({resolved:3,pending:1,accuracy:67,decisiveAccuracy:50,brier:0.2,brierSkill:0.05,market:{n:3,modelBrier:0.24,marketBrier:0.2}});
   assert.ok(j.includes('model Brier 0.24, last observed pre-tip quote 0.2 (lower is better). Too few matched games to assess reliability.'));
   assert.doesNotMatch(j,/undefined|NaN|Last forecast/,'a feed from before the game-day figures');
   const full={resolved:458,accuracy:61,brier:.2358,market:{n:439,modelBrier:.2349,marketBrier:.2055,modelCorrect:268,marketCorrect:303},gameDay:{n:439,picks:348,correct:232,firstCorrect:216,quoted:348,marketCorrect:248,brier:.2235}};
   const f=context.nbaJournalHtml(full);
-  assert.ok(f.includes('right in 232 of 348 (67%). On the same games the first pick had 216 right and the bookmaker’s favourite 248. 91 more had become too close to call.'));
-  assert.ok(f.includes('won 303 of 439 (69%); the model’s first pick won 268 of the same games.'));
-  assert.ok(context.nbaJournalHtml({...full,gameDay:{...full.gameDay,quoted:345,marketCorrect:248}}).includes('216 right; the bookmaker’s favourite won 248 of 345 (72%) of those with odds.'));
+  assert.match(f,/232\/348/);
+  assert.doesNotMatch(f,/248|303/,'legacy stats cannot establish simultaneous quotes or exclude even prices');
+  const paired=context.nbaJournalHtml({...full,market:{...full.market,favorites:438},gameDay:{...full.gameDay,quoted:345,paired:{n:439,firstCorrect:216,formCorrect:231,firstBrier:.2349,formBrier:.2235,marketBrier:.2055}}});
+  assert.match(paired,/231\/345/);assert.match(paired,/248\/345/);assert.match(paired,/303\/438/);
+  const only=context.nbaJournalHtml({resolved:0,gameDay:{n:1,picks:0,brier:.245}});
+  assert.match(only,/Brier 0.245/);
 });
 
 test('NBA league leaders: season named, last season says when the new one starts, followed teams in gold, moves noted',()=>{
@@ -2633,7 +2664,7 @@ test('sports digest: next 24 hours for followed teams, players and fight cards; 
   const now=Date.parse('2026-10-13T06:00:00Z');
   const d={modules:{
     nba:{watchlist:[{team:'Los Angeles Lakers'}],matches:[
-      {id:'1',status:'SCHEDULED',stage:'regular-season',home:'Los Angeles Lakers',away:'Golden State Warriors',utcDate:'2026-10-14T02:00:00Z',market:{pHome:0.551,details:'LAL -2.5'},edge:{size:7,side:'Golden State Warriors'}},
+      {id:'1',status:'SCHEDULED',stage:'regular-season',home:'Los Angeles Lakers',away:'Golden State Warriors',utcDate:'2026-10-14T02:00:00Z',market:{pHome:0.551,observedAt:'2026-10-13T05:00:00Z',details:'LAL -2.5'},edge:{size:7,side:'Golden State Warriors'}},
       {id:'2',status:'FINISHED',stage:'preseason',home:'Los Angeles Lakers',away:'Utah Jazz',utcDate:'2026-10-13T01:00:00Z',score:{home:109,away:119}},
       {id:'3',status:'SCHEDULED',stage:'regular-season',home:'Boston Celtics',away:'Miami Heat',utcDate:'2026-10-14T00:00:00Z',edge:{size:4,side:'Miami Heat'}}]},
     tennis:{followed:[{name:'Alexandra Eala',filipino:true,recent:[{won:false,opponent:'Shi Han',score:'4-6 6-3 6-3',date:'2026-10-12T13:05:00Z',event:'Wuhan Open',round:'Round 1'}]}],
@@ -2659,7 +2690,7 @@ test('digest dates every source and never promotes retained scores or probabilit
   const names=['sportsDigestHtml','sportsDigestItems','sportsFollowed','sportsFollowKey','sportsIsFollowedMatch','sportsTeamKey','sportsShortTeam','sportsDate','tennisRankTxt','tennisNotable'];
   const {context:c}=environment(names,{esc:escHtml,localStorage:{getItem:()=>null,setItem:()=>{}}});
   const now=Date.parse('2026-10-13T06:00:00Z'),checked='2026-10-13T05:55:00Z';
-  const nba={generatedAt:checked,watchlist:[{team:'H'}],projectionJournal:{resolved:12},matches:[{home:'H',away:'A',status:'SCHEDULED',utcDate:'2026-10-14T01:00:00Z',market:{pHome:.7},edge:{size:8,side:'H'}}]};
+  const nba={generatedAt:checked,watchlist:[{team:'H'}],projectionJournal:{resolved:12},matches:[{home:'H',away:'A',status:'SCHEDULED',utcDate:'2026-10-14T01:00:00Z',market:{pHome:.7,observedAt:checked},edge:{size:8,side:'H'}}]};
   const tennis={generatedAt:checked,followed:[{name:'Player',live:{date:'2026-10-13T05:00:00Z',opponent:'Opponent',score:'6-4',event:'Open',round:'R1'}}]};
   const d={modules:{nba,tennis}};
   const fresh=c.sportsDigestHtml(d,now);assert.match(fresh,/>LIVE</);assert.match(fresh,/checked/);assert.match(fresh,/H 70% · A 30%/);

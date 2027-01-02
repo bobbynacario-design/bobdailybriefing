@@ -81,7 +81,7 @@ test('an overdue fight missing from the lists is looked up by id, scored on its 
   const prior = { fights: { late: row('late', '2026-12-13T13:00:00.000Z'), broken: row('broken', '2026-12-19T19:00:00.000Z'),
     done: row('done', '2026-12-12T22:00:00.000Z', { winner: 'A', settlementConfirmed: true }), old: row('old', '2026-10-17T18:00:00.000Z'), ahead: row('ahead', '2027-01-09T18:00:00.000Z') } };
   const overdue = overdueFights(prior, now.getTime());
-  assert.deepEqual(overdue.map(r => r.id), ['late', 'broken'], 'not the settled, the future or the one past 45 days');
+  assert.deepEqual(overdue.map(r => r.id), ['late', 'broken', 'old'], 'recent overdue and a bounded older retry');
   const asked = [], event = ev('late', 'A vs. B', ['A', 'B'], ['0', '1'], { closed: true });
   event.markets[1].gameStartTime = '2026-12-13 13:00:00+00'; event.markets[1].umaResolutionStatus = 'settled';
   const reply = body => ({ ok: true, json: async () => body });
@@ -89,8 +89,8 @@ test('an overdue fight missing from the lists is looked up by id, scored on its 
   let fights;
   try { fights = await fetchCombatFights(async url => { asked.push(url); if (url.includes('?')) return reply([]); if (url.endsWith('/late')) return reply(event); throw Error('reset'); }, now, overdue); }
   finally { console.log = log; }
-  assert.equal(asked.filter(u => !u.includes('?')).length, 2);
-  assert.match(lines.join(' '), /looked up: 2, now settled 1, lookup failed 1/);
+  assert.equal(asked.filter(u => !u.includes('?')).length, 3);
+  assert.match(lines.join(' '), /looked up: 3, now settled 1, lookup failed 2/);
   const j = buildCombatJournal(prior, fights, now.toISOString());
   assert.equal(j.fights.late.winner, 'B'); assert.equal(j.fights.late.winnerPct, 40); assert.equal(j.fights.broken.winner, undefined);
 });
@@ -113,4 +113,27 @@ test('the view groups UFC by card with the main card first and keeps three weeks
   const v = buildCombatView([a, b, far], NOW);
   assert.equal(v.cards.length, 1); assert.deepEqual(v.cards[0].fights.map(f => f.id), ['b', 'a']);
   assert.equal(v.boxing.length, 0);
+});
+
+test('prices retain precision and score a fixed side even across rollover',()=>{
+  const pre = normFight(ev('p','A vs. B',['A','B'],['0.605','0.395']),'boxing',NOW);
+  assert.equal(pre.pFirst,.605);
+  assert.equal(pre.fighters.reduce((a,f)=>a+f.pct,0),100);
+  const j=buildCombatJournal(null,[pre],new Date(NOW).toISOString());
+  const result=normFight(ev('p','A vs. B',['B','A'],['1','0'],{closed:true}),'boxing',NOW);
+  const scored=buildCombatJournal(j,[result],'2026-10-18T00:00:00Z');
+  assert.equal(scored.stats.brier,.366);
+  assert.equal(scored.stats.favouritesWon,0);
+  const rows=Object.fromEntries(Array.from({length:405},(_,i)=>[i,{...scored.fights.p,id:String(i)}]));
+  const first=buildCombatJournal({fights:rows},[],'2026-12-20T00:00:00Z');
+  assert.equal(first.stats.scored,405);
+  assert.equal(JSON.parse(first.archive).length,5);
+  const next=buildCombatJournal(first,[{...result,id:'404'}],'2026-12-21T00:00:00Z');
+  assert.equal(next.stats.scored,405);
+  assert.equal(next.stats.bySport.boxing.brier,.366);
+  assert.equal(next.stats.legacyPrices,0);
+  const legacy={...scored.fights.p,pct:[61,40]};delete legacy.pFirst;
+  const normalized=buildCombatJournal({fights:{p:legacy}},[],'2026-12-21T00:00:00Z');
+  assert.equal(normalized.stats.legacyPrices,1);
+  assert.equal(normalized.stats.brier,Math.round((61/101)**2*1e4)/1e4);
 });
