@@ -758,6 +758,34 @@ test('tennis locks only scheduled future matches and rejects unknown times, live
   const audited=buildTennisJournal(legacy,[],now);assert.equal(audited.stats.resolved,0);assert.equal(audited.stats.timingExcluded,1);assert.ok(audited.preds.g);assert.equal(JSON.stringify(pre),original);
 });
 
+test('the tennis record keeps counting past 500: older picks move to the archive and every figure stays the same',()=>{
+  const day=86400000,start=Date.parse('2026-08-17T00:00:00Z'),iso=t=>new Date(t).toISOString(),now='2027-12-31T00:00:00Z';
+  const row=i=>{const at=start+Math.floor(i/5)*day+15*3600000,pA=[.7,.38,.543,.15][i%4],a='Zoë A'+i,b='B'+i,winner=i%3?a:b,y=winner===a?1:0,fav=pA>.5?a:b,pct=Math.round(Math.max(pA,1-pA)*100);
+    const r={id:'t'+i,tournament:'Event '+(i>>6),tier:'masters',tour:i%2?'men':'women',round:'Round '+(i%4+1),playerA:a,playerB:b,pA,favorite:fav,favPct:pct,tag:pct>=75?'Strong':pct>=65?'Moderate':pct>=55?'Lean':'Toss-up',
+      firstSeen:iso(at-2*day),utcDate:iso(at),resolved:true,winner,correct:fav===winner,brier:Math.round((pA-y)**2*1e4)/1e4,logLoss:Math.round(-Math.log(y?pA:1-pA)*1e4)/1e4,resolvedAt:iso(at+4*3600000)};
+    if(i<40)delete r.utcDate; // August 2026: start times were not saved yet
+    return r;};
+  const all=Array.from({length:1300},(_,i)=>row(i)),preds=(from,to)=>Object.fromEntries(all.slice(from,to).map(r=>[r.id,r]));
+  const open={...row(2000),resolved:false},gone={...row(2001),id:'t2001-replaced-1',resolved:false,notPlayed:iso(start),playedInstead:'C v D'};
+  for(const p of [open,gone])for(const k of ['winner','correct','brier','logLoss','resolvedAt'])delete p[k];
+  const input={preds:{...preds(0,1300),t2000:open,'t2001-replaced-1':gone}},saved=JSON.stringify(input),once=buildTennisJournal(input,[],now),s=once.stats;
+  assert.equal(s.resolved,1260);assert.equal(s.timingExcluded,40);assert.equal(s.pending,1);assert.equal(s.notPlayed,1);
+  assert.equal(s.accuracy,Math.round(all.slice(40).filter(r=>r.correct).length/1260*100));
+  assert.equal(Object.keys(once.preds).length,502,'the newest 500 scored, and every pick not scored');assert.ok(once.preds.t1299&&!once.preds.t0&&once.preds.t2000&&once.preds['t2001-replaced-1']);
+  assert.equal(JSON.stringify(input),saved,'the saved record is not edited in place');
+  const again=buildTennisJournal(once,[],now);
+  assert.deepEqual(again.stats,s,'the same figures when 800 of them come back from the archive');assert.equal(again.archive,once.archive);assert.deepEqual(again.preds,once.preds);
+  // Rolling over in steps, as it will through the year, ends in the same place.
+  let j=buildTennisJournal({preds:preds(0,480)},[],now);assert.equal(j.archive,'','nothing is packed before 500');
+  for(let n=480;n<1300;n+=41)j=buildTennisJournal({...j,preds:{...j.preds,...preds(n,n+41)}},[],now);
+  assert.deepEqual({...j.stats,pending:1,notPlayed:1},s);assert.equal(JSON.parse(j.archive).length,800);
+  // An archived match still in the feed is neither picked nor scored a second time.
+  const m={id:'t50',tournament:'E',tier:'masters',tour:'women',round:'Final',status:'SCHEDULED',date:'2028-01-02T00:00:00Z',players:[{name:'X'},{name:'Y'}],proj:{a:.6,favorite:'X',favPct:60,tag:'Lean'}};
+  assert.deepEqual(buildTennisJournal(once,[m],now).stats,s);assert.deepEqual(buildTennisJournal(once,[{...m,status:'FINISHED',date:now,players:[{name:'X',winner:true},{name:'Y'}]}],now).stats,s);
+  const leaves=o=>o&&typeof o==='object'?Object.values(o).reduce((a,v)=>a+leaves(v),0):1;
+  assert.ok(JSON.stringify(once).length<800000,'inside the 1 MiB document limit');assert.ok(leaves(once)*2<32000,'inside the 40,000 index entries');
+  assert.throws(()=>buildTennisJournal({preds:{},archive:'[broken'},[],now),'an unreadable archive stops the write instead of dropping it');
+});
 test('a withdrawal closes the tennis pick unscored and the new pairing gets its own',()=>{
   // Ningbo, 20 October 2026: Wang Xiyu withdrew and Parks took the slot.
   const m=(names,over)=>({id:'185543',tournament:'BNB Ningbo Open',tier:'tour500',tour:'women',round:'Round 1',status:'SCHEDULED',date:'2026-10-20T05:00Z',

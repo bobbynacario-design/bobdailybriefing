@@ -691,13 +691,14 @@ if (notesDoc) {
   warn('Draft a note so far', all.length + ' drafted, ' + used.length + ' opened in mail' + (used.length ? ', average changed ' + Math.round(used.reduce((s, n) => s + (Number(n.changed) || 0), 0) / used.length * 100) + '%' : ''));
 }
 
-// Sports records, counted by hand from every stored row. NBA keeps its newest
-// 500 scored games as rows and packs older ones into one text field (from about
-// 7 Jan 2027); each packed row lists its cells in the order named here. No game
+// Sports records, counted by hand from every stored row. NBA and tennis keep the
+// newest 500 scored picks as rows and pack older ones into one text field; each
+// packed row lists its cells in the order named here. No game
 // may be counted twice, no day's total may fall, and the document has to stay
 // clear of Firestore's limits (1 MiB, 40,000 index entries, two for each value).
 {
   const day = (n) => new Date(Date.parse(today) - n * 86400000).toISOString().slice(0, 10);
+  const values = (o) => (o && typeof o === 'object' ? Object.values(o).reduce((a, v) => a + values(v), 0) : 1), size = (d) => [Math.round(Buffer.byteLength(JSON.stringify(d)) / 1024), values(d) * 2];
   const nba = await get(COLL, 'sports-nba-journal'), shown = sports && sports.modules && sports.modules.nba && sports.modules.nba.projectionJournal;
   if (!nba || !shown) warn('Sports: NBA record', 'nothing stored yet');
   else {
@@ -708,14 +709,25 @@ if (notesDoc) {
     const lastRight = last.filter((p) => pick(p) === p.winner).length;
     check('Sports: the NBA record matches a count by hand over every stored game', !twice && shown.resolved === rows.length && shown.accuracy === Math.round(right / rows.length * 100) && gd.picks === last.length && gd.correct === lastRight,
       'by hand ' + rows.length + ' scored, first pick right ' + right + ', last forecast ' + lastRight + ' of ' + last.length + ' · shown ' + shown.resolved + ', ' + shown.accuracy + '%, ' + gd.correct + ' of ' + gd.picks + ' · ' + live.length + ' as rows, ' + packed.length + ' packed' + (twice ? '; ' + twice + ' counted twice' : ''));
-    const values = (o) => (o && typeof o === 'object' ? Object.values(o).reduce((a, v) => a + values(v), 0) : 1), kb = Math.round(Buffer.byteLength(JSON.stringify(nba)) / 1024), entries = values(nba) * 2;
+    const [kb, entries] = size(nba);
     check('Sports: the NBA record is clear of the database limits', kb < 800 && entries < 32000, kb + ' of 1,024 KB, about ' + entries + ' of 40,000 index entries');
   }
   const total = (d, k) => { const m = d && d.modules && d.modules[k]; return k === 'combat' ? m && m.record && m.record.scored : m && m.projectionJournal && m.projectionJournal.resolved; };
   const earlier = (await Promise.all([1, 2, 3].map((n) => get(COLL, 'sports-' + day(n))))).find(Boolean);
   const fell = ['nba', 'tennis', 'combat'].filter((k) => total(earlier, k) > (total(sports, k) || 0));
+  const tennis = await get(COLL, 'sports-tennis-journal'), told = sports && sports.modules && sports.modules.tennis && sports.modules.tennis.projectionJournal;
+  if (!tennis || !told) warn('Sports: tennis record', 'nothing stored yet');
+  else {
+    const packed = JSON.parse(tennis.archive || '[]').map((c) => ({id: c[0], favorite: c[8], firstSeen: c[11], utcDate: c[12], winner: c[13]}));
+    const live = Object.values(tennis.preds || {}), scored = live.filter((p) => p.resolved).concat(packed), rows = scored.filter((p) => p.firstSeen < p.utcDate);
+    const right = rows.filter((p) => p.favorite === p.winner).length, twice = scored.length - new Set(scored.map((p) => p.id)).size, closed = live.filter((p) => p.notPlayed).length;
+    check('Sports: the tennis record matches a count by hand over every stored pick', !twice && told.resolved === rows.length && told.accuracy === Math.round(right / rows.length * 100) && told.timingExcluded === scored.length - rows.length && (told.notPlayed || 0) === closed,
+      'by hand ' + rows.length + ' scored, ' + right + ' right, ' + (scored.length - rows.length) + ' without a start time, ' + closed + ' not played · shown ' + told.resolved + ', ' + told.accuracy + '%, ' + told.timingExcluded + ', ' + told.notPlayed + ' · ' + (scored.length - packed.length) + ' as rows, ' + packed.length + ' packed' + (twice ? '; ' + twice + ' counted twice' : ''));
+    const [kb, entries] = size(tennis);
+    check('Sports: the tennis record is clear of the database limits', kb < 800 && entries < 32000, kb + ' of 1,024 KB, about ' + entries + ' of 40,000 index entries');
+  }
   // Eight tennis picks sat open from October to January with nothing saying so.
-  const tennis = await get(COLL, 'sports-tennis-journal'), weekAgo = now - 7 * 86400000;
+  const weekAgo = now - 7 * 86400000;
   const open = (d) => Object.values((d && d.preds) || {}).filter((p) => !p.resolved && !p.notPlayed), stuck = open(nba).concat(open(tennis)).filter((p) => Date.parse(p.utcDate) < weekAgo);
   check('Sports: no NBA or tennis pick is still open a week after its match', !stuck.length, open(nba).length + ' NBA and ' + open(tennis).length + ' tennis picks open' + (stuck.length ? '; stuck: ' + stuck.slice(0, 4).map((p) => (p.playerA || p.away) + ' v ' + (p.playerB || p.home) + ' ' + String(p.utcDate).slice(0, 10)).join(', ') : ''));
   check('Sports: no record has fewer scored picks than the day before', !fell.length, ['nba', 'tennis', 'combat'].map((k) => k + ' ' + total(earlier, k) + ' to ' + total(sports, k)).join(', '));

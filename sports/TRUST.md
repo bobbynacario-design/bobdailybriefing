@@ -31,6 +31,11 @@ Keeping them all as rows would pass Firestore's 40,000 index entries at about
 900 games. An unreadable archive stops the write. check:real recounts the whole
 record by hand each day.
 
+The tennis record works the same way in `sports-tennis-journal`: the newest 500
+scored picks as rows, older ones in `archive`, all of them counted. Tennis has no
+season end, so this one keeps growing; the daily check fails at 800 KB, which is
+about 2,700 picks, well before the 1 MiB limit.
+
 A tennis pick belongs to two players, not to a slot in the draw. When someone
 withdraws and another player takes the slot, the pick is closed as not played
 and never scored, and the new pairing gets its own pick if the match has not

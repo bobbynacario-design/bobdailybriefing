@@ -1487,7 +1487,7 @@ function collectNbaMatches(mod) {
   return ((mod && mod.matches) || []).filter(function (m) { return m && m.id; });
 }
 // A forecast seen in the last day before tip-off counts as the game-day one.
-var NBA_GAME_DAY_MS = 24 * 3600000, NBA_ROWS_KEPT = 500;
+var NBA_GAME_DAY_MS = 24 * 3600000;
 function onNbaGameDay(seenAt, tipAt) { return Trust.before(seenAt, tipAt) && Date.parse(tipAt) - Date.parse(seenAt) <= NBA_GAME_DAY_MS; }
 // The model's pick at a home chance; under 55% either way is too close to call.
 function nbaPick(pHome, row) { return pHome >= 0.55 ? row.home : pHome <= 0.45 ? row.away : null; }
@@ -1501,22 +1501,36 @@ function scoreNbaRow(pr, winner) {
   pr.logLoss = Math.round((-(outcomeHome * Math.log(pHome) + (1 - outcomeHome) * Math.log(1 - pHome))) * 1e4) / 1e4;
   return outcomeHome;
 }
-// Scored games past the newest 500 move here, as one JSON string, and still
-// count. They cannot all stay in the map: Firestore stops a document at 40,000
-// index entries, every field of every row counts twice, and a full season of
-// rows would pass that at about 900 games. Scores are worked out again on reading.
-var NBA_ARCHIVE_COLS = ['id', 'home', 'away', 'pHome', 'favorite', 'tag', 'firstSeen', 'utcDate', 'modelVersion', 'mktHome', 'mktSeenAt', 'gdHome', 'gdSeenAt', 'winner', 'resolvedAt'];
-function packNbaRows(rows) {
-  return JSON.stringify(rows.map(function (p) {
-    // A quote that was not scored at the time must not be scored later.
-    var row = p.mktBrier == null ? Object.assign({}, p, { mktHome: null, mktSeenAt: null }) : p;
-    return NBA_ARCHIVE_COLS.map(function (k) { return row[k] == null ? null : row[k]; });
-  }));
+// Scored NBA and tennis picks past the newest 500 move to an archive, as one JSON
+// string, and still count. They cannot all stay in the map: Firestore stops a
+// document at 40,000 index entries, every field of every row counts twice, and a
+// full NBA season of rows would pass that at about 900 games. Scores are worked
+// out again on reading.
+var JOURNAL_ROWS_KEPT = 500;
+function packRows(rows, cols) {
+  return JSON.stringify(rows.map(function (p) { return cols.map(function (k) { return p[k] == null ? null : p[k]; }); }));
 }
-function unpackNbaRows(text) {
+function unpackRows(text, cols) {
   return (text ? JSON.parse(text) : []).map(function (cells) {
     var p = {};
-    NBA_ARCHIVE_COLS.forEach(function (k, i) { if (cells[i] != null) p[k] = cells[i]; });
+    cols.forEach(function (k, i) { if (cells[i] != null) p[k] = cells[i]; });
+    return p;
+  });
+}
+// The map keeps every open lock and the newest 500 scored; older ones go to the archive.
+function splitJournal(live) {
+  var keep = {}, scored = live.filter(function (p) { return p.resolved; }).sort(function (a, b) { return String(b.resolvedAt).localeCompare(String(a.resolvedAt)); });
+  live.forEach(function (p) { if (!p.resolved) keep[p.id] = p; });
+  scored.slice(0, JOURNAL_ROWS_KEPT).forEach(function (p) { keep[p.id] = p; });
+  return { keep: keep, older: scored.slice(JOURNAL_ROWS_KEPT) };
+}
+var NBA_ARCHIVE_COLS = ['id', 'home', 'away', 'pHome', 'favorite', 'tag', 'firstSeen', 'utcDate', 'modelVersion', 'mktHome', 'mktSeenAt', 'gdHome', 'gdSeenAt', 'winner', 'resolvedAt'];
+function packNbaRows(rows) {
+  // A quote that was not scored at the time must not be scored later.
+  return packRows(rows.map(function (p) { return p.mktBrier == null ? Object.assign({}, p, { mktHome: null, mktSeenAt: null }) : p; }), NBA_ARCHIVE_COLS);
+}
+function unpackNbaRows(text) {
+  return unpackRows(text, NBA_ARCHIVE_COLS).map(function (p) {
     p.favPct = Math.round(Math.max(p.pHome, 1 - p.pHome) * 100);
     var outcomeHome = scoreNbaRow(p, p.winner);
     if (p.mktHome != null) p.mktBrier = brierOf(p.mktHome, outcomeHome);
@@ -1613,12 +1627,8 @@ function buildNbaJournal(prior, matches, nowIso) {
     })(),
     gameDay: nbaGameDayStats(resolved)
   };
-  // The map keeps every open lock and the newest 500 scored; older ones join the archive.
-  var keep = {}, scored = live.filter(function (p) { return p.resolved; }).sort(function (a, b) { return String(b.resolvedAt).localeCompare(String(a.resolvedAt)); });
-  live.forEach(function (p) { if (!p.resolved) keep[p.id] = p; });
-  scored.slice(0, NBA_ROWS_KEPT).forEach(function (p) { keep[p.id] = p; });
-  var older = scored.slice(NBA_ROWS_KEPT);
-  return { preds: keep, archive: older.length ? packNbaRows(archived.concat(older)) : (prior && prior.archive) || '', stats: stats, updatedAt: nowIso };
+  var split = splitJournal(live);
+  return { preds: split.keep, archive: split.older.length ? packNbaRows(archived.concat(split.older)) : (prior && prior.archive) || '', stats: stats, updatedAt: nowIso };
 }
 async function updateNbaJournal(db, module, dryRun) {
   var nowIso = new Date().toISOString();
@@ -2407,8 +2417,23 @@ function tennisReplaced(pick, players) {
     tennisPairKey(pick.playerA, pick.playerB) !== tennisPairKey(players[0].name, players[1].name);
 }
 
+function scoreTennisRow(pr, winner) {
+  var outcomeA = (winner === pr.playerA) ? 1 : 0;
+  var pA = Math.max(0.01, Math.min(0.99, pr.pA));
+  pr.resolved = true;
+  pr.winner = winner;
+  pr.correct = (pr.favorite === winner);
+  pr.brier = Math.round(Math.pow(pA - outcomeA, 2) * 1e4) / 1e4;
+  pr.logLoss = Math.round((-(outcomeA * Math.log(pA) + (1 - outcomeA) * Math.log(1 - pA))) * 1e4) / 1e4;
+}
+// A pick with no start time is archived without one and stays out of the accuracy.
+var TENNIS_ARCHIVE_COLS = ['id', 'tournament', 'tier', 'tour', 'round', 'playerA', 'playerB', 'pA', 'favorite', 'favPct', 'tag', 'firstSeen', 'utcDate', 'winner', 'resolvedAt'];
+function unpackTennisRows(text) {
+  return unpackRows(text, TENNIS_ARCHIVE_COLS).map(function (p) { scoreTennisRow(p, p.winner); return p; });
+}
 function buildTennisJournal(prior, matches, nowIso) {
-  var preds = {};
+  var preds = {}, archived = unpackTennisRows(prior && prior.archive), inArchive = {};
+  archived.forEach(function (p) { inArchive[p.id] = true; });
   var priorPreds = (prior && prior.preds) || {};
   Object.keys(priorPreds).forEach(function (k) { preds[k] = Object.assign({},priorPreds[k]); });
   (matches || []).forEach(function (m) {
@@ -2425,7 +2450,7 @@ function buildTennisJournal(prior, matches, nowIso) {
       preds[old.id] = old;
       delete preds[m.id];
     }
-    if (!preds[m.id] && m.status==='SCHEDULED' && Trust.before(nowIso,m.date) && m.proj && Trust.probability(m.proj.a)) {
+    if (!preds[m.id] && !inArchive[m.id] && m.status==='SCHEDULED' && Trust.before(nowIso,m.date) && m.proj && Trust.probability(m.proj.a)) {
       preds[m.id] = {
         id: m.id, tournament: m.tournament, tier: m.tier, tour: m.tour, round: m.round,
         playerA: (m.players[0] || {}).name, playerB: (m.players[1] || {}).name,
@@ -2440,19 +2465,12 @@ function buildTennisJournal(prior, matches, nowIso) {
       var won = tennisNameKey(tennisMatchWinner(m.players));
       var winner = [existing.playerA,existing.playerB].filter(function(name){return won && tennisNameKey(name)===won;})[0];
       if (winner) {
-        var pr = preds[m.id];
-        var outcomeA = (winner === pr.playerA) ? 1 : 0;
-        var pA = Math.max(0.01, Math.min(0.99, pr.pA));
-        pr.resolved = true;
-        pr.winner = winner;
-        pr.correct = (pr.favorite === winner);
-        pr.brier = Math.round(Math.pow(pA - outcomeA, 2) * 1e4) / 1e4;
-        pr.logLoss = Math.round((-(outcomeA * Math.log(pA) + (1 - outcomeA) * Math.log(1 - pA))) * 1e4) / 1e4;
-        pr.resolvedAt = nowIso;
+        scoreTennisRow(existing, winner);
+        existing.resolvedAt = nowIso;
       }
     }
   });
-  var all = Object.keys(preds).map(function (k) { return preds[k]; });
+  var live = Object.keys(preds).map(function (k) { return preds[k]; }), all = archived.concat(live);
   var resolved = all.filter(function (p) { return p.resolved && Trust.before(p.firstSeen,p.utcDate); });
   var decisive = resolved.filter(function (p) { return p.tag === 'Moderate' || p.tag === 'Strong'; });
   function acc(list) { return list.length ? Math.round(list.filter(function (p) { return p.correct; }).length / list.length * 100) : null; }
@@ -2480,11 +2498,8 @@ function buildTennisJournal(prior, matches, nowIso) {
     byTag: byTag,
     recent: recent
   };
-  // Bound the persisted doc: keep every unresolved lock + the 500 newest resolved.
-  var keep = {};
-  all.forEach(function (p) { if (!p.resolved) keep[p.id] = p; });
-  all.filter(function(p){return p.resolved;}).sort(function (a, b) { return String(b.resolvedAt).localeCompare(String(a.resolvedAt)); }).slice(0, 500).forEach(function (p) { keep[p.id] = p; });
-  return { preds: keep, stats: stats, updatedAt: nowIso };
+  var split = splitJournal(live);
+  return { preds: split.keep, archive: split.older.length ? packRows(archived.concat(split.older), TENNIS_ARCHIVE_COLS) : (prior && prior.archive) || '', stats: stats, updatedAt: nowIso };
 }
 
 // Picks are made only for matches on the page; feed (every match ESPN sent, no
