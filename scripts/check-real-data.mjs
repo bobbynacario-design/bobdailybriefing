@@ -340,8 +340,9 @@ if (fl && flights && Array.isArray(flights.offers)) {
 // sessions waiting on attendance or credit, and days to 31 December. Saved:
 // his Save taps that are not hidden. Work calendar: each event's Manila day
 // and time from its published time and zone (a table kept here), the events
-// still to come, online and in person, by month, and every PHT start time in
-// the month records.
+// still to come, by month, split into those he can join from Manila (online, or
+// in person in the Philippines) and those in person overseas, and the day and
+// PHT start time beside each title in the month records.
 {
   const ov = byId['scout:overview'];
   if (!scoutSaved && !scoutCalendar && !scoutCpe) warn('Scout: no Scout documents yet', 'nothing to check');
@@ -402,25 +403,33 @@ if (fl && flights && Array.isArray(flights.offers)) {
       const on = late && now < Date.parse(plusDays(day, 1) + 'T' + (last ? last[1] : ('00' + m[1].slice(2))) + ':00+08:00');
       return {v, day, end: plusDays(day, Math.max(0, span) + (on ? 1 : 0)), clock: m && m[1], hidden: !!(choices[v.id] && choices[v.id].hidden)};
     });
-    const ahead = events.filter((e) => !e.hidden && e.end >= today), online = ahead.filter((e) => e.v.format !== 'in-person');
-    const c = /: (\d+) upcoming events? you can join online from Manila and (\d+) in person/.exec(ov.body);
-    check('Scout work calendar: events to come, online and in person, match a count by hand', c && Number(c[1]) === online.length && Number(c[2]) === ahead.length - online.length,
-      'by hand ' + online.length + ' online, ' + (ahead.length - online.length) + ' in person · overview ' + (c ? c[1] + ', ' + c[2] : 'not found'));
+    // In person, it is one he can join when the Philippine institute runs it or
+    // its place says Philippines. The app goes by a list of cities instead, so a
+    // city missing from that list shows up here.
+    const fromManila = (v) => v.format !== 'in-person' || v.source === 'iia-ph' || /philippines/i.test(v.location || '');
+    const ahead = events.filter((e) => !e.hidden && e.end >= today), join = ahead.filter((e) => fromManila(e.v)), local = join.filter((e) => e.v.format === 'in-person').length;
+    const c = /: (\d+) upcoming events? you can join from Manila and (\d+) in person in Australia and New Zealand/.exec(ov.body);
+    check('Scout work calendar: events to come, to join from Manila and in person overseas, match a count by hand', c && Number(c[1]) === join.length && Number(c[2]) === ahead.length - join.length,
+      'by hand ' + join.length + ' to join (' + local + ' in person here), ' + (ahead.length - join.length) + ' overseas · overview ' + (c ? c[1] + ', ' + c[2] : 'not found'));
     const MONTHS = 'January February March April May June July August September October November December'.split(' '), monthWord = (m) => MONTHS[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4);
     const byMonth = {};
-    ahead.forEach((e) => { const m = e.day.slice(0, 7); byMonth[m] = byMonth[m] || {online: 0, away: 0}; byMonth[m][e.v.format !== 'in-person' ? 'online' : 'away']++; });
-    const monthsWrong = Object.keys(byMonth).filter((m) => !ov.body.includes(monthWord(m) + ': ' + byMonth[m].online + ' to join online, ' + byMonth[m].away + ' in person') || !byId['scout:month:' + m]);
+    ahead.forEach((e) => { const m = e.day.slice(0, 7); byMonth[m] = byMonth[m] || {join: 0, away: 0}; byMonth[m][fromManila(e.v) ? 'join' : 'away']++; });
+    const monthsWrong = Object.keys(byMonth).filter((m) => !ov.body.includes(monthWord(m) + ': ' + byMonth[m].join + ' to join from Manila, ' + byMonth[m].away + ' in person overseas') || !byId['scout:month:' + m]);
     check('Scout work calendar: each month\'s counts match a count by hand, and each month has its record', !monthsWrong.length,
-      Object.keys(byMonth).sort().map((m) => monthWord(m) + ' ' + byMonth[m].online + '/' + byMonth[m].away).join('; ') + (monthsWrong.length ? '; wrong: ' + monthsWrong.join(', ') : ''));
-    // Every online event's Manila day and start time, as worked out here, is in its month's record.
+      Object.keys(byMonth).sort().map((m) => monthWord(m) + ' ' + byMonth[m].join + '/' + byMonth[m].away).join('; ') + (monthsWrong.length ? '; wrong: ' + monthsWrong.join(', ') : ''));
+    // Each one's Manila day (first and last, when it runs over several) and start
+    // time, as worked out here, stands beside its title in its month's record, and
+    // one held here says it is in person.
     const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
-    const timed = online.filter((e) => e.clock), untimed = online.length - timed.length;
+    const dayWord = (day) => { const d = new Date(day + 'T00:00:00Z'); return '\\b' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + '\\w*(?: \\d{4})?'; };
+    const timed = join.filter((e) => e.clock), untimed = join.length - timed.length;
     const missing = timed.filter((e) => {
-      const r = byId['scout:month:' + e.day.slice(0, 7)], d = new Date(e.day + 'T00:00:00Z');
-      const re = new RegExp('\\b' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + '\\w*(?: \\d{4})?, ' + e.clock + '(?:–\\d{2}:\\d{2})? PHT');
+      const r = byId['scout:month:' + e.day.slice(0, 7)], last = /^\d{4}-\d{2}-\d{2}$/.test(e.v.end || '') && e.v.end > e.v.start ? e.end : '';
+      const title = e.v.title.replace(/\s+/g, ' ').trim().slice(0, 40).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp(dayWord(e.day) + (last ? ' – \\w{3} ' + dayWord(last) : '') + ', ' + e.clock + '(?:–\\d{2}:\\d{2})? PHT(?: \\([^)]*\\))?, [^";]+, "' + title + '[^;]*' + (e.v.format === 'in-person' ? ', in person, ' : ''));
       return !r || !re.test(r.body);
     });
-    check('Scout work calendar: every online event\'s Manila day and PHT start time match a conversion by hand', !missing.length,
+    check('Scout work calendar: each event to join shows its Manila day and PHT start time, converted by hand, beside its title', !missing.length,
       timed.length + ' timed' + (untimed ? ', ' + untimed + ' without a published time or a zone known here' : '') + (missing.length ? '; not found: ' + missing.map((e) => e.day + ' ' + e.clock + ' ' + e.v.title.slice(0, 40)).join('; ') : ''));
   }
 }
