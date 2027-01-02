@@ -600,7 +600,7 @@
     Object.keys(entries).forEach(function(id) {
       var e=S.cpeEntry(entries[id],today),v=calFor(id),h=+e.hours || 0,day=K.date(e.date);
       var credit=h>0?hrs(h)+(e.status==='confirmed'?' of CIA CPE credited':e.iia?' of published IIA CPE, not counted until credit is confirmed':' entered, not counted until credit is confirmed')
-        :e.iia?'no hours entered':'no CIA hours: '+(text(e.organizer,60) || 'another body')+' points are not CIA CPE';
+        :e.iia?'no hours entered':'CIA hours not stated by '+(text(e.organizer,60) || 'the organiser');
       out.push({id:'scout:cpe:'+id,source:'Scout',title:'CPE log: '+text(e.title,180),
         detail:[(day?L.day(day):'no date')+(e.startAt && Number.isFinite(Date.parse(e.startAt))?', '+clock(e.startAt)+' PHT':''),stateText(e),credit,e.ethics?'ethics session':'',text(e.organizer,60),
           v?'live session: '+when(v):'',text(e.evidence)?'reference: '+text(e.evidence,160):''].filter(Boolean).join(' · '),
@@ -631,7 +631,7 @@
     var confirmed=s.entries.filter(function(e){return e.status==='confirmed';});
     var entryText=function(e,state) {
       var v=calFor(e.id),h=+e.hours || 0;
-      return quote(e.title,90)+' ('+(v?when(v,true):L.day(e.date))+'; '+(state?stateText(e):h>0?hrs(h)+(e.iia?' of published CPE':''):e.iia?'no hours entered':'no CIA hours: '+(text(e.organizer,40) || 'other-body')+' points are not CIA CPE')+(e.ethics?'; ethics':'')+')';
+      return quote(e.title,90)+' ('+(v?when(v,true):L.day(e.date))+'; '+(state?stateText(e):h>0?hrs(h)+(e.iia?' of published CPE':''):e.iia?'no hours entered':'CIA hours not stated by '+(text(e.organizer,40) || 'the organiser'))+(e.ethics?'; ethics':'')+')';
     };
     lines.push('CIA CPE '+s.year+' (your CPE log on Scout; the CIA needs '+s.target+' hours a calendar year, '+s.ethicsTarget+' on ethics, by 31 December): '+n1(s.earned)+' of '+s.target+' hours earned, '+
       n1(s.ethics)+' of '+s.ethicsTarget+' on ethics; '+count(s.daysLeft,'day')+' to 31 December. '+
