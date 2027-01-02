@@ -714,6 +714,10 @@ if (notesDoc) {
   const total = (d, k) => { const m = d && d.modules && d.modules[k]; return k === 'combat' ? m && m.record && m.record.scored : m && m.projectionJournal && m.projectionJournal.resolved; };
   const earlier = (await Promise.all([1, 2, 3].map((n) => get(COLL, 'sports-' + day(n))))).find(Boolean);
   const fell = ['nba', 'tennis', 'combat'].filter((k) => total(earlier, k) > (total(sports, k) || 0));
+  // Eight tennis picks sat open from October to January with nothing saying so.
+  const tennis = await get(COLL, 'sports-tennis-journal'), weekAgo = now - 7 * 86400000;
+  const open = (d) => Object.values((d && d.preds) || {}).filter((p) => !p.resolved && !p.notPlayed), stuck = open(nba).concat(open(tennis)).filter((p) => Date.parse(p.utcDate) < weekAgo);
+  check('Sports: no NBA or tennis pick is still open a week after its match', !stuck.length, open(nba).length + ' NBA and ' + open(tennis).length + ' tennis picks open' + (stuck.length ? '; stuck: ' + stuck.slice(0, 4).map((p) => (p.playerA || p.away) + ' v ' + (p.playerB || p.home) + ' ' + String(p.utcDate).slice(0, 10)).join(', ') : ''));
   check('Sports: no record has fewer scored picks than the day before', !fell.length, ['nba', 'tennis', 'combat'].map((k) => k + ' ' + total(earlier, k) + ' to ' + total(sports, k)).join(', '));
 }
 

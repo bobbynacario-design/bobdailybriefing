@@ -14576,6 +14576,7 @@ function tennisTierView(tier, isSlam) {
 function tennisJournalHtml(j) {
   if (!j) return '';
   var head = '<div class="journal-section">Projection accuracy — grading the model</div>';
+  if (j.notPlayed) head += '<div class="decision-stat-note">' + j.notPlayed + (j.notPlayed === 1 ? ' pick is' : ' picks are') + ' not counted: a player withdrew before the match and someone else played.</div>';
   if(j.timingExcluded)head += '<div class="decision-stat-note">'+j.timingExcluded+' predictions excluded: pre-start timing unverified. Original records are retained.</div>';
   if (!j.resolved) {
     return head + '<div class="sports-empty">Accrues as scheduled matches resolve. Only verified pre-start projections are scored when the match finishes — nothing is graded with hindsight.</div>';

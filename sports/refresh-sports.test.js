@@ -18,6 +18,7 @@ import {
   nbaSeasonYear,
   buildNbaJournal,
   updateTennisJournal,
+  tennisFeedMatches,
   combatRecord,
   buildTeamProfiles,
   buildModuleChanges,
@@ -755,6 +756,58 @@ test('tennis locks only scheduled future matches and rejects unknown times, live
   const draw={rounds:[{matches:[{...g,status:'LIVE',proj:g.proj}]}]};enrichTennisDraw(draw,{A:{rank:1,points:1000},B:{rank:2,points:900}},now);assert.equal(draw.rounds[0].matches[0].proj,undefined);
   const legacy={preds:{g:{...pre.preds.g,resolved:true,brier:0.09,correct:true}}};delete legacy.preds.g.utcDate;
   const audited=buildTennisJournal(legacy,[],now);assert.equal(audited.stats.resolved,0);assert.equal(audited.stats.timingExcluded,1);assert.ok(audited.preds.g);assert.equal(JSON.stringify(pre),original);
+});
+
+test('a withdrawal closes the tennis pick unscored and the new pairing gets its own',()=>{
+  // Ningbo, 20 October 2026: Wang Xiyu withdrew and Parks took the slot.
+  const m=(names,over)=>({id:'185543',tournament:'BNB Ningbo Open',tier:'tour500',tour:'women',round:'Round 1',status:'SCHEDULED',date:'2026-10-20T05:00Z',
+    players:names.map(name=>({name})),proj:{a:0.42,favorite:names[1],favPct:58,tag:'Lean'},...over});
+  const won=(names,w)=>m(names,{status:'FINISHED',proj:null,players:names.map(name=>({name,winner:name===w}))});
+  const first=buildTennisJournal(null,[m(['Wang Xiyu','Sara Bejlek'])],'2026-10-17T14:42:00Z');
+  const saved=JSON.stringify(first);
+  // An empty slot is not a replacement: the pick waits.
+  const waiting=buildTennisJournal(first,[m(['TBD','Sara Bejlek'],{proj:null})],'2026-10-19T10:00:00Z');
+  assert.equal(waiting.stats.pending,1);assert.equal(waiting.stats.notPlayed,0);
+  const swapped=buildTennisJournal(waiting,[m(['Alycia Parks','Sara Bejlek'])],'2026-10-20T03:02:00Z');
+  assert.equal(swapped.stats.notPlayed,1);assert.equal(swapped.stats.pending,1);
+  assert.equal(swapped.preds['185543'].playerA,'Alycia Parks');assert.equal(swapped.preds['185543'].firstSeen,'2026-10-20T03:02:00Z');
+  const old=swapped.preds['185543-replaced-1'];
+  assert.equal(old.playerA,'Wang Xiyu');assert.equal(old.id,'185543-replaced-1');assert.equal(old.playedInstead,'Alycia Parks v Sara Bejlek');assert.equal(old.resolved,false);
+  const done=buildTennisJournal(swapped,[won(['Alycia Parks','Sara Bejlek'],'Sara Bejlek')],'2026-10-21T02:57:00Z');
+  assert.equal(done.stats.resolved,1);assert.equal(done.stats.accuracy,100);assert.equal(done.stats.pending,0);assert.equal(done.stats.notPlayed,1);
+  assert.equal(done.preds['185543'].winner,'Sara Bejlek');assert.equal(done.preds['185543-replaced-1'].winner,undefined);
+  // First seen after the match is over: closed, and no pick made with hindsight.
+  const late=buildTennisJournal(first,[won(['Alycia Parks','Sara Bejlek'],'Sara Bejlek')],'2026-10-21T02:57:00Z');
+  assert.deepEqual([late.stats.resolved,late.stats.pending,late.stats.notPlayed],[0,0,1]);assert.equal(late.preds['185543'],undefined);
+  // Running the same day twice changes nothing more, and a second withdrawal keeps both.
+  assert.deepEqual(Object.keys(buildTennisJournal(late,[won(['Alycia Parks','Sara Bejlek'],'Sara Bejlek')],'2026-10-21T09:00:00Z').preds),['185543-replaced-1']);
+  assert.equal(buildTennisJournal(swapped,[m(['Magda Linette','Sara Bejlek'])],'2026-10-20T04:00:00Z').preds['185543-replaced-2'].playerA,'Alycia Parks');
+  assert.equal(JSON.stringify(first),saved,'the saved record is not edited in place');
+});
+test('the same two players spelled another way are still the same tennis match',()=>{
+  const pick={id:'s1',tournament:'T',tier:'masters',tour:'men',round:'Final',status:'SCHEDULED',date:'2026-10-20T05:00Z',players:[{name:'Gaël Monfils'},{name:'Wang Xiyu'}],proj:{a:0.6,favorite:'Gaël Monfils',favPct:60,tag:'Lean'}};
+  const pre=buildTennisJournal(null,[pick],'2026-10-19T00:00:00Z');
+  const end=buildTennisJournal(pre,[{...pick,status:'FINISHED',proj:null,players:[{name:'Xiyu Wang',winner:false},{name:'Gael MONFILS',winner:true}]}],'2026-10-21T00:00:00Z');
+  assert.equal(end.stats.notPlayed,0);assert.equal(end.stats.resolved,1);assert.equal(end.preds.s1.winner,'Gaël Monfils');assert.equal(end.preds.s1.correct,true);
+});
+test('a tennis pick is scored from ESPN after its tournament has left the page',async()=>{
+  // Tokyo, 1 November 2026: three tournaments ended that day and the page keeps two.
+  const final={id:'185689',date:'2026-11-01T03:05Z',round:{id:'7',displayName:'Final'},status:{type:{state:'post',completed:true}},
+    competitors:[{athlete:{displayName:'Diana Shnaider'},winner:true},{athlete:{displayName:'Leylah Fernandez'},winner:false}]};
+  const other={...final,id:'9',date:'2030-01-01T00:00Z',status:{type:{state:'pre'}},competitors:[{athlete:{displayName:'A'}},{athlete:{displayName:'B'}}]};
+  const doubles={id:'d',competitors:[{},{}]};
+  const feed=tennisFeedMatches([{groupings:[{competitions:[final,other,doubles]}]},{groupings:[{competitions:[final]}]},{}]);
+  assert.deepEqual(feed.map(x=>x.id).sort(),['185689','9']);
+  const pick={id:'185689',tournament:'Toray',tier:'tour500',tour:'women',round:'Final',playerA:'Diana Shnaider',playerB:'Leylah Fernandez',pA:0.543,favorite:'Diana Shnaider',favPct:54,tag:'Toss-up',firstSeen:'2026-10-31T16:34:08.265Z',utcDate:'2026-11-01T03:00Z',resolved:false};
+  // An older scored pick with no start time stays as it is, out of the accuracy.
+  const old={...pick,id:'8',resolved:true,winner:'Diana Shnaider',correct:true,brier:0.2,logLoss:0.6};delete old.utcDate;feed.push({...feed.find(x=>x.id==='185689'),id:'8'});
+  let wrote;const db={collection:()=>({doc:()=>({get:async()=>({exists:true,data:()=>({preds:{185689:pick,8:old}})}),set:async j=>{wrote=j;}})})};
+  await updateTennisJournal(db,{tiers:{}},false);assert.equal(wrote.stats.pending,1,'without the feed it waits');
+  const page={tiers:{}};await updateTennisJournal(db,page,false,feed);
+  assert.equal(wrote.stats.resolved,1);assert.equal(wrote.preds['185689'].winner,'Diana Shnaider');assert.equal(wrote.stats.pending,0);
+  assert.deepEqual(wrote.preds[8],old);assert.equal(wrote.stats.timingExcluded,1);
+  assert.deepEqual(Object.keys(wrote.preds).sort(),['185689','8'],'a match that is not on the page never gets a pick');
+  assert.deepEqual(Object.keys(page),['tiers','projectionJournal'],'the feed is not saved with the page');
 });
 
 test('the last good tennis rankings stand in for three weeks when ESPN sends none',async()=>{

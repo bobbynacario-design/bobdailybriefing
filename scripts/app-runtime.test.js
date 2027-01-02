@@ -2536,6 +2536,12 @@ test('tennis flags a clear ranking upset ahead of long matches; NBA preseason no
   assert.ok(note.includes('exhibition games and reset on opening night (22 Oct, 07:30 PHT)'));assert.doesNotMatch(note,/last completed season/);
 });
 
+test('the tennis record says how many picks a withdrawal closed', () => {
+  const r = environment(['tennisJournalHtml', 'jTile'], {esc: escHtml, SportsTrust: {tag: (x) => x}}).context.tennisJournalHtml, j = {resolved: 342, pending: 10, accuracy: 60, byTag: [], recent: []};
+  assert.match(r({...j, notPlayed: 7}), /7 picks are not counted: a player withdrew before the match and someone else played\./);
+  assert.match(r({...j, notPlayed: 1}), /1 pick is not counted/);
+  assert.doesNotMatch(r({...j, notPlayed: 0}) + r(j), /withdrew/);
+});
 test('Your players: live, next with the model side, recent results and record, escaped',()=>{
   const {context}=environment(['tennisFollowedHtml','tennisRankTxt','sportsDate','sportsDateOnly'],{esc:escHtml});
   const html=context.tennisFollowedHtml([{name:'Alexandra Eala',tour:'WTA',rank:19,filipino:true,record:{won:24,lost:12},form:'LLLWW',

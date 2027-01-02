@@ -31,6 +31,14 @@ Keeping them all as rows would pass Firestore's 40,000 index entries at about
 900 games. An unreadable archive stops the write. check:real recounts the whole
 record by hand each day.
 
+A tennis pick belongs to two players, not to a slot in the draw. When someone
+withdraws and another player takes the slot, the pick is closed as not played
+and never scored, and the new pairing gets its own pick if the match has not
+started. The page says how many were closed this way. Results are read from
+every match ESPN sends, so a pick is still scored after its tournament has left
+the page. The daily check fails if an NBA or tennis pick is still open a week
+after its match.
+
 Tennis ranks and projections need ESPN's ranking lists. Each good read is saved
 in `sports-tennis-rankings`. When ESPN sends no list (fewer than 50 names), the
 saved one is used for up to 21 days and the page gives its date. After that

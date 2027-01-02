@@ -2268,7 +2268,7 @@ function buildFollowedPlayers(atpEvents, wtaEvents, follows, atpMap, wtaMap, now
   });
 }
 
-async function fetchTennisModule(db, dryRun) {
+async function fetchTennisModule(db, dryRun, feed) {
   var now = new Date();
   var dates = dateKeyUtc(shiftedDate(now, -150)) + '-' + dateKeyUtc(shiftedDate(now, 90));
   var results = await Promise.all([
@@ -2280,6 +2280,7 @@ async function fetchTennisModule(db, dryRun) {
   var atp = (results[0] && results[0].events) || [];
   var wta = (results[1] && results[1].events) || [];
   if (!atp.length && !wta.length) throw new Error('ESPN tennis returned no events for ' + dates + '.');
+  if (feed) feed.matches = tennisFeedMatches(atp.concat(wta));
   var tournaments = collectTennis(atp, wta);
   var ranks = await tennisRanks(db, { atp: tennisRatingMap(results[2]), wta: tennisRatingMap(results[3]) }, dryRun, now.toISOString());
   var atpMap = ranks.maps.atp, wtaMap = ranks.maps.wta;
@@ -2379,6 +2380,32 @@ function tennisMatchWinner(players) {
   var w = (players || []).filter(function (p) { return p.winner; })[0];
   return w ? w.name : null;
 }
+// Every singles match ESPN sent, on the page or not. The page keeps the last two
+// finished tournaments of a tier: on 1 Nov 2026 Basel, Vienna and Tokyo ended
+// together, Tokyo dropped off, and the pick on its final was never scored.
+function tennisFeedMatches(events) {
+  var out = {};
+  (events || []).forEach(function (e) {
+    (e.groupings || []).forEach(function (g) {
+      (g.competitions || []).forEach(function (c) {
+        var m = normTennisMatch(c);
+        if (m && m.id && !out[m.id]) out[m.id] = m;
+      });
+    });
+  });
+  return Object.keys(out).map(function (k) { return out[k]; });
+}
+// Accents, capitals and word order do not make a different player.
+function tennisNameKey(name) {
+  return String(name || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}]+/u).filter(Boolean).sort().join(' ');
+}
+function tennisPairKey(a, b) { return [tennisNameKey(a), tennisNameKey(b)].sort().join('|'); }
+// A withdrawal puts someone else in the same match slot. The saved pick is then
+// about a match nobody will play; an empty slot (TBD) says nothing yet.
+function tennisReplaced(pick, players) {
+  return (players || []).length === 2 && players.every(function (p) { return p && p.name && !/^TBD$/i.test(p.name); }) &&
+    tennisPairKey(pick.playerA, pick.playerB) !== tennisPairKey(players[0].name, players[1].name);
+}
 
 function buildTennisJournal(prior, matches, nowIso) {
   var preds = {};
@@ -2386,6 +2413,18 @@ function buildTennisJournal(prior, matches, nowIso) {
   Object.keys(priorPreds).forEach(function (k) { preds[k] = Object.assign({},priorPreds[k]); });
   (matches || []).forEach(function (m) {
     var finished = m.status === 'FINISHED';
+    var old = preds[m.id];
+    if (old && !old.resolved && tennisReplaced(old, m.players)) {
+      // Kept as a record of its own, never scored, so the slot is free for a
+      // pick on the match that will be played.
+      var n = 1;
+      while (preds[m.id + '-replaced-' + n]) n++;
+      old.id = m.id + '-replaced-' + n;
+      old.notPlayed = nowIso;
+      old.playedInstead = m.players[0].name + ' v ' + m.players[1].name;
+      preds[old.id] = old;
+      delete preds[m.id];
+    }
     if (!preds[m.id] && m.status==='SCHEDULED' && Trust.before(nowIso,m.date) && m.proj && Trust.probability(m.proj.a)) {
       preds[m.id] = {
         id: m.id, tournament: m.tournament, tier: m.tier, tour: m.tour, round: m.round,
@@ -2397,9 +2436,10 @@ function buildTennisJournal(prior, matches, nowIso) {
     var existing=preds[m.id];
     if(existing && !existing.utcDate && m.date)existing.utcDate=m.date;
     if (finished && existing && !existing.resolved && Trust.before(existing.firstSeen,m.date) &&
-      m.players.length===2 && m.players.some(function(p){return p.name===existing.playerA;}) && m.players.some(function(p){return p.name===existing.playerB;})) {
-      var winner = tennisMatchWinner(m.players);
-      if (winner && [existing.playerA,existing.playerB].includes(winner)) {
+      m.players.length===2 && tennisPairKey(m.players[0].name,m.players[1].name)===tennisPairKey(existing.playerA,existing.playerB)) {
+      var won = tennisNameKey(tennisMatchWinner(m.players));
+      var winner = [existing.playerA,existing.playerB].filter(function(name){return won && tennisNameKey(name)===won;})[0];
+      if (winner) {
         var pr = preds[m.id];
         var outcomeA = (winner === pr.playerA) ? 1 : 0;
         var pA = Math.max(0.01, Math.min(0.99, pr.pA));
@@ -2427,8 +2467,9 @@ function buildTennisJournal(prior, matches, nowIso) {
     .map(function (p) { return { tournament: p.tournament, round: p.round, favorite: p.favorite, favPct: p.favPct, tag: p.tag, winner: p.winner, correct: p.correct }; });
   var stats = {
     resolved: resolved.length,
-    pending: all.filter(function(p){return !p.resolved && Trust.before(p.firstSeen,p.utcDate);}).length,
-    timingExcluded:all.filter(function(p){return !Trust.before(p.firstSeen,p.utcDate);}).length,
+    pending: all.filter(function(p){return !p.resolved && !p.notPlayed && Trust.before(p.firstSeen,p.utcDate);}).length,
+    notPlayed: all.filter(function(p){return !!p.notPlayed;}).length,
+    timingExcluded:all.filter(function(p){return !p.notPlayed && !Trust.before(p.firstSeen,p.utcDate);}).length,
     accuracy: acc(resolved),
     decisive: decisive.length,
     decisiveAccuracy: acc(decisive),
@@ -2446,9 +2487,13 @@ function buildTennisJournal(prior, matches, nowIso) {
   return { preds: keep, stats: stats, updatedAt: nowIso };
 }
 
-async function updateTennisJournal(db, module, dryRun) {
+// Picks are made only for matches on the page; feed (every match ESPN sent, no
+// chances attached) settles the open ones whose tournament has left it. Scored
+// picks are not looked at again, so the record does not shift by itself.
+async function updateTennisJournal(db, module, dryRun, feed) {
   var nowIso = new Date().toISOString();
-  var matches = collectTennisMatches(module);
+  var matches = collectTennisMatches(module), shown = {};
+  matches.forEach(function (m) { shown[m.id] = true; });
   var prior = null;
   if (db) {
     try {
@@ -2456,13 +2501,15 @@ async function updateTennisJournal(db, module, dryRun) {
       if (snap.exists) prior = snap.data() || null;
     } catch (e) { throw new Error('Tennis journal unavailable; retaining prior snapshot: '+(e.message || e)); }
   }
+  var saved = (prior && prior.preds) || {};
+  matches = matches.concat((feed || []).filter(function (m) { return !shown[m.id] && saved[m.id] && !saved[m.id].resolved; }));
   var journal = buildTennisJournal(prior, matches, nowIso);
   if (db && !dryRun) {
     try { await db.collection(COLL).doc('sports-tennis-journal').set(journal); }
     catch (e) { throw new Error('Tennis journal write failed; retaining prior snapshot: '+(e.message || e)); }
   }
   module.projectionJournal = journal.stats; // compact stats only in the daily doc
-  console.log('Tennis journal: ' + journal.stats.resolved + ' scored, ' + journal.stats.pending + ' pending' +
+  console.log('Tennis journal: ' + journal.stats.resolved + ' scored, ' + journal.stats.pending + ' pending, ' + journal.stats.notPlayed + ' not played' +
     (journal.stats.accuracy != null ? ', ' + journal.stats.accuracy + '% overall / ' + (journal.stats.decisiveAccuracy == null ? '—' : journal.stats.decisiveAccuracy + '%') + ' decisive' : '') + '.');
   return journal.stats;
 }
@@ -2830,14 +2877,15 @@ async function main() {
   }
   if (wantsModule('tennis')) {
     try {
-      doc.modules.tennis = await fetchTennisModule(db, DRY_RUN);
+      var tennisFeed = {};
+      doc.modules.tennis = await fetchTennisModule(db, DRY_RUN, tennisFeed);
       var ts = doc.modules.tennis.tiers;
       console.log('Tennis: slam current=' + ((ts.slam.current && ts.slam.current.name) || 'none') +
         ', masters current=' + ((ts.masters.current && ts.masters.current.name) || 'none') +
         ', 500 current=' + ((ts.tour500.current && ts.tour500.current.name) || 'none') +
         ', recent slams=' + ts.slam.recent.length + ', recent masters=' + ts.masters.recent.length +
         ', recent 500s=' + ts.tour500.recent.length + '.');
-      await updateTennisJournal(db, doc.modules.tennis, DRY_RUN);
+      await updateTennisJournal(db, doc.modules.tennis, DRY_RUN, tennisFeed.matches);
     } catch (e) {
       console.warn('Tennis fetch failed:', e.message || e);
       var priorTennis = prevDocData && prevDocData.modules && prevDocData.modules.tennis;
@@ -3057,6 +3105,7 @@ export {
   collectTennisMatches,
   buildTennisJournal,
   updateTennisJournal,
+  tennisFeedMatches,
   combatRecord,
   moduleHasData,
   lanesMissing,
