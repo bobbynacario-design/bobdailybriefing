@@ -5648,7 +5648,7 @@ details.practice-card>summary {padding:1rem 1.2rem}
         <li><b>Bookmaker first</b> — an NBA card leads with the bookmaker&rsquo;s favourite, then our own form model. The list of gaps between the two went on 2 January 2027: over 171 games the model&rsquo;s side won 32%, exactly what the bookmaker had said.</li>
         <li><b>Projection accuracy</b> — estimates are recorded before tip-off and scored once games finish; preseason games and stale form get no estimate. NBA scores the first pick, and beside it the last forecast before the game and the bookmaker&rsquo;s favourite on the same games.</li>
         <li><b>Boxing &amp; UFC</b> — the page says so, and its Fights pill turns amber, when results stop arriving or nothing new has been listed for three weeks.</li>
-        <li><b>Tennis</b> — ATP/WTA tournament draws, results, estimated match probabilities, and a forward accuracy journal.</li>
+        <li><b>Tennis</b> — ATP/WTA tournament draws, results, estimated match probabilities, and a forward accuracy journal. When ESPN sends no rankings, the last ones it sent are used for up to three weeks and the page says so; after that the Tennis pill turns amber.</li>
         <li><b>Competition Bracket</b> — uses provider-published NBA round/series data for the postseason.</li>
         <li><b>Team Detail</b> — select a team to see record, momentum, average margin or set differential, next/latest match, and current availability count.</li>
         <li><b>Team Momentum</b> — <span class="help-pill">Score</span> combines recent wins, form margin or set differential, and current standings. <span class="help-pill" style="color:var(--green)">RISING</span> is strongest, <span class="help-pill" style="color:var(--amber)">WATCH</span> needs confirmation, and <span class="help-pill" style="color:var(--red)">FADING</span> is weakening.</li>
@@ -14525,6 +14525,8 @@ function tennisTourAvail(t) {
   if (t && t.draws && t.draws.women) out.push('women');
   return out;
 }
+// About to start: its draw and picks matter more than the last champion's.
+function tennisSoon(e) { return !!e && e.status === 'upcoming' && e.countdownDays != null && e.countdownDays <= 2; }
 function tennisTierView(tier, isSlam) {
   tier = tier || {};
   // Viewable events: current/next first, then recent completed ones (deduped by id).
@@ -14534,19 +14536,21 @@ function tennisTierView(tier, isSlam) {
   (tier.live || []).forEach(function (r) { if (!events.some(function (e) { return e.id === r.id; })) events.push(r); });
   (tier.recent || []).forEach(function (r) { if (!events.some(function (e) { return e.id === r.id; })) events.push(r); });
   if (!events.length) return '<div class="sports-empty">No current, upcoming or recent event in the provider window.</div>';
-  // Selected tournament: sticky by id, else a live event, else the most recent
-  // completed one (so between Slams the last champion's full bracket leads).
+  // Selected tournament: sticky by id, else a live event, else one starting
+  // within two days, else the most recent completed one (so between Slams the
+  // last champion's full bracket leads).
   var t = events.filter(function (e) { return e.id === tennisEvent; })[0]
     || events.filter(function (e) { return e.status === 'live'; })[0]
+    || events.filter(tennisSoon)[0]
     || events.filter(function (e) { return e.status === 'completed'; })[0]
     || events[0];
   var chips = events.map(function (e) {
-    var badge = e.status === 'live' ? 'live' : (e.status === 'upcoming' ? ('in ' + (e.countdownDays != null ? e.countdownDays + 'd' : '—')) : 'done');
+    var badge = e.status === 'live' ? 'live' : (e.status === 'upcoming' ? (e.countdownDays === 0 ? 'starting' : 'in ' + (e.countdownDays != null ? e.countdownDays + 'd' : '—')) : 'done');
     return '<button class="sports-tourn-chip ' + e.status + (e === t ? ' active' : '') + '" onclick="sportsShowTennisEvent(\'' + esc(e.id) + '\')">' +
       esc(e.name) + '<span>' + esc(badge) + '</span></button>';
   }).join('');
   var html = '<div class="sports-tourn-chips">' + chips + '</div>';
-  var when = t.status === 'upcoming'
+  var when = t.status === 'upcoming' && t.countdownDays === 0 ? 'Starting' : t.status === 'upcoming'
     ? ('Starts ' + esc(sportsDate(t.startDate)) + (t.countdownDays != null ? ' · in ' + t.countdownDays + ' day' + (t.countdownDays === 1 ? '' : 's') : ''))
     : (t.status === 'live' ? 'In progress' : 'Completed');
   html += '<div class="sports-tennis-head"><div>' +
@@ -14710,6 +14714,19 @@ function sportsCombatHtml(mod) {
   if (mod.providerNote) html += '<div class="sports-empty" style="margin-top:.6rem">' + esc(mod.providerNote) + '</div>';
   return html;
 }
+// Ranks on the page that are not from today's read, and why (settleTennisRanks).
+function tennisRanksNote(r) {
+  if (!r || !r.atp || !r.wta) return '';
+  return ['kept', 'none'].map(function (state) {
+    var tours = ['atp', 'wta'].filter(function (t) { return r[t].state === state; });
+    if (!tours.length) return '';
+    var who = tours.length === 2 ? 'player' : tours[0] === 'atp' ? 'men’s' : 'women’s';
+    var asOf = tours.map(function (t) { return r[t].asOf; }).filter(Boolean).sort()[0], day = asOf ? shortDayLabel(asOf) : '';
+    return '<div class="sports-offseason">' + esc(state === 'kept'
+      ? 'ESPN is not sending ' + who + ' rankings. Ranks and picks here use the last ones it sent, on ' + day + '.'
+      : 'No ' + who + ' ranks or new picks: ESPN has sent no usable rankings' + (day ? ' since ' + day : '') + '.') + '</div>';
+  }).join('');
+}
 function sportsTennisHtml(mod) {
   mod = mod || {};
   var tiers = mod.tiers || { slam: {}, masters: {}, tour500: {} };
@@ -14717,11 +14734,13 @@ function sportsTennisHtml(mod) {
     '<h2>' + esc(mod.title || 'Tennis — Majors & Masters') + '</h2></div>' +
     '<div class="sports-brief-phase">' + esc(mod.phase || 'setup') + '<br>' + esc(shortDayLabel(mod.asOf)) + '</div></div>';
   html += sportsFreshnessHtml(mod);
+  html += tennisRanksNote(mod.rankings);
   html += tennisFollowedHtml(mod.followed);
   function tennisTierLive(k) { return tiers[k] && tiers[k].current && tiers[k].current.status === 'live'; }
   var liveTier = tennisTierLive('slam') ? 'slam' : (tennisTierLive('masters') ? 'masters' : (tennisTierLive('tour500') ? 'tour500' : null));
   var validTier = { slam: 1, masters: 1, tour500: 1 };
-  var tier = validTier[tennisTier] ? tennisTier : (liveTier || 'slam');
+  var soonTier = ['slam', 'masters', 'tour500'].filter(function (k) { return tiers[k] && tennisSoon(tiers[k].current || tiers[k].next); })[0];
+  var tier = validTier[tennisTier] ? tennisTier : (liveTier || soonTier || 'slam');
   html += '<div class="sports-subtabs">' +
     '<button class="sports-module-tab' + (tier === 'slam' ? ' active' : '') + '" onclick="sportsShowTennisTier(\'slam\')">Grand Slams</button>' +
     '<button class="sports-module-tab' + (tier === 'masters' ? ' active' : '') + '" onclick="sportsShowTennisTier(\'masters\')">Masters &amp; WTA 1000</button>' +

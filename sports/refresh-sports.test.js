@@ -30,6 +30,9 @@ import {
   pickTennisTier,
   collectTennis,
   buildFollowedPlayers,
+  settleTennisRanks,
+  tennisRanks,
+  tennisRanksIssue,
   buildTennisDraw,
   normTennisEvent,
   tennisTournamentTiming,
@@ -752,6 +755,30 @@ test('tennis locks only scheduled future matches and rejects unknown times, live
   const draw={rounds:[{matches:[{...g,status:'LIVE',proj:g.proj}]}]};enrichTennisDraw(draw,{A:{rank:1,points:1000},B:{rank:2,points:900}},now);assert.equal(draw.rounds[0].matches[0].proj,undefined);
   const legacy={preds:{g:{...pre.preds.g,resolved:true,brier:0.09,correct:true}}};delete legacy.preds.g.utcDate;
   const audited=buildTennisJournal(legacy,[],now);assert.equal(audited.stats.resolved,0);assert.equal(audited.stats.timingExcluded,1);assert.ok(audited.preds.g);assert.equal(JSON.stringify(pre),original);
+});
+
+test('the last good tennis rankings stand in for three weeks when ESPN sends none',async()=>{
+  const list=(n,tag)=>Object.fromEntries(Array.from({length:n},(_,i)=>[tag+i,{rank:i+1,points:9000-i}])),T='2027-01-01T05:00:00.000Z';
+  const first=settleTennisRanks(null,{atp:list(150,'M'),wta:list(150,'W')},T);
+  assert.deepEqual(first.rankings,{atp:{state:'live',asOf:T},wta:{state:'live',asOf:T}});assert.equal(tennisRanksIssue(first.rankings),'');
+  // 2 January: both lists empty. The saved ones are used and keep their own date.
+  const kept=settleTennisRanks(first.save,{atp:{},wta:{}},'2027-01-02T05:00:00.000Z');
+  assert.deepEqual(kept.maps.wta.W3,{rank:4,points:8997});assert.deepEqual(kept.rankings.wta,{state:'kept',asOf:T});
+  assert.deepEqual(kept.save,{},'an old list is never saved again as a new one');assert.equal(tennisRanksIssue(kept.rankings),'');
+  // A stub is not a list, and one tour can come back before the other.
+  const half=settleTennisRanks(first.save,{atp:list(3,'X'),wta:list(150,'N')},'2027-01-05T05:00:00.000Z');
+  assert.equal(half.rankings.atp.state,'kept');assert.ok(half.maps.atp.M0&&!half.maps.atp.X0);assert.deepEqual(Object.keys(half.save),['wta']);
+  // Past three weeks, or unreadable, they are not used and the lane says so.
+  const old=settleTennisRanks(first.save,{},'2027-01-22T05:00:01.000Z');
+  assert.deepEqual(old.maps,{atp:{},wta:{}});assert.equal(tennisRanksIssue(old.rankings),'no ATP or WTA rankings from ESPN since 2027-01-01, so no new picks there');
+  assert.equal(settleTennisRanks(first.save,{},'2027-01-22T05:00:00.000Z').rankings.atp.state,'kept');
+  assert.equal(settleTennisRanks({atp:{asOf:T,ranks:'[broken'}},{},T).rankings.atp.state,'none');
+  assert.equal(tennisRanksIssue(settleTennisRanks(null,{atp:list(150,'M')},T).rankings),'no WTA rankings from ESPN, so no new picks there');
+  // Only good lists are written, merged by tour; a dry run writes nothing and a failed read still plays on.
+  const writes=[],db=(get)=>({collection:()=>({doc:(id)=>({get,set:async(v,o)=>{writes.push([id,Object.keys(v),o]);}})})}),saved=async()=>({exists:true,data:()=>first.save});
+  await tennisRanks(db(saved),{atp:{},wta:{}},false,T);await tennisRanks(db(saved),{atp:list(150,'M'),wta:{}},true,T);assert.deepEqual(writes,[]);
+  const r=await tennisRanks(db(async()=>{throw Error('offline');}),{atp:list(150,'M'),wta:{}},false,T);
+  assert.deepEqual(writes,[['sports-tennis-rankings',['atp'],{merge:true}]]);assert.equal(r.rankings.wta.state,'none');
 });
 
 test('tennis journal failures cannot reset the saved history or publish unpersisted accuracy',async()=>{

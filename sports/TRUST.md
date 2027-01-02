@@ -20,10 +20,29 @@ no verifiable timestamp are excluded from the matched Brier comparison. The
 UI calls this the last observed pre-tip quote, never a verified closing line.
 The model's original prediction remains fixed.
 
+Beside that first pick, NBA keeps the last forecast made within a day of
+tip-off and scores it on the same games, with the bookmaker's favourite. It
+freezes at tip-off, and is dropped when a game moved after it was made. A game
+that had become too close to call counts in its Brier score only.
+
+The newest 500 scored NBA games stay as rows; older ones are packed into the
+`archive` text field of the same document and still count in every figure.
+Keeping them all as rows would pass Firestore's 40,000 index entries at about
+900 games. An unreadable archive stops the write. check:real recounts the whole
+record by hand each day.
+
+Tennis ranks and projections need ESPN's ranking lists. Each good read is saved
+in `sports-tennis-rankings`. When ESPN sends no list (fewer than 50 names), the
+saved one is used for up to 21 days and the page gives its date. After that
+there are no ranks or new picks, and the lane reports partial.
+
 Combat uses market gameStartTime or event startTime. Contract expiry is not a
 fight start. Chances cannot first be recorded or overwritten at/after start.
-Winners require a closed market, UMA status resolved and exact 1/0 outcome
-prices. Closed/proposed/disputed/99% outcomes remain pending. Confirmed 50/50
+Winners require a closed market, UMA status resolved or settled (or, with no
+UMA status, resolutionStatus resolved) and exact 1/0 outcome prices. Overdue
+fights are looked up one by one for 45 days. The lane reports partial when a
+quarter of recent fights (at least five) lack a result, or nothing new has been
+listed for three weeks. Closed/proposed/disputed/99% outcomes remain pending. Confirmed 50/50
 settlements appear as no-winner outcomes and are not scored; that settlement
 alone does not establish whether the bout was drawn or cancelled. Previously
 stored winners lacking confirmed settlement remain archived but are excluded
@@ -31,13 +50,14 @@ from results and accuracy until verified by a new source observation.
 
 The digest dates each source using lastSuccessfulAt, falling back to generatedAt.
 Retained, failed, expired, unknown or future-dated lanes supply no current
-probabilities or model/bookmaker differences. A tennis LIVE label additionally
+probabilities. A tennis LIVE label additionally
 requires a successful check within 15 minutes. Older in-play snapshots are
 grouped under last reported activity, with their checked time and saved score.
 These twice-daily feeds do not supply continuous live coverage.
 
 NBA probability buckets display Moderate/Strong lean, including legacy edge
-tags. Model/bookmaker differences are labelled uncalibrated, with scored counts.
+tags. The page leads with the bookmaker's favourite and lists no gaps between it
+and the model: over 171 games the model's side won 32%, the bookmaker's figure.
 Fewer than 50 matched games show too few outcomes to assess reliability; larger
 samples are still described as recorded comparisons rather than proof of an
 edge. No extra model calls or refresh schedules are introduced.

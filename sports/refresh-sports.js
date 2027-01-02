@@ -2108,6 +2108,56 @@ function tennisRatingMap(json) {
   return map;
 }
 
+// ESPN's rankings came back empty for both tours from 2 Jan 2027, with a normal
+// HTTP 200, so every rank and new pick left the page with nothing saying why.
+// Each good read is saved (briefings-bob/sports-tennis-rankings) and used while
+// ESPN sends none, for three weeks: rankings move weekly, so older ones would
+// misjudge players. A full list is about 150 names; a stub is not a list.
+var TENNIS_RANKS_KEPT_DAYS = 21, TENNIS_RANKS_LEAST = 50;
+function settleTennisRanks(saved, fresh, nowIso) {
+  var out = { maps: {}, rankings: {}, save: {} };
+  ['atp', 'wta'].forEach(function (tour) {
+    var now = (fresh && fresh[tour]) || {}, old = (saved && saved[tour]) || {}, map = {};
+    if (Object.keys(now).length >= TENNIS_RANKS_LEAST) {
+      out.maps[tour] = now;
+      out.rankings[tour] = { state: 'live', asOf: nowIso };
+      out.save[tour] = { asOf: nowIso, ranks: JSON.stringify(now) };
+      return;
+    }
+    var age = Date.parse(nowIso) - Date.parse(old.asOf);
+    if (age >= 0 && age <= TENNIS_RANKS_KEPT_DAYS * 86400000) {
+      try { map = JSON.parse(old.ranks) || {}; } catch (e) { map = {}; }
+    }
+    out.maps[tour] = map;
+    out.rankings[tour] = { state: Object.keys(map).length ? 'kept' : 'none', asOf: old.asOf || '' };
+  });
+  return out;
+}
+async function tennisRanks(db, fresh, dryRun, nowIso) {
+  var ref = db && db.collection(COLL).doc('sports-tennis-rankings'), saved = null;
+  if (ref) {
+    try { var snap = await ref.get(); saved = snap.exists ? snap.data() : null; }
+    catch (e) { console.warn('saved tennis rankings unavailable:', e.message || e); }
+  }
+  var ranks = settleTennisRanks(saved, fresh, nowIso);
+  // Merged by tour, so a tour ESPN left out keeps its last good list.
+  if (ref && !dryRun && Object.keys(ranks.save).length) {
+    try { await ref.set(ranks.save, { merge: true }); }
+    catch (e) { console.warn('tennis rankings not saved:', e.message || e); }
+  }
+  console.log('Tennis rankings: ' + ['atp', 'wta'].map(function (t) {
+    return t.toUpperCase() + ' ' + ranks.rankings[t].state + ' (' + Object.keys(ranks.maps[t]).length + ' players, ' + (ranks.rankings[t].asOf || 'never read').slice(0, 10) + ')';
+  }).join(', ') + '.');
+  return ranks;
+}
+// No usable list at all for a tour: no ranks and no new picks, so not fine.
+function tennisRanksIssue(rankings) {
+  var gone = ['atp', 'wta'].filter(function (t) { return rankings[t].state === 'none'; });
+  if (!gone.length) return '';
+  var since = gone.map(function (t) { return rankings[t].asOf; }).filter(Boolean).sort()[0];
+  return 'no ' + gone.map(function (t) { return t.toUpperCase(); }).join(' or ') + ' rankings from ESPN' + (since ? ' since ' + since.slice(0, 10) : '') + ', so no new picks there';
+}
+
 function tennisWinProb(ptsA, ptsB) {
   if (!ptsA || !ptsB) return null;
   var p = 1 / (1 + Math.exp(-0.5 * (Math.log(ptsA) - Math.log(ptsB))));
@@ -2218,7 +2268,7 @@ function buildFollowedPlayers(atpEvents, wtaEvents, follows, atpMap, wtaMap, now
   });
 }
 
-async function fetchTennisModule() {
+async function fetchTennisModule(db, dryRun) {
   var now = new Date();
   var dates = dateKeyUtc(shiftedDate(now, -150)) + '-' + dateKeyUtc(shiftedDate(now, 90));
   var results = await Promise.all([
@@ -2231,8 +2281,8 @@ async function fetchTennisModule() {
   var wta = (results[1] && results[1].events) || [];
   if (!atp.length && !wta.length) throw new Error('ESPN tennis returned no events for ' + dates + '.');
   var tournaments = collectTennis(atp, wta);
-  var atpMap = tennisRatingMap(results[2]);
-  var wtaMap = tennisRatingMap(results[3]);
+  var ranks = await tennisRanks(db, { atp: tennisRatingMap(results[2]), wta: tennisRatingMap(results[3]) }, dryRun, now.toISOString());
+  var atpMap = ranks.maps.atp, wtaMap = ranks.maps.wta;
   tournaments.forEach(function (t) {
     enrichTennisDraw(t.draws.men, atpMap);
     enrichTennisDraw(t.draws.women, wtaMap);
@@ -2261,6 +2311,8 @@ async function fetchTennisModule() {
     refreshStatus: 'ok',
     fallback: false,
     staleAfterHours: (phase === 'between events') ? 168 : 12,
+    rankings: ranks.rankings,
+    issue: tennisRanksIssue(ranks.rankings),
     tiers: { slam: slam, masters: masters, tour500: tour500 },
     followed: followed
   };
@@ -2483,7 +2535,8 @@ function laneHealth(doc, wants) {
   return HEALTH_LANES.filter(function (key) { return wants(key); }).map(function (key) {
     var mod = (doc && doc.modules && doc.modules[key]) || {};
     var ok = mod.refreshStatus === 'ok';
-    // A lane that answered but has visibly stopped (combatIssue) is not fine.
+    // A lane that answered but has visibly stopped (combatIssue, or no usable
+    // tennis rankings) is not fine.
     if (ok && mod.issue) return { feed: 'sports-' + key, status: 'partial', stage: 'results', message: String(mod.issue) };
     return {
       feed: 'sports-' + key,
@@ -2777,7 +2830,7 @@ async function main() {
   }
   if (wantsModule('tennis')) {
     try {
-      doc.modules.tennis = await fetchTennisModule();
+      doc.modules.tennis = await fetchTennisModule(db, DRY_RUN);
       var ts = doc.modules.tennis.tiers;
       console.log('Tennis: slam current=' + ((ts.slam.current && ts.slam.current.name) || 'none') +
         ', masters current=' + ((ts.masters.current && ts.masters.current.name) || 'none') +
@@ -2995,6 +3048,9 @@ export {
   tennisScoreLine,
   pickTennisTier,
   tennisRatingMap,
+  settleTennisRanks,
+  tennisRanks,
+  tennisRanksIssue,
   tennisWinProb,
   tennisProjTag,
   enrichTennisDraw,

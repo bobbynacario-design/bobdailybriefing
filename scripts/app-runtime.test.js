@@ -2546,6 +2546,17 @@ test('Your players: live, next with the model side, recent results and record, e
   assert.match(html,/lost to Shi Han 4-6 6-3 6-3/);
   assert.match(context.tennisFollowedHtml([{name:'A',recent:[]}]),/No match scheduled yet/);
   assert.equal(context.tennisFollowedHtml([]),'');
+  // Between events the last champion leads, until the next one is two days off.
+  const view=environment(['tennisTierView','tennisSoon','tennisTourAvail','sportsDate','sportsDateOnly'],{esc:escHtml,tennisEvent:null,tennisTour:'men',tennisNotableStrip:()=>'',tennisBracket:()=>''}).context.tennisTierView;
+  const tier=(days)=>({current:{id:'b',name:'Brisbane',status:'upcoming',countdownDays:days,startDate:'2027-01-03T05:00:00Z'},recent:[{id:'a',name:'Basel',status:'completed'}]}),open=(html)=>/sports-tennis-name">([^<]+)</.exec(html)[1];
+  assert.equal(open(view(tier(9))),'Basel');assert.equal(open(view(tier(2))),'Brisbane');assert.match(view(tier(2)),/in 2 days/);
+  assert.match(view(tier(0)),/<span>starting<\/span>[\s\S]*sports-tennis-when">Starting</);
+  // Ranks kept from an earlier day say so; a page saved before this has no note.
+  const r=environment(['tennisRanksNote','shortDayLabel'],{esc:escHtml}).context.tennisRanksNote,T='2027-01-01T05:00:00.000Z',s=(state)=>({state,asOf:T});
+  assert.match(r({atp:s('kept'),wta:s('kept')}),/ESPN is not sending player rankings\. Ranks and picks here use the last ones it sent, on [^<]*1 Jan[^<]*\.</);
+  assert.match(r({atp:s('live'),wta:s('none')}),/No women’s ranks or new picks: ESPN has sent no usable rankings since [^<]*1 Jan[^<]*\.</);
+  assert.equal(r({atp:s('live'),wta:s('live')}),'');assert.equal(r(undefined),'');
+  assert.ok(!r({atp:{state:'none',asOf:''},wta:{state:'none',asOf:''}}).includes('since'));
 });
 
 test('NBA cards lead with the bookmaker favourite and the move since open, never the model gap; the journal compares both',()=>{
