@@ -25,7 +25,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { buildNbaProjections } from './nba-projections.js';
 import '../lib/sports-trust-core.js';
 const Trust=globalThis.SportsTrust;
-import { fetchCombatFights, buildCombatJournal, buildCombatView } from './combat.js';
+import { fetchCombatFights, buildCombatJournal, buildCombatView, combatIssue, overdueFights } from './combat.js';
 import { fetchRetry } from '../lib/http.js';
 import { recordRunHealth } from '../lib/feed-health.js';
 
@@ -2388,13 +2388,13 @@ function combatRecord(stats){
 }
 async function fetchCombatModule(db, dryRun) {
   var now = new Date(), nowIso = now.toISOString();
-  var fights = await fetchCombatFights(fetch, now);
-  if (!fights.length) throw new Error('Polymarket returned no boxing or UFC fights.');
   var prior = null, readOk = !db;
   if (db) {
     try { var snap = await db.collection(COLL).doc('sports-combat-journal').get(); prior = snap.exists ? snap.data() : null; readOk = true; }
     catch (e) { console.warn('combat journal read failed (not rewriting it):', e.message || e); }
   }
+  var fights = await fetchCombatFights(fetch, now, overdueFights(prior, now.getTime()));
+  if (!fights.length) throw new Error('Polymarket returned no boxing or UFC fights.');
   var journal = buildCombatJournal(prior, fights, nowIso);
   // A failed read must not replace the journal with a fresh one.
   if (db && !dryRun && readOk) {
@@ -2409,6 +2409,7 @@ async function fetchCombatModule(db, dryRun) {
     providerNote: 'Fights and chances from Polymarket, one market per fight. A chance shows only when the market has traded or holds real orders; an empty book reads 50/50 and says nothing. Polymarket lists most UFC cards but only some boxing, so Filipino fights in Asia are often missing. Access to Polymarket may be restricted where you are; the figures here are read-only.',
     asOf: phtDateKey(), generatedAt: nowIso, refreshAttemptedAt: nowIso, lastSuccessfulAt: nowIso,
     refreshStatus: 'ok', fallback: false, staleAfterHours: 36,
+    issue: readOk ? combatIssue(journal, now.getTime()) : '',
     cards: view.cards, boxing: view.boxing, results: journal.stats.recent,
     record:combatRecord(journal.stats)
   };
@@ -2439,6 +2440,8 @@ function laneHealth(doc, wants) {
   return HEALTH_LANES.filter(function (key) { return wants(key); }).map(function (key) {
     var mod = (doc && doc.modules && doc.modules[key]) || {};
     var ok = mod.refreshStatus === 'ok';
+    // A lane that answered but has visibly stopped (combatIssue) is not fine.
+    if (ok && mod.issue) return { feed: 'sports-' + key, status: 'partial', stage: 'results', message: String(mod.issue) };
     return {
       feed: 'sports-' + key,
       status: ok ? 'ok' : 'failed',

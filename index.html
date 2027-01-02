@@ -14666,6 +14666,7 @@ function sportsCombatHtml(mod) {
   mod = mod || {};
   var html = '<div class="sports-brief-head"><div><div class="sports-brief-kicker">Personal briefing</div><h2>' + esc(mod.title || 'Boxing & UFC') + '</h2></div><div class="sports-brief-phase">' + esc(mod.phase || 'setup') + '<br>' + esc(shortDayLabel(mod.asOf)) + '</div></div>';
   html += sportsFreshnessHtml(mod);
+  if (mod.issue) html += '<div class="sports-offseason">' + esc('This feed may have stopped: ' + mod.issue + '.') + '</div>';
   var cards = mod.cards || [], boxing = mod.boxing || [];
   var ph = cards.reduce(function (a, c) { return a.concat(c.fights.filter(function (f) { return f.filipino; })); }, []).concat(boxing.filter(function (f) { return f.filipino; }));
   if (ph.length) html += '<div class="sports-panel"><div class="sports-panel-title">🇵🇭 Filipino fighters</div>' + ph.map(combatFightHtml).join('') + '</div>';

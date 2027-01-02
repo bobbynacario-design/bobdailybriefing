@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFightTitle, fightMarket, normFight, buildCombatJournal, buildCombatView } from './combat.js';
+import { parseFightTitle, fightMarket, normFight, buildCombatJournal, buildCombatView, combatIssue, fetchCombatFights, isResolved, overdueFights } from './combat.js';
 
 const NOW = Date.parse('2026-10-13T06:00:00Z');
 test('combat timing, settlement and legacy audits stay conservative',()=>{
@@ -62,6 +62,48 @@ test('the journal keeps the last pre-fight chance, then scores the winner; late-
   assert.deepEqual(j3.stats.recent.map(r => [r.winner, r.winnerPct, r.loser]), [['Dvalishvili', 35, 'Yan'], ['Y', null, 'X']]);
   assert.equal(j3.stats.scored, 1); assert.equal(j3.stats.favouritesWon, 0); assert.equal(j3.stats.brier, 0.4225);
   assert.deepEqual(buildCombatJournal(j3, [done], '2026-10-26T00:00:00Z').fights['9'].winnerPct, 35);
+});
+
+// From 13 Dec 2026 nothing settled: only UMA's "resolved" was accepted.
+test('every documented finished marker settles a closed fight; an open, proposed or disputed one never does', () => {
+  const m = (uma, v2, closed = true) => ({ closed, umaResolutionStatus: uma, resolutionStatus: v2 });
+  for (const [market, want] of [[m('resolved'), true], [m('settled'), true], [m(null, 'resolved'), true], [m('', 'resolved'), true],
+    [m('settled', null, false), false], [m(null, 'resolved', false), false], [m('proposed', 'resolved'), false], [m('disputed'), false], [m('requested'), false],
+    [m(null, 'active'), false], [m(''), false], [undefined, false]]) assert.equal(isResolved(market), want, JSON.stringify(market));
+  const e = ev('s', 'A vs. B', ['A', 'B'], ['0', '1'], { closed: true }); e.markets[1].umaResolutionStatus = 'settled';
+  assert.equal(normFight(e, 'boxing', NOW).winner, 'B');
+  e.markets[1].outcomePrices = '["0.01","0.99"]';
+  assert.equal(normFight(e, 'boxing', NOW).winner, null, 'a finished marker without exact 1/0 prices is still no result');
+});
+
+test('an overdue fight missing from the lists is looked up by id, scored on its saved chance, and one failed lookup costs only itself', async () => {
+  const now = new Date('2027-01-02T07:00:00Z'), row = (id, date, more) => ({ id, sport: 'boxing', bout: 'A vs. B', card: '', date, names: ['A', 'B'], pct: [60, 40], seenAt: '2026-12-01T00:00:00Z', marketId: '', ...more });
+  const prior = { fights: { late: row('late', '2026-12-13T13:00:00.000Z'), broken: row('broken', '2026-12-19T19:00:00.000Z'),
+    done: row('done', '2026-12-12T22:00:00.000Z', { winner: 'A', settlementConfirmed: true }), old: row('old', '2026-10-17T18:00:00.000Z'), ahead: row('ahead', '2027-01-09T18:00:00.000Z') } };
+  const overdue = overdueFights(prior, now.getTime());
+  assert.deepEqual(overdue.map(r => r.id), ['late', 'broken'], 'not the settled, the future or the one past 45 days');
+  const asked = [], event = ev('late', 'A vs. B', ['A', 'B'], ['0', '1'], { closed: true });
+  event.markets[1].gameStartTime = '2026-12-13 13:00:00+00'; event.markets[1].umaResolutionStatus = 'settled';
+  const reply = body => ({ ok: true, json: async () => body });
+  const log = console.log, lines = []; console.log = x => lines.push(x);
+  let fights;
+  try { fights = await fetchCombatFights(async url => { asked.push(url); if (url.includes('?')) return reply([]); if (url.endsWith('/late')) return reply(event); throw Error('reset'); }, now, overdue); }
+  finally { console.log = log; }
+  assert.equal(asked.filter(u => !u.includes('?')).length, 2);
+  assert.match(lines.join(' '), /looked up: 2, now settled 1, lookup failed 1/);
+  const j = buildCombatJournal(prior, fights, now.toISOString());
+  assert.equal(j.fights.late.winner, 'B'); assert.equal(j.fights.late.winnerPct, 40); assert.equal(j.fights.broken.winner, undefined);
+});
+
+test('a feed that answers but has stopped is named: unsettled recent fights, or nothing listed for two weeks', () => {
+  const now = Date.parse('2026-12-16T13:00:00Z'), at = d => new Date(now + d * 86400000).toISOString();
+  const rows = (n, settled, day, seen) => Object.fromEntries(Array.from({ length: n }, (_, i) => [day + '-' + i, { id: day + '-' + i, date: at(day), pct: [60, 40], seenAt: at(seen), winner: i < settled ? 'A' : undefined }]));
+  assert.equal(combatIssue({ fights: rows(41, 34, -5, -6) }, now), '', '7 of 41 waiting was a normal December week');
+  assert.equal(combatIssue({ fights: rows(52, 38, -5, -6) }, now), '14 of 52 recent fights still have no confirmed result');
+  assert.equal(combatIssue({ fights: rows(20, 0, -1, -2) }, now), '', 'yesterday\'s card is not late yet');
+  assert.equal(combatIssue({ fights: rows(10, 10, -12, -13) }, now), '', 'a quiet fortnight is normal');
+  assert.equal(combatIssue({ fights: rows(10, 10, -14, -15) }, now), 'no upcoming fight has been listed since 2026-12-01');
+  assert.equal(combatIssue(null, now), '');
 });
 
 test('the view groups UFC by card with the main card first and keeps three weeks of boxing', () => {

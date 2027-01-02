@@ -101,6 +101,8 @@ test('each scheduled lane a run asked for gets its own health record; a kept sna
   var nbaOnly = laneHealth(doc, function (key) { return key === 'nba'; });
   assert.deepEqual(nbaOnly.map(function (r) { return r.feed; }), ['sports-nba'], 'a lane the run did not ask for keeps its own record');
   assert.equal(laneHealth({ modules: {} }, function (key) { return key === 'tennis'; })[0].status, 'failed', 'a missing lane is not ok');
+  var stalled = laneHealth({ modules: { combat: { refreshStatus: 'ok', issue: '14 of 52 recent fights still have no confirmed result' } } }, function (key) { return key === 'combat'; })[0];
+  assert.deepEqual([stalled.status, stalled.stage, stalled.message], ['partial', 'results', '14 of 52 recent fights still have no confirmed result'], 'a lane that answers but has stopped is not ok');
 });
 
 test('reads the NBA window as calendar months and keeps each game inside it once', function () {

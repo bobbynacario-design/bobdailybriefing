@@ -22,6 +22,22 @@ function list(v) { try { return Array.isArray(v) ? v : JSON.parse(v || '[]'); } 
 function when(v) { const t = Date.parse(String(v || '').replace(' ', 'T').replace(/\+00$/, 'Z')); return Number.isFinite(t) ? new Date(t).toISOString() : null; }
 function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); }
 
+// How Polymarket says a market is finished. Older markets carry UMA's
+// "resolved". Its own client also lists "settled", and markets on its newer
+// protocol leave the UMA field empty and use resolutionStatus. While only
+// "resolved" counted, no market created after about 12 Dec 2026 ever settled.
+const UMA_FINAL = new Set(['resolved', 'settled']);
+export function isResolved(market) {
+  if (!market || market.closed !== true) return false;
+  const uma = String(market.umaResolutionStatus || '').toLowerCase();
+  return uma ? UMA_FINAL.has(uma) : String(market.resolutionStatus || '').toLowerCase() === 'resolved';
+}
+// For the run log: what an unfinished market says about itself.
+export function settlementMarker(market) {
+  const m = market || {};
+  return 'closed=' + (m.closed === true) + ' uma=' + (m.umaResolutionStatus || '-') + ' v2=' + (m.resolutionStatus || '-') + ' prices=' + list(m.outcomePrices).join('/');
+}
+
 // "UFC Fight Night: Mike Malott vs. Joaquin Buckley (Welterweight, Main Card)"
 export function parseFightTitle(title) {
   const m = String(title || '').match(/^(?:(.+?):\s*)?(.+?\s+vs\.?\s+.+?)(?:\s*\(([^,)]+)(?:,\s*([^)]+))?\))?$/i);
@@ -47,7 +63,7 @@ export function normFight(event, sport, nowMs, filipino) {
   // Contract expiry is not a verified fight start time.
   const date = when(market.gameStartTime) || when(event.startTime);
   const closed = market.closed === true || event.closed === true;
-  const oracleResolved=market.closed===true && market.umaResolutionStatus==='resolved';
+  const oracleResolved=isResolved(market);
   const winnerIdx=oracleResolved && ((prices[0]===1 && prices[1]===0) || (prices[0]===0 && prices[1]===1)) ? prices.indexOf(1) : -1;
   const noWinner=oracleResolved && prices[0]===0.5 && prices[1]===0.5;
   const settlementConfirmed=winnerIdx>=0 || noWinner;
@@ -129,14 +145,61 @@ async function gamma(fetchImpl, query) {
   return Array.isArray(json) ? json : [];
 }
 
-export async function fetchCombatFights(fetchImpl = fetch, now = new Date()) {
+// Recorded fights past their start with no result yet. The closed list only
+// reaches back ten days, so these are looked up one by one, for 45 days.
+export function overdueFights(journal, nowMs) {
+  return Object.values((journal && journal.fights) || {}).filter(r => {
+    const age = nowMs - Date.parse(r.date);
+    return !r.winner && !r.void && age > 0 && age <= 45 * DAY;
+  }).map(r => ({ id: String(r.id), sport: r.sport }));
+}
+
+// A feed can answer normally and still have stopped. Two signs: recent fights
+// go unsettled (a normal week never passed 17% from Oct to mid-Dec 2026; the
+// December stall would have shown on the 16th), or nothing new is listed for
+// two weeks. Returns '' when neither holds.
+export function combatIssue(journal, nowMs) {
+  const rows = Object.values((journal && journal.fights) || {}).filter(r => r.date && r.pct);
+  const due = rows.filter(r => { const age = nowMs - Date.parse(r.date); return age >= 3 * DAY && age <= 21 * DAY; });
+  const waiting = due.filter(r => !r.winner && !r.void);
+  if (waiting.length >= 5 && waiting.length / due.length >= 0.25) return waiting.length + ' of ' + due.length + ' recent fights still have no confirmed result';
+  const listed = rows.map(r => r.seenAt || '').sort().at(-1);
+  if (listed && nowMs - Date.parse(listed) > 14 * DAY) return 'no upcoming fight has been listed since ' + listed.slice(0, 10);
+  return '';
+}
+
+async function gammaEvent(fetchImpl, id) {
+  const res = await fetchImpl(GAMMA + '/' + encodeURIComponent(id), { headers: { accept: 'application/json', 'user-agent': 'BobDailyBriefing/1.0' }, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error('Polymarket ' + res.status);
+  return res.json();
+}
+
+export async function fetchCombatFights(fetchImpl = fetch, now = new Date(), overdue = []) {
   const since = new Date(now.getTime() - 10 * DAY).toISOString();
   const filipino = process.env.COMBAT_FILIPINO ? process.env.COMBAT_FILIPINO.split(',').map(s => s.trim()).filter(Boolean) : COMBAT_FILIPINO;
   const pages = await Promise.all([
     ['boxing', 'tag_slug=boxing&closed=false&limit=200'], ['ufc', 'tag_slug=ufc&closed=false&limit=200'],
     ['boxing', 'tag_slug=boxing&closed=true&limit=200&end_date_min=' + since], ['ufc', 'tag_slug=ufc&closed=true&limit=200&end_date_min=' + since]
-  ].map(([sport, q]) => gamma(fetchImpl, q).then(events => events.map(e => normFight(e, sport, now.getTime(), filipino)).filter(Boolean))));
-  const seen = new Set(), fights = [];
-  for (const f of pages.flat()) if (!seen.has(f.id)) { seen.add(f.id); fights.push(f); }
-  return fights;
+  ].map(([sport, q]) => gamma(fetchImpl, q).then(events => events.map(event => ({ sport, event })))));
+  const fights = new Map(), events = new Map();
+  const take = ({ sport, event }, replace) => {
+    const f = normFight(event, sport, now.getTime(), filipino);
+    if (f && (replace || !fights.has(f.id))) { fights.set(f.id, f); events.set(f.id, event); }
+  };
+  pages.flat().forEach(x => take(x));
+  // One failed lookup costs only that fight; the next run asks again.
+  const ask = overdue.filter(r => !(fights.get(r.id) || {}).settlementConfirmed);
+  let missed = 0;
+  for (let i = 0; i < ask.length; i += 6) {
+    await Promise.all(ask.slice(i, i + 6).map(r => gammaEvent(fetchImpl, r.id).then(event => take({ sport: r.sport, event }, true)).catch(() => { missed++; })));
+  }
+  const markers = {};
+  for (const [id, f] of fights) if (f.status === 'awaiting result') {
+    const k = settlementMarker(fightMarket(events.get(id)));
+    markers[k] = (markers[k] || 0) + 1;
+  }
+  const waiting = Object.entries(markers).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => n + ' x ' + k);
+  if (ask.length) console.log('Overdue fights looked up: ' + ask.length + ', now settled ' + ask.filter(r => (fights.get(r.id) || {}).settlementConfirmed).length + ', lookup failed ' + missed + '.');
+  if (waiting.length) console.log('Awaiting a result, by marker: ' + waiting.join('; '));
+  return [...fights.values()];
 }

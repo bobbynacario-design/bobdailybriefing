@@ -94,6 +94,7 @@ Object.entries(health.feeds || {}).sort().forEach(([name, f]) => {
   const since = f.lastOkAt ? phtTime(f.lastOkAt) : 'never';
   if (RETIRED.includes(name)) return info(name + ': retired (' + (f.status || '?') + ', last ok ' + since + ')');
   if (f.status === 'failed') return alert('feed:' + name, name + ' failing, last good ' + since + ': ' + (f.message || f.stage || 'no message'));
+  if (f.status === 'partial' && f.stage === 'results') return warn('feed:' + name, name + ' answers but has stopped: ' + (f.message || 'no message'));
   // Clothing targets 08:17 PHT daily, with a guarded 12:47 retry; allow late starts.
   const maxHours = name === 'radar' || name === 'grounding' ? 30 : 36;
   const age = f.lastOkAt && (RUN_DAYS[name] ? runDayHours(f.lastOkAt, Date.now(), RUN_DAYS[name]) : hoursAgo(f.lastOkAt));
