@@ -263,18 +263,6 @@ function nbaMarket(comp) {
   return market.pHome == null && market.spreadHome == null ? null : market;
 }
 
-// Model minus market, in points, from the home side. Shown only when both
-// exist; the journal says whether the model has earned the right to differ.
-function attachNbaEdges(matches,nowIso=new Date().toISOString()) {
-  (matches || []).forEach(function (m) {
-    delete m.edge;
-    var p = m.projection && m.projection.probs, k = m.market && m.market.pHome;
-    if (!p || !Trust.probability(p.home) || !Trust.probability(k) || m.status !== 'SCHEDULED' || !Trust.before(nowIso,m.utcDate)) return;
-    var gap = Math.round((p.home - k) * 100);
-    m.edge = { gap: gap, side: gap >= 0 ? m.home : m.away, size: Math.abs(gap) };
-  });
-}
-
 function normNbaGame(event) {
   var comp = ((event && event.competitions) || [])[0] || {};
   var home = nbaCompetitor(comp, 'home');
@@ -1498,8 +1486,59 @@ function nbaMatchWinner(match) {
 function collectNbaMatches(mod) {
   return ((mod && mod.matches) || []).filter(function (m) { return m && m.id; });
 }
+// A forecast seen in the last day before tip-off counts as the game-day one.
+var NBA_GAME_DAY_MS = 24 * 3600000, NBA_ROWS_KEPT = 500;
+function onNbaGameDay(seenAt, tipAt) { return Trust.before(seenAt, tipAt) && Date.parse(tipAt) - Date.parse(seenAt) <= NBA_GAME_DAY_MS; }
+// The model's pick at a home chance; under 55% either way is too close to call.
+function nbaPick(pHome, row) { return pHome >= 0.55 ? row.home : pHome <= 0.45 ? row.away : null; }
+function brierOf(p, happened) { p = Math.max(0.01, Math.min(0.99, p)); return Math.round(Math.pow(p - happened, 2) * 1e4) / 1e4; }
+function scoreNbaRow(pr, winner) {
+  var outcomeHome = winner === pr.home ? 1 : 0, pHome = Math.max(0.01, Math.min(0.99, pr.pHome));
+  pr.resolved = true;
+  pr.winner = winner;
+  pr.correct = pr.favorite === winner;
+  pr.brier = brierOf(pr.pHome, outcomeHome);
+  pr.logLoss = Math.round((-(outcomeHome * Math.log(pHome) + (1 - outcomeHome) * Math.log(1 - pHome))) * 1e4) / 1e4;
+  return outcomeHome;
+}
+// Scored games past the newest 500 move here, as one JSON string, and still
+// count. They cannot all stay in the map: Firestore stops a document at 40,000
+// index entries, every field of every row counts twice, and a full season of
+// rows would pass that at about 900 games. Scores are worked out again on reading.
+var NBA_ARCHIVE_COLS = ['id', 'home', 'away', 'pHome', 'favorite', 'tag', 'firstSeen', 'utcDate', 'modelVersion', 'mktHome', 'mktSeenAt', 'gdHome', 'gdSeenAt', 'winner', 'resolvedAt'];
+function packNbaRows(rows) {
+  return JSON.stringify(rows.map(function (p) {
+    // A quote that was not scored at the time must not be scored later.
+    var row = p.mktBrier == null ? Object.assign({}, p, { mktHome: null, mktSeenAt: null }) : p;
+    return NBA_ARCHIVE_COLS.map(function (k) { return row[k] == null ? null : row[k]; });
+  }));
+}
+function unpackNbaRows(text) {
+  return (text ? JSON.parse(text) : []).map(function (cells) {
+    var p = {};
+    NBA_ARCHIVE_COLS.forEach(function (k, i) { if (cells[i] != null) p[k] = cells[i]; });
+    p.favPct = Math.round(Math.max(p.pHome, 1 - p.pHome) * 100);
+    var outcomeHome = scoreNbaRow(p, p.winner);
+    if (p.mktHome != null) p.mktBrier = brierOf(p.mktHome, outcomeHome);
+    return p;
+  });
+}
+// The last forecast before tip-off beside the first pick and the bookmaker, on
+// the same games. A game that had become too close to call counts in Brier only.
+function nbaGameDayStats(resolved) {
+  var seen = resolved.filter(function (p) { return Trust.probability(p.gdHome); });
+  if (!seen.length) return null;
+  var picks = seen.filter(function (p) { return nbaPick(p.gdHome, p); });
+  var quoted = picks.filter(function (p) { return p.mktBrier != null && p.mktHome !== 0.5; });
+  function right(list, team) { return list.filter(function (p) { return team(p) === p.winner; }).length; }
+  return { n: seen.length, picks: picks.length, correct: right(picks, function (p) { return nbaPick(p.gdHome, p); }),
+    firstCorrect: right(picks, function (p) { return p.favorite; }), quoted: quoted.length,
+    marketCorrect: right(quoted, function (p) { return p.mktHome > 0.5 ? p.home : p.away; }),
+    brier: Math.round(seen.reduce(function (a, p) { return a + brierOf(p.gdHome, p.winner === p.home ? 1 : 0); }, 0) / seen.length * 1e4) / 1e4 };
+}
 function buildNbaJournal(prior, matches, nowIso) {
-  var preds = {};
+  var preds = {}, archived = unpackNbaRows(prior && prior.archive), inArchive = {};
+  archived.forEach(function (p) { inArchive[p.id] = true; });
   var priorPreds = (prior && prior.preds) || {};
   Object.keys(priorPreds).forEach(function (k) { preds[k] = Object.assign({}, priorPreds[k]); });
   (matches || []).forEach(function (m) {
@@ -1507,7 +1546,7 @@ function buildNbaJournal(prior, matches, nowIso) {
     // Toss-ups (favorite:null) are never locked — grading "no pick" as a miss
     // would silently deflate accuracy for exactly the games the model is
     // honestly unsure about.
-    if (!preds[m.id] && m.status === 'SCHEDULED' && Trust.before(nowIso,m.utcDate) && m.projection && m.projection.favorite && Trust.probability(m.projection.probs?.home) && Trust.probability(m.projection.probs?.away)) {
+    if (!preds[m.id] && !inArchive[m.id] && m.status === 'SCHEDULED' && Trust.before(nowIso,m.utcDate) && m.projection && m.projection.favorite && Trust.probability(m.projection.probs?.home) && Trust.probability(m.projection.probs?.away)) {
       preds[m.id] = {
         id: m.id, home: m.home, away: m.away,
         pHome: m.projection.probs.home, favorite: m.projection.favorite,
@@ -1521,26 +1560,23 @@ function buildNbaJournal(prior, matches, nowIso) {
     if(pr && !pr.resolved && m.status==='SCHEDULED' && Trust.before(nowIso,m.utcDate) && m.home===pr.home && m.away===pr.away && m.market && Trust.probability(m.market.pHome)){
       pr.mktHome=m.market.pHome;pr.mktSeenAt=nowIso;pr.marketTimingVerified=true;
     }
+    // So is the model's own latest forecast, kept apart from its first pick.
+    if (pr && !pr.resolved && m.status === 'SCHEDULED' && onNbaGameDay(nowIso, m.utcDate) && m.home === pr.home && m.away === pr.away && m.projection && Trust.probability(m.projection.probs?.home)) {
+      pr.gdHome = m.projection.probs.home; pr.gdSeenAt = nowIso;
+    }
     if (finished && preds[m.id] && !preds[m.id].resolved) {
       var winner = nbaMatchWinner(m);
       if (winner && Trust.before(preds[m.id].firstSeen,m.utcDate) && m.home===preds[m.id].home && m.away===preds[m.id].away) {
         var pr = preds[m.id];
-        var outcomeHome = (winner === pr.home) ? 1 : 0;
-        var pHome = Math.max(0.01, Math.min(0.99, pr.pHome));
-        pr.resolved = true;
-        pr.winner = winner;
-        pr.correct = (pr.favorite === winner);
-        pr.brier = Math.round(Math.pow(pHome - outcomeHome, 2) * 1e4) / 1e4;
-        pr.logLoss = Math.round((-(outcomeHome * Math.log(pHome) + (1 - outcomeHome) * Math.log(1 - pHome))) * 1e4) / 1e4;
+        var outcomeHome = scoreNbaRow(pr, winner);
         pr.resolvedAt = nowIso;
-        if (Trust.probability(pr.mktHome) && Trust.before(pr.mktSeenAt,m.utcDate)) {
-          var q = Math.max(0.01, Math.min(0.99, pr.mktHome));
-          pr.mktBrier = Math.round(Math.pow(q - outcomeHome, 2) * 1e4) / 1e4;
-        }
+        if (Trust.probability(pr.mktHome) && Trust.before(pr.mktSeenAt,m.utcDate)) pr.mktBrier = brierOf(pr.mktHome, outcomeHome);
+        // The game moved after that forecast: it was not the game-day one.
+        if (pr.gdSeenAt && !onNbaGameDay(pr.gdSeenAt, m.utcDate)) { delete pr.gdHome; delete pr.gdSeenAt; }
       }
     }
   });
-  var all = Object.keys(preds).map(function (k) { return preds[k]; });
+  var live = Object.keys(preds).map(function (k) { return preds[k]; }), all = archived.concat(live);
   var resolved = all.filter(function (p) { return p.resolved && Trust.before(p.firstSeen,p.utcDate); });
   var decisive = resolved.filter(function (p) { return Trust.decisive(p.tag); });
   function acc(list) { return list.length ? Math.round(list.filter(function (p) { return p.correct; }).length / list.length * 100) : null; }
@@ -1571,14 +1607,18 @@ function buildNbaJournal(prior, matches, nowIso) {
       var both = resolved.filter(function (p) { return p.mktBrier != null && Trust.before(p.mktSeenAt,p.utcDate); });
       if (!both.length) return null;
       return { n: both.length, modelBrier: Math.round(mean(both, function (p) { return p.brier; }) * 1e4) / 1e4,
-        marketBrier: Math.round(mean(both, function (p) { return p.mktBrier; }) * 1e4) / 1e4 };
-    })()
+        marketBrier: Math.round(mean(both, function (p) { return p.mktBrier; }) * 1e4) / 1e4,
+        modelCorrect: both.filter(function (p) { return p.correct; }).length,
+        marketCorrect: both.filter(function (p) { return p.mktHome !== 0.5 && (p.mktHome > 0.5 ? p.home : p.away) === p.winner; }).length };
+    })(),
+    gameDay: nbaGameDayStats(resolved)
   };
-  // Bound the persisted doc: keep every unresolved lock + the 500 newest resolved.
-  var keep = {};
-  all.forEach(function (p) { if (!p.resolved) keep[p.id] = p; });
-  all.filter(function(p){return p.resolved;}).sort(function (a, b) { return String(b.resolvedAt).localeCompare(String(a.resolvedAt)); }).slice(0, 500).forEach(function (p) { keep[p.id] = p; });
-  return { preds: keep, stats: stats, updatedAt: nowIso };
+  // The map keeps every open lock and the newest 500 scored; older ones join the archive.
+  var keep = {}, scored = live.filter(function (p) { return p.resolved; }).sort(function (a, b) { return String(b.resolvedAt).localeCompare(String(a.resolvedAt)); });
+  live.forEach(function (p) { if (!p.resolved) keep[p.id] = p; });
+  scored.slice(0, NBA_ROWS_KEPT).forEach(function (p) { keep[p.id] = p; });
+  var older = scored.slice(NBA_ROWS_KEPT);
+  return { preds: keep, archive: older.length ? packNbaRows(archived.concat(older)) : (prior && prior.archive) || '', stats: stats, updatedAt: nowIso };
 }
 async function updateNbaJournal(db, module, dryRun) {
   var nowIso = new Date().toISOString();
@@ -1683,7 +1723,6 @@ async function fetchNbaModule(prior) {
   // drive form (a 0-2 preseason read as FADING).
   var momentum = buildNbaMomentum(matches.filter(function (m) { return !isNbaPreseason(m.stage); }), standings);
   var projectionModel = buildNbaProjections(matches, momentum, now);
-  attachNbaEdges(matches);
   var injuries = normNbaInjuries(payloads[2]).slice(0, 60);
   var playerWatch = normNbaPlayerWatch(events, NBA_FOLLOW_PLAYERS);
   // A failed leaders read keeps the last good table (it carries its own checkedAt).
@@ -2947,7 +2986,6 @@ export {
   americanToProb,
   noVig,
   nbaMarket,
-  attachNbaEdges,
   isNbaPreseason,
   buildTennisDraw,
   normTennisEvent,

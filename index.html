@@ -2531,7 +2531,7 @@ summary.flights-group{font-size:14px}
 .tf-head{font-size:15px;font-weight:600;color:var(--txt)}.tf-head span{font-size:12px;font-weight:400;color:var(--txt2);margin-left:.4rem}
 .tf-line{font-size:13px;line-height:1.55;color:var(--txt);margin:.35rem 0}.tf-line b{color:var(--gold);font-family:var(--sans);font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-right:.35rem;font-weight:600}
 .tf-recent{list-style:none;padding:0;margin:.3rem 0 0;font-size:12.5px;color:var(--txt2);line-height:1.6}.tf-recent .w{color:var(--green);font-weight:600}.tf-recent .l{color:var(--red);font-weight:600}
-.sports-market{font-size:12px;color:var(--txt2);margin-top:.3rem;font-family:var(--sans)}.sports-market.edge{color:var(--gold)}
+.sports-market{font-size:12px;color:var(--txt2);margin-top:.3rem;font-family:var(--sans)}.sports-market b{color:var(--txt);font-size:13px}
 .cb-fight{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .8rem;padding:.55rem 0;border-bottom:1px solid var(--rim);font-size:13.5px}.cb-fight:last-child{border-bottom:0}
 .cb-fight .meta{grid-column:1/-1;font-size:11.5px;color:var(--txt2)}.cb-fight .pct{font-family:var(--mono);font-size:12px;color:var(--txt2);text-align:right}.cb-fight .fav{color:var(--txt);font-weight:600}
 .cb-bar{grid-column:1/-1;display:flex;height:4px;border-radius:2px;overflow:hidden;background:var(--bg4)}.cb-bar i{background:var(--gold)}.cb-bar b{background:var(--bg4)}
@@ -5645,7 +5645,9 @@ details.practice-card>summary {padding:1rem 1.2rem}
         <li><b>Feeds strip</b> — NBA and Tennis each have their own pill. A lane whose refresh failed turns amber (red once its data is over a day and a half old) with the error, even when it is still showing its last good snapshot, and Command raises it too. On a phone, feeds that are up to date fold into one chip, <b>All 12 up to date</b> (tap it to see each one and its age); a late, failed or missing feed always shows in full.</li>
         <li><b>NBA</b> — schedule/results, standings, last-five form, rest, game leaders, availability, and estimated match probabilities when recent form is sufficient.</li>
         <li><b>League Leaders</b> — the top five in points, rebounds, assists, 3-pointers, steals, blocks, field goal % and free throw % from ESPN. Before opening night it shows last season's final leaders and says so; early in a season it says how few games they rest on. Gold names play for a team you follow; "now MIA" marks a player who has moved since.</li>
-        <li><b>Projection accuracy</b> — estimates are recorded before tip-off and scored once games finish; preseason games and stale form get no estimate.</li>
+        <li><b>Bookmaker first</b> — an NBA card leads with the bookmaker&rsquo;s favourite, then our own form model. The list of gaps between the two went on 2 January 2027: over 171 games the model&rsquo;s side won 32%, exactly what the bookmaker had said.</li>
+        <li><b>Projection accuracy</b> — estimates are recorded before tip-off and scored once games finish; preseason games and stale form get no estimate. NBA scores the first pick, and beside it the last forecast before the game and the bookmaker&rsquo;s favourite on the same games.</li>
+        <li><b>Boxing &amp; UFC</b> — the page says so, and its Fights pill turns amber, when results stop arriving or nothing new has been listed for three weeks.</li>
         <li><b>Tennis</b> — ATP/WTA tournament draws, results, estimated match probabilities, and a forward accuracy journal.</li>
         <li><b>Competition Bracket</b> — uses provider-published NBA round/series data for the postseason.</li>
         <li><b>Team Detail</b> — select a team to see record, momentum, average margin or set differential, next/latest match, and current availability count.</li>
@@ -14023,8 +14025,16 @@ function sportsProjectionHtml(m) {
 // Same CSS classes, same "computed by refresh-sports.js, FE only renders"
 // contract — just a home/away split instead of home/draw/away, so there's no
 // meaningless "draw 0%" phrase or bar segment for a sport that can't draw.
-// Bookmaker line (lane 3): the spread, total and each side's chance with the
-// margin removed, then the model's gap when it differs by 5+ points.
+// Bookmaker line: its favourite first, then the spread, total and each side's
+// chance with the margin removed. The model's gap to it used to be listed as
+// something to look at; over 171 games its side won 32%, the 32% the bookmaker
+// had said, not the model's 51% (2 Jan 2027), so the gap is no longer shown.
+function sportsBookFavourite(m) {
+  var p = m && m.market && m.market.pHome;
+  if (!SportsTrust.probability(p)) return null;
+  var home = Math.round(p * 100);
+  return home === 50 ? { team: null, pct: 50 } : { team: home > 50 ? m.home : m.away, pct: Math.max(home, 100 - home) };
+}
 function sportsShortTeam(name) { var parts = String(name || '').split(' '); return parts[parts.length - 1] || name; }
 function sportsMarketHtml(m) {
   var k = m && m.market;
@@ -14037,9 +14047,10 @@ function sportsMarketHtml(m) {
     var mv = Math.round((k.pHome - k.pHomeOpen) * 100);
     bits.push('moved ' + (mv > 0 ? sportsShortTeam(m.home) : sportsShortTeam(m.away)) + ' +' + Math.abs(mv) + ' since open');
   }
-  var html = '<div class="sports-market">' + esc((k.provider || 'Bookmaker') + ': ' + bits.join(' · ')) + '</div>';
+  var fav = sportsBookFavourite(m);
+  var html = fav ? '<div class="sports-market"><b>' + esc(fav.team ? 'Bookmaker favours ' + fav.team + ' ' + fav.pct + '%' : 'Bookmaker: even') + '</b></div>' : '';
+  html += '<div class="sports-market">' + esc((k.provider || 'Bookmaker') + ': ' + bits.join(' · ')) + '</div>';
   if(k.observedAt)html += '<div class="sports-market">Quote checked '+esc(sportsDate(k.observedAt))+'</div>';
-  if (m.edge && m.edge.size >= 5) html += '<div class="sports-market edge">' + esc('Difference from bookmaker: model +' + m.edge.size + ' pts for ' + m.edge.side + ' · uncalibrated') + '</div>';
   return html;
 }
 function sportsWinProbHtml(m) {
@@ -14053,11 +14064,11 @@ function sportsWinProbHtml(m) {
   var split = '<span class="sports-projection-split">' + esc(m.home) + ' ' + h + '% · ' + esc(m.away) + ' ' + a + '%</span>';
   var main;
   if (!p.favorite) {
-    main = '<b>Too close to call</b>' + split;
+    main = '<b>Our model: too close to call</b>' + split;
   } else if (decisive) {
-    main = '<b>Projected: ' + esc(p.favorite) + ' ' + favPct + '%</b>' + split;
+    main = '<b>Our model: ' + esc(p.favorite) + ' ' + favPct + '%</b>' + split;
   } else {
-    main = '<b>Lean ' + esc(p.favorite) + ' ' + favPct + '%</b> <span class="sports-lowconf">low confidence</span>' + split;
+    main = '<b>Our model leans ' + esc(p.favorite) + ' ' + favPct + '%</b> <span class="sports-lowconf">low confidence</span>' + split;
   }
   var bar = '<div class="sports-prob-bar" title="' + esc(splitText) + '">' +
     '<span class="seg home" style="width:' + h + '%"></span>' +
@@ -14069,8 +14080,14 @@ function sportsWinProbHtml(m) {
     '</div>' + bar +
   '</div>';
 }
-// Lead the Next Fixtures panel with the decisive (Moderate/Strong edge) calls.
+// Lead the next games with the clearest favourites: the bookmaker's, 65% and
+// up, once any game has a quote; else the model's Moderate and Strong leans.
 function sportsConfidentCalls(upcoming) {
+  var quoted = (upcoming || []).filter(function (m) { return m.status === 'SCHEDULED' && sportsBookFavourite(m); });
+  if (quoted.length) {
+    var clear = quoted.map(sportsBookFavourite).filter(function (f) { return f.team && f.pct >= 65; });
+    return clear.length ? '<div class="sports-confcalls">' + uiIcon('command') + ' Bookmaker’s clear favourites: ' + clear.slice(0, 8).map(function (f) { return '<b>' + esc(f.team) + '</b> ' + f.pct + '%'; }).join(' · ') + '</div>' : '';
+  }
   var calls = (upcoming || []).filter(function (m) {
     var p = m.projection;
     return p && p.favorite && (SportsTrust.decisive(p.tag));
@@ -14596,12 +14613,20 @@ function nbaJournalHtml(j) {
   var html = head + '<div class="archive-summary">' +
     jTile(j.resolved + (j.pending ? ' · ' + j.pending + ' open' : ''), 'Picks scored') +
     jTile(j.decisiveAccuracy == null ? 'n/a' : j.decisiveAccuracy + '%', 'Decisive hit rate') +
-    jTile(j.accuracy == null ? 'n/a' : j.accuracy + '%', 'All-pick hit rate') +
+    jTile(j.accuracy == null ? 'n/a' : j.accuracy + '%', 'First-pick hit rate') +
     jTile(j.brier == null ? 'n/a' : j.brier, 'Brier (vs 0.25)') +
   '</div>';
-  html += '<div class="decision-stat-note">Forward journal: only verified pre-start projections are scored when the match resolves. Brier is measured against a 50/50 baseline (0.25); skill ' + skill + ' (higher is better). Model framing, not advice.</div>';
+  html += '<div class="decision-stat-note">Forward journal: only verified pre-start projections are scored when the match resolves. The figures above grade the first pick, often made weeks ahead. Brier is measured against a 50/50 baseline (0.25); skill ' + skill + ' (higher is better). Model framing, not advice.</div>';
+  var share = function (right, n) { return right + ' of ' + n + ' (' + Math.round(right / n * 100) + '%)'; };
+  var gd = j.gameDay;
+  if (gd && gd.picks) {
+    html += '<div class="decision-stat-note"><b>Last forecast before the game</b> · right in ' + share(gd.correct, gd.picks) + '. On the same games the first pick had ' + gd.firstCorrect + ' right' +
+      (gd.quoted ? (gd.quoted === gd.picks ? ' and the bookmaker’s favourite ' + gd.marketCorrect : '; the bookmaker’s favourite won ' + share(gd.marketCorrect, gd.quoted) + ' of those with odds') : '') + '.' +
+      (gd.n > gd.picks ? ' ' + (gd.n - gd.picks) + ' more had become too close to call.' : '') + '</div>';
+  }
   if (j.market && j.market.n) {
     var beat = j.market.modelBrier < j.market.marketBrier;
+    if (j.market.marketCorrect != null) html += '<div class="decision-stat-note"><b>Bookmaker’s favourite</b> · won ' + share(j.market.marketCorrect, j.market.n) + '; the model’s first pick won ' + j.market.modelCorrect + ' of the same games.</div>';
     html += '<div class="decision-stat-note"><b>Model vs bookmaker</b> · ' + j.market.n + ' matched games: model Brier ' + j.market.modelBrier + ', last observed pre-tip quote ' + j.market.marketBrier + ' (lower is better). ' + (j.market.n < 50 ? 'Too few matched games to assess reliability.' : 'Lower recorded Brier in this sample: ' + (beat ? 'model' : 'bookmaker') + '. This does not establish a reliable edge.') + '</div>';
   }
   if (j.byTag && j.byTag.length) {
@@ -14875,7 +14900,7 @@ function sportsNextUpHtml(mod, key) {
   if (!matches.length) return '<div class="sports-empty">No upcoming fixtures are published in the current window.</div>';
   return '<div class="sports-next-list">' + matches.map(function (match) {
     var pinned = sportsIsFollowedMatch(match, followed);
-    return '<div class="sports-next-item"><div class="sports-next-time">' + esc(sportsMatchWhen(match)) + '</div><div><div class="sports-next-match">' + esc((match.home || 'TBD') + ' vs ' + (match.away || 'TBD')) + '</div><div class="sports-next-meta">' + esc(sportsStageLabel(match.stage) + (match.venue ? ' · ' + match.venue : '')) + '</div>' + sportsWinProbHtml(match) + sportsMarketHtml(match) + '</div><div class="sports-next-flag">' + (pinned ? 'Followed' : 'League') + '</div></div>';
+    return '<div class="sports-next-item"><div class="sports-next-time">' + esc(sportsMatchWhen(match)) + '</div><div><div class="sports-next-match">' + esc((match.home || 'TBD') + ' vs ' + (match.away || 'TBD')) + '</div><div class="sports-next-meta">' + esc(sportsStageLabel(match.stage) + (match.venue ? ' · ' + match.venue : '')) + '</div>' + sportsMarketHtml(match) + sportsWinProbHtml(match) + '</div><div class="sports-next-flag">' + (pinned ? 'Followed' : 'League') + '</div></div>';
   }).join('') + '</div>';
 }
 function sportsChangesHtml(mod, key) {
@@ -15037,7 +15062,6 @@ function sportsGenericModuleHtml(mod, key) {
 }
 // The digest (lane 5): one card above the tabs with what matters now, from
 // the stored doc only. Today = the next 24 hours; overnight = the last 36.
-// Edges list model-vs-bookmaker gaps only once the model has projections.
 // Today's At a glance line reads the same lists (GlanceCore.sportsLine).
 function sportsDigestItems(d, nowMs) {
   d = d || {};
@@ -15046,7 +15070,7 @@ function sportsDigestItems(d, nowMs) {
   function checked(f){return ' · '+f.label+' '+(f.checkedAt ? sportsDate(f.checkedAt) : '(time unavailable)');}
   var ahead = 24 * 3600000, back = 36 * 3600000;
   var within = function (iso, from, to) { var t = Date.parse(iso); return isFinite(t) && t >= from && t <= to; };
-  var today = [], overnight = [], edges = [],lastReported=[], season = [];
+  var today = [], overnight = [], lastReported=[], season = [];
   var followed = sportsFollowed(nba, 'nba', 'teams');
   // NBA Cup knockout games (ESPN tags the round, e.g. "NBA Cup - Semifinals")
   // are on for every team, not only the ones he follows (28 Nov 2026).
@@ -15071,11 +15095,6 @@ function sportsDigestItems(d, nowMs) {
     if (m.status === 'FINISHED' && within(m.utcDate, nowMs - back, nowMs) && m.score && m.score.home != null) {
       var homeWon = m.score.home > m.score.away;
       overnight.push({ at: m.utcDate, tag: 'NBA CUP', text: 'NBA Cup ' + round + ': ' + (homeWon ? m.home + ' beat ' + m.away : m.away + ' beat ' + m.home) + ' ' + Math.max(m.score.home, m.score.away) + '-' + Math.min(m.score.home, m.score.away), sub: sportsDate(m.utcDate) + checked(nf) });
-    }
-  });
-  (nba.matches || []).forEach(function (m) {
-    if (nf.current && m.edge && m.edge.size >= 5 && m.status === 'SCHEDULED' && within(m.utcDate, nowMs, nowMs + 3 * 86400000)) {
-      edges.push({ at: m.utcDate, size: m.edge.size, tag: 'NBA', text: 'Difference from bookmaker: model +' + m.edge.size + ' pts for ' + m.edge.side, sub: m.away + ' at ' + m.home + ' · ' + sportsDate(m.utcDate)+checked(nf)+' · uncalibrated; '+((nba.projectionJournal || {}).resolved || 0)+' projections scored' });
     }
   });
   (tennis.followed || []).forEach(function (p) {
@@ -15138,17 +15157,15 @@ function sportsDigestItems(d, nowMs) {
   today.sort(function (a, b) { return a.tag === 'LIVE' ? -1 : b.tag === 'LIVE' ? 1 : String(a.at).localeCompare(String(b.at)); });
   // Your teams and players first (newest first), then upsets, biggest first.
   overnight.sort(function (a, b) { var ua = a.tag === 'UPSET' ? 1 : 0, ub = b.tag === 'UPSET' ? 1 : 0; return ua - ub || (ua ? (a.rank || 999) - (b.rank || 999) : String(b.at).localeCompare(String(a.at))); });
-  edges.sort(function (a, b) { return b.size - a.size; });
-  return { today: today, overnight: overnight, lastReported: lastReported, edges: edges, season: season };
+  return { today: today, overnight: overnight, lastReported: lastReported, season: season };
 }
 function sportsDigestHtml(d, nowMs) {
-  var x = sportsDigestItems(d, nowMs), today = x.today, overnight = x.overnight, lastReported = x.lastReported, edges = x.edges;
+  var x = sportsDigestItems(d, nowMs), today = x.today, overnight = x.overnight, lastReported = x.lastReported;
   function rows(list) { return list.map(function (x) { return '<div class="sd-row"><span class="tag">' + esc(x.tag) + '</span><span>' + esc(x.text) + (x.sub ? '<span class="sub">' + esc(x.sub) + '</span>' : '') + '</span></div>'; }).join(''); }
   var html = '';
   if (today.length) html += '<div class="sd-group">Next 24 hours</div>' + rows(today.slice(0, 6));
   if (overnight.length) html += '<div class="sd-group">Since yesterday</div>' + rows(overnight.slice(0, 6));
   if(lastReported.length)html += '<div class="sd-group">Last reported activity — not a live update</div>'+rows(lastReported.slice(0,3));
-  if (edges.length) html += '<div class="sd-group">Difference from bookmaker</div>' + rows(edges.slice(0, 3));
   if ((x.season || []).length) html += '<div class="sd-group">Coming up</div>' + rows(x.season.slice(0, 4));
   if (!html) html = '<div class="sports-empty">Nothing on for your teams, players or the fight cards in the next day.</div>';
   return '<div class="sports-panel sports-digest"><div class="sports-panel-title">Your sports today</div>' + html + '</div>';

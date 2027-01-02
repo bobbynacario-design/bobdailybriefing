@@ -2548,16 +2548,29 @@ test('Your players: live, next with the model side, recent results and record, e
   assert.equal(context.tennisFollowedHtml([]),'');
 });
 
-test('NBA cards show the bookmaker line, the move since open and a 5+ point model gap; the journal compares both',()=>{
-  const {context}=environment(['sportsMarketHtml','sportsShortTeam','nbaJournalHtml','jTile'],{esc:escHtml});
+test('NBA cards lead with the bookmaker favourite and the move since open, never the model gap; the journal compares both',()=>{
+  const {context}=environment(['sportsMarketHtml','sportsBookFavourite','sportsConfidentCalls','sportsShortTeam','nbaJournalHtml','jTile'],{esc:escHtml,uiIcon:()=>''});
   const g={home:'Orlando Magic',away:'Atlanta Hawks',market:{provider:'Draft Kings',details:'ORL -2.5',total:233.5,pHome:0.551,pHomeOpen:0.5},edge:{gap:11,side:'Orlando Magic',size:11}};
   const h=context.sportsMarketHtml(g);
   assert.ok(h.includes('Draft Kings: ORL -2.5 · O/U 233.5 · Magic 55% · Hawks 45% · moved Magic +5 since open'));
-  assert.ok(h.includes('Difference from bookmaker: model +11 pts for Orlando Magic'));
-  assert.doesNotMatch(context.sportsMarketHtml({...g,edge:{gap:3,side:'Orlando Magic',size:3}}),/Difference from bookmaker/);
+  assert.ok(h.indexOf('Bookmaker favours Orlando Magic 55%')<h.indexOf('Draft Kings:'));assert.doesNotMatch(h,/Difference from bookmaker|model/);
+  assert.match(context.sportsMarketHtml({...g,market:{pHome:.31}}),/Bookmaker favours Atlanta Hawks 69%/);
+  assert.match(context.sportsMarketHtml({...g,market:{pHome:.502}}),/Bookmaker: even/);
+  assert.doesNotMatch(context.sportsMarketHtml({...g,market:{provider:'X',spreadHome:-2,details:'ORL -2'}}),/favours|even/);
+  // The strip above the games: the bookmaker's 65%+ favourites; the model only when no game has odds.
+  const u=(home,pHome,more)=>({home,away:'Z',status:'SCHEDULED',market:pHome==null?null:{pHome},projection:{favorite:'Z',tag:'Strong lean',probs:{home:.2,away:.8}},...more});
+  const strip=context.sportsConfidentCalls([u('A',.78),u('B',.6),u('C',.3),u('D',null),u('E',.9,{status:'LIVE'})]);
+  assert.match(strip,/clear favourites: <b>A<\/b> 78% · <b>Z<\/b> 70%<\/div>/);
+  assert.equal(context.sportsConfidentCalls([u('B',.6)]),'');
   assert.equal(context.sportsMarketHtml({home:'A',away:'B'}),'');
   const j=context.nbaJournalHtml({resolved:3,pending:1,accuracy:67,decisiveAccuracy:50,brier:0.2,brierSkill:0.05,market:{n:3,modelBrier:0.24,marketBrier:0.2}});
   assert.ok(j.includes('model Brier 0.24, last observed pre-tip quote 0.2 (lower is better). Too few matched games to assess reliability.'));
+  assert.doesNotMatch(j,/undefined|NaN|Last forecast/,'a feed from before the game-day figures');
+  const full={resolved:458,accuracy:61,brier:.2358,market:{n:439,modelBrier:.2349,marketBrier:.2055,modelCorrect:268,marketCorrect:303},gameDay:{n:439,picks:348,correct:232,firstCorrect:216,quoted:348,marketCorrect:248,brier:.2235}};
+  const f=context.nbaJournalHtml(full);
+  assert.ok(f.includes('right in 232 of 348 (67%). On the same games the first pick had 216 right and the bookmaker’s favourite 248. 91 more had become too close to call.'));
+  assert.ok(f.includes('won 303 of 439 (69%); the model’s first pick won 268 of the same games.'));
+  assert.ok(context.nbaJournalHtml({...full,gameDay:{...full.gameDay,quoted:345,marketCorrect:248}}).includes('216 right; the bookmaker’s favourite won 248 of 345 (72%) of those with odds.'));
 });
 
 test('NBA league leaders: season named, last season says when the new one starts, followed teams in gold, moves noted',()=>{
@@ -2597,7 +2610,7 @@ test('Boxing & UFC: cards with prelims folded, Filipino fighters first, upsets n
   assert.ok(html.includes('rel="noopener noreferrer">Polymarket ↗</a>'));
 });
 
-test('sports digest: next 24 hours for followed teams, players and fight cards; your results before upsets; edges only at 5+ points',()=>{
+test('sports digest: next 24 hours for followed teams, players and fight cards; your results before upsets; no model gaps',()=>{
   const names=['sportsDigestHtml','sportsDigestItems','sportsFollowed','sportsFollowKey','sportsIsFollowedMatch','sportsTeamKey','sportsShortTeam','sportsDate','tennisRankTxt','tennisNotable'];
   const {context}=environment(names,{esc:escHtml,localStorage:{getItem:()=>null,setItem:()=>{}}});
   const now=Date.parse('2026-10-13T06:00:00Z');
@@ -2620,7 +2633,7 @@ test('sports digest: next 24 hours for followed teams, players and fight cards; 
   assert.ok(h.indexOf('Alexandra Eala lost to Shi Han')<h.indexOf('Zizou Bergs beat Carlos Alcaraz'));
   assert.ok(h.indexOf('Zizou Bergs')<h.indexOf('Botic beat Fils'));
   assert.ok(h.includes('Talbott beat Figueiredo as a 30% underdog'));
-  assert.ok(h.includes('Difference from bookmaker: model +7 pts for Golden State Warriors'));assert.doesNotMatch(h,/Miami Heat 4 pts/);
+  assert.doesNotMatch(h,/Difference from bookmaker|model \+/);
   assert.doesNotMatch(h,/Boston Celtics/);
   assert.ok(context.sportsDigestHtml({modules:{}},now).includes('Nothing on for your teams'));
 });
@@ -2632,7 +2645,7 @@ test('digest dates every source and never promotes retained scores or probabilit
   const nba={generatedAt:checked,watchlist:[{team:'H'}],projectionJournal:{resolved:12},matches:[{home:'H',away:'A',status:'SCHEDULED',utcDate:'2026-10-14T01:00:00Z',market:{pHome:.7},edge:{size:8,side:'H'}}]};
   const tennis={generatedAt:checked,followed:[{name:'Player',live:{date:'2026-10-13T05:00:00Z',opponent:'Opponent',score:'6-4',event:'Open',round:'R1'}}]};
   const d={modules:{nba,tennis}};
-  const fresh=c.sportsDigestHtml(d,now);assert.match(fresh,/>LIVE</);assert.match(fresh,/checked/);assert.match(fresh,/12 projections scored/);
+  const fresh=c.sportsDigestHtml(d,now);assert.match(fresh,/>LIVE</);assert.match(fresh,/checked/);assert.match(fresh,/H 70% · A 30%/);
   const old=c.sportsDigestHtml({modules:{nba:{...nba,fallback:true},tennis:{...tennis,generatedAt:'2026-10-12T00:00:00Z'}}},now);
   assert.doesNotMatch(old,/>LIVE<|70%|Difference from bookmaker/);assert.match(old,/LAST SEEN/);assert.match(old,/last reported score 6-4/);assert.match(old,/retained snapshot/);assert.match(old,/stale or unverified/);
   const aged=c.sportsDigestHtml({modules:{tennis:{...tennis,generatedAt:'2026-10-13T05:00:00Z'}}},now);assert.doesNotMatch(aged,/>LIVE</);assert.match(aged,/not a live update/);
