@@ -691,6 +691,32 @@ if (notesDoc) {
   warn('Draft a note so far', all.length + ' drafted, ' + used.length + ' opened in mail' + (used.length ? ', average changed ' + Math.round(used.reduce((s, n) => s + (Number(n.changed) || 0), 0) / used.length * 100) + '%' : ''));
 }
 
+// Sports records, counted by hand from every stored row. NBA keeps its newest
+// 500 scored games as rows and packs older ones into one text field (from about
+// 7 Jan 2027); each packed row lists its cells in the order named here. No game
+// may be counted twice, no day's total may fall, and the document has to stay
+// clear of Firestore's limits (1 MiB, 40,000 index entries, two for each value).
+{
+  const day = (n) => new Date(Date.parse(today) - n * 86400000).toISOString().slice(0, 10);
+  const nba = await get(COLL, 'sports-nba-journal'), shown = sports && sports.modules && sports.modules.nba && sports.modules.nba.projectionJournal;
+  if (!nba || !shown) warn('Sports: NBA record', 'nothing stored yet');
+  else {
+    const packed = JSON.parse(nba.archive || '[]').map((c) => ({id: c[0], home: c[1], away: c[2], favorite: c[4], firstSeen: c[6], utcDate: c[7], gdHome: c[11], winner: c[13]}));
+    const live = Object.values(nba.preds || {}).filter((p) => p.resolved), rows = live.concat(packed).filter((p) => p.firstSeen < p.utcDate);
+    const right = rows.filter((p) => p.favorite === p.winner).length, twice = live.length + packed.length - new Set(live.concat(packed).map((p) => p.id)).size;
+    const pick = (p) => (p.gdHome >= 0.55 ? p.home : p.gdHome <= 0.45 ? p.away : null), last = rows.filter((p) => p.gdHome != null && pick(p)), gd = shown.gameDay || {picks: 0, correct: 0};
+    const lastRight = last.filter((p) => pick(p) === p.winner).length;
+    check('Sports: the NBA record matches a count by hand over every stored game', !twice && shown.resolved === rows.length && shown.accuracy === Math.round(right / rows.length * 100) && gd.picks === last.length && gd.correct === lastRight,
+      'by hand ' + rows.length + ' scored, first pick right ' + right + ', last forecast ' + lastRight + ' of ' + last.length + ' · shown ' + shown.resolved + ', ' + shown.accuracy + '%, ' + gd.correct + ' of ' + gd.picks + ' · ' + live.length + ' as rows, ' + packed.length + ' packed' + (twice ? '; ' + twice + ' counted twice' : ''));
+    const values = (o) => (o && typeof o === 'object' ? Object.values(o).reduce((a, v) => a + values(v), 0) : 1), kb = Math.round(Buffer.byteLength(JSON.stringify(nba)) / 1024), entries = values(nba) * 2;
+    check('Sports: the NBA record is clear of the database limits', kb < 800 && entries < 32000, kb + ' of 1,024 KB, about ' + entries + ' of 40,000 index entries');
+  }
+  const total = (d, k) => { const m = d && d.modules && d.modules[k]; return k === 'combat' ? m && m.record && m.record.scored : m && m.projectionJournal && m.projectionJournal.resolved; };
+  const earlier = (await Promise.all([1, 2, 3].map((n) => get(COLL, 'sports-' + day(n))))).find(Boolean);
+  const fell = ['nba', 'tennis', 'combat'].filter((k) => total(earlier, k) > (total(sports, k) || 0));
+  check('Sports: no record has fewer scored picks than the day before', !fell.length, ['nba', 'tennis', 'combat'].map((k) => k + ' ' + total(earlier, k) + ' to ' + total(sports, k)).join(', '));
+}
+
 // Share splits: the stored runs either side of each one on record show the price
 // falling by that ratio, and no other stored price jumps like a split between
 // two runs. Read straight from the runs, without the adjusted bars Radar uses.
