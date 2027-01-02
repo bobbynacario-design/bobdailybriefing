@@ -1873,11 +1873,15 @@ function normTennisMatch(comp) {
   var players = (comp.competitors || []).map(tennisPlayer);
   if (players.length !== 2 || !players[0] || !players[1]) return null; // singles only
   var round = comp.round || {};
+  // ESPN marks some empty slots of a future draw as played: TBD v TBD,
+  // finished. On 2 Jan 2027 that made the Australian Open read live 15 days
+  // early and pushed Brisbane, the real next event, behind Adelaide.
+  var empty = players.every(function (p) { return /^TBD$/i.test(p.name); });
   return {
     id: comp.id,
     roundId: Number(round.id) || 0,
     round: round.displayName || '',
-    status: tennisMatchStatus(comp),
+    status: empty ? 'SCHEDULED' : tennisMatchStatus(comp),
     date: comp.date || comp.startDate || '',
     players: players
   };

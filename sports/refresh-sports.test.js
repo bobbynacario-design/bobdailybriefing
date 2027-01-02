@@ -603,6 +603,23 @@ test('an event that has not started is upcoming even when its placeholder draw r
   assert.deepEqual(tier.recent.map(function (e) { return e.id; }), ['past']);
 });
 
+// 2 Jan 2027, as ESPN sent it: finished TBD v TBD slots, one of them the final.
+test('empty slots marked finished in a future draw do not start the event or crown a champion', function () {
+  var now = Date.parse('2027-01-02T07:00:00Z');
+  function event(id, name, start, comps) {
+    return normTennisEvent({ id: id, name: name, date: start, groupings: [{ grouping: { displayName: "Women's Singles" },
+      competitions: comps.map(function (c) { c.date = c.date || start; return c; }) }] }, 'wta');
+  }
+  var tbd = [{ name: 'TBD' }, { name: 'TBD' }], real = [{ name: 'A' }, { name: 'B' }];
+  var adelaide = event('ade', 'Adelaide International', '2027-01-11T05:00Z', [tComp(5, 'Semifinal', 'pre', tbd), tComp(7, 'Final', 'post', tbd)]);
+  var brisbane = event('bne', 'Brisbane International', '2027-01-03T05:00Z', [tComp(1, 'Round 1', 'pre', real), tComp(7, 'Final', 'pre', tbd)]);
+  var tier = pickTennisTier([adelaide, brisbane], 'tour500', now);
+  assert.equal(tier.current.id, 'bne'); assert.deepEqual(tier.live, []);
+  assert.equal(adelaide.status, 'upcoming'); assert.equal(adelaide.draws.women.played, 0); assert.equal(adelaide.draws.women.champion, null);
+  var begun = event('bne', 'Brisbane International', '2027-01-03T05:00Z', [tComp(1, 'Round 1', 'post', [{ name: 'A', winner: true }, { name: 'B' }]), tComp(7, 'Final', 'pre', tbd)]);
+  assert.equal(pickTennisTier([begun], 'tour500', now).current.status, 'live', 'one real result still makes it live');
+});
+
 test('preseason games, under either ESPN spelling, never count as form', function () {
   assert.equal(isNbaPreseason('preseason'), true);
   assert.equal(isNbaPreseason('pre-season'), true);
