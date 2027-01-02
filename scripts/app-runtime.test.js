@@ -2281,6 +2281,12 @@ test('sports hides retired PBA even in legacy data and renders NBA probability s
   assert.match(nba,/Our model favors Home 65%/);assert.match(nba,/Model leans \(uncalibrated\): <b>Home<\/b> 65%/);
   assert.doesNotMatch(nba,/bookmaker|80%|O\/U|Quote checked/i,'no odds on the public page');
   assert.match(nba,/45-day margin trial · 1.300/);assert.match(nba,/Brier 0.25 across 1/);
+  const scored={resolved:458,accuracy:61,brier:.2358,decisive:0,market:{n:458,favorites:456,modelBrier:.2358,marketBrier:.2075,modelCorrect:279,marketCorrect:310},
+    gameDay:{n:447,picks:354,correct:237,firstCorrect:220,brier:.2232,quoted:345,marketCorrect:247,paired:{n:439,firstCorrect:216,formCorrect:231,firstBrier:.2349,formBrier:.2235,marketBrier:.2055}},
+    trial:{n:9,target:300,eligible:9,decision:'collecting',form:model,margin:model,market:{n:9,form:.2,margin:.2,quote:.2}}};
+  const [open,shut]=publicContext.nbaJournalHtml(scored).split('<details class="sports-more">');
+  assert.match(open,/our model picked the winner in 237 of 354 games \(67%\)\.<\/div>/);assert.match(open,/220 of the same games \(62%\)/);
+  assert.match(shut,/45-day margin trial · 9.300/);assert.match(shut,/Verified pre-start locks only/);assert.doesNotMatch(open+shut,/bookmaker/i);
   publicContext.location.search='?module=tennis';
   const call={id:'t',status:'SCHEDULED',date:game.utcDate,players:[{name:'<A>'},{name:'B'}],proj:{tag:'Strong',favorite:'<A>',favPct:78}};
   const event={id:'e',name:'Test Open',draws:{women:{rounds:[{matches:[call,{...call,id:'weak',proj:{tag:'Lean',favorite:'Weak',favPct:56}}]}]}}};
@@ -2621,6 +2627,14 @@ test('NBA cards lead with the bookmaker favourite and the move since open, never
   assert.match(paired,/231\/345/);assert.match(paired,/248\/345/);assert.match(paired,/303\/438/);
   const only=context.nbaJournalHtml({resolved:0,gameDay:{n:1,picks:0,brier:.245}});
   assert.match(only,/Brier 0.245/);
+  // Two plain lines and the main figures first; the statistics wait behind one line.
+  const [shown,folded]=paired.split('<details class="sports-more">');
+  assert.match(shown,/our model picked the winner in 231 of 345 games \(67%\)\. The bookmaker’s favourite won 248 \(72%\)\./);
+  assert.match(shown,/first pick, often made weeks earlier, was right in 216 of the same games \(63%\)\./);
+  assert.ok(shown.indexOf('First-pick hit rate')>0);assert.doesNotMatch(shown,/log loss|Matched Brier|skill/i);
+  assert.match(folded,/Matched Brier/);assert.match(folded,/Model vs bookmaker/);
+  assert.match(f.split('<details')[0],/232 of 348 games \(67%\)\.<\/div>/,'an older feed names no bookmaker in the lines');
+  assert.doesNotMatch(context.nbaJournalHtml({resolved:0}),/details|undefined|NaN/,'nothing to fold, no empty line');
 });
 
 test('NBA league leaders: season named, last season says when the new one starts, followed teams in gold, moves noted',()=>{
